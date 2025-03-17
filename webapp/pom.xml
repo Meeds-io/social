@@ -22,7 +22,7 @@
   <parent>
     <groupId>io.meeds.social</groupId>
     <artifactId>social</artifactId>
-    <version>8.0.x-SNAPSHOT</version>
+    <version>8.0.x-maintenance-SNAPSHOT</version>
   </parent>
   <artifactId>social-webapp</artifactId>
   <packaging>war</packaging>
