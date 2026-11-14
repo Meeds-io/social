@@ -41,18 +41,21 @@ public class SpaceFilterKeyTest {
   /**
    * Two filters whose {@link Objects#hash} collide while they are not equal:
    * a key deciding equality on that folded hash would hold one entry for
-   * both. The values are measured on the current {@link SpaceFilter}; the
-   * test asserts the collision first, so a change of the filter's hash that
-   * silently voids the pair is visible.
+   * both. Each pair differs in one field only, whose own hash collides by
+   * construction: a long folds its two halves ({@code 1} and
+   * {@code 1L << 32} both give 1), and a list of {@code [1, 0]} and one of
+   * {@code [0, 31]} both hash to 992. So the pair collides whatever fields
+   * the filter has and in whatever order its hash weighs them, and whatever
+   * hash its default sorting's enums take in this JVM; the test still
+   * asserts the collision first.
    */
   @Test
   public void testCollidingFiltersGetDistinctKeys() {
-    SpaceFilter parentOnly = new SpaceFilter();
-    parentOnly.setParentSpaceId(1234);
-    SpaceFilter otherParentWithExclusion = new SpaceFilter();
-    otherParentWithExclusion.setParentSpaceId(4424);
-    otherParentWithExclusion.setExcludedIds(List.of(324086L));
-    assertCollidingPairGetsDistinctKeys(parentOnly, otherParentWithExclusion);
+    SpaceFilter parentOne = new SpaceFilter();
+    parentOne.setParentSpaceId(1L);
+    SpaceFilter parentTwoToTheThirtyTwo = new SpaceFilter();
+    parentTwoToTheThirtyTwo.setParentSpaceId(1L << 32);
+    assertCollidingPairGetsDistinctKeys(parentOne, parentTwoToTheThirtyTwo);
 
     SpaceFilter excludeOneThenZero = new SpaceFilter();
     excludeOneThenZero.setExcludedIds(List.of(1L, 0L));

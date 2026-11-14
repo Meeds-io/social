@@ -67,6 +67,7 @@ import org.exoplatform.social.core.service.GettingStartedServiceTest;
 import org.exoplatform.social.core.storage.StorageUtilsTest;
 import org.exoplatform.social.core.metadata.storage.MetadataStorageCacheTest;
 import org.exoplatform.social.core.storage.cache.CachedActivityStorageTest;
+import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKeysetTest;
 
 import io.meeds.social.activity.plugin.ActivityAclPluginTest;
 import io.meeds.social.activity.schedule.ActivityPublicationPluginTest;
@@ -255,7 +256,8 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     WelcomeMessageSettingsTest.class,
     WelcomeMessageHiddenApplicationPluginTest.class,
     WindowKindServiceTest.class,
-    PageContentBlockUtilsTest.class
+    PageContentBlockUtilsTest.class,
+    SpaceFilterKeysetTest.class
 })
 public class NoContainerTestSuite {
 
