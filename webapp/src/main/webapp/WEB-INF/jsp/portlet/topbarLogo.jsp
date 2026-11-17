@@ -67,6 +67,7 @@ String spaceId = null;
 
   BrandingService brandingService = CommonsUtils.getService(BrandingService.class);
   String logoPath = brandingService.getLogoPath();
+  String darkLogoPath = brandingService.getDarkLogoPath();
   String logoTitle = brandingService.getCompanyName();
   if (StringUtils.equals(requestContext.getPortalOwner(), "public")) {
     portalPath = "/portal/public";
@@ -157,6 +158,7 @@ String spaceId = null;
           isMember: '<%=isMember%>',
           portalPath: <%=js(portalPath)%>,
           logoPath: <%=js(logoPath)%>,
+          darkLogoPath: <%=js(darkLogoPath)%>,
           logoTitle: <%=js(URLEncoder.encode(logoTitle.replace(" ", "._.")).replace("._.", " "))%>,
           spacePortalPath: <%=js(spacePortalPath)%>,
           spaceLogoPath: <%=js(spaceLogoPath)%>,
