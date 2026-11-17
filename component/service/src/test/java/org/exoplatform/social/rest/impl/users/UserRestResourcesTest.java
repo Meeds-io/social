@@ -24,6 +24,11 @@ import io.meeds.social.organizationalunit.plugin.GroupAclPlugin;
 import io.meeds.social.core.identity.plugin.TestAccountKindPlugin;
 import io.meeds.social.core.identity.model.UserExportFilter;
 import io.meeds.social.core.identity.model.UserExportResult;
+import io.meeds.social.space.constant.SpaceMembershipStatus;
+import io.meeds.social.space.model.MembershipChange;
+
+import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.social.core.jpa.storage.SpaceStorage;
 import io.meeds.social.core.identity.service.UserExportService;
 import io.meeds.social.core.identity.service.AccountKindService;
 import io.meeds.social.core.identity.service.UserImportService;
@@ -504,8 +509,9 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   public void testGetAllUsersWithExtraFields() throws Exception {
     Space spaceTest = getSpaceInstance(700, "root");
     spaceTest.getId();
-    spaceTest.setMembers(new String[] { "mary", "john", "demo" });
-    spaceService.updateSpace(spaceTest);
+    addMemberRow(spaceTest, "mary");
+    addMemberRow(spaceTest, "john");
+    addMemberRow(spaceTest, "demo");
 
     relationshipManager.inviteToConnect(rootIdentity, maryIdentity);
 
@@ -579,8 +585,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
 
     Space spaceTest = getSpaceInstance(0, "root");
     String spaceId = spaceTest.getId();
-    spaceTest.setMembers(new String[] { "john" });
-    spaceService.updateSpace(spaceTest);
+    addMemberRow(spaceTest, "john");
 
     when(continuationService.isPresent("john")).thenReturn(true);
     when(continuationService.isPresent("mary")).thenReturn(true);
@@ -887,8 +892,8 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     getSpaceInstance(10, "john");
     Space hiddenSpace = getSpaceInstance(11, "john");
     hiddenSpace.setVisibility(Space.HIDDEN);
-    hiddenSpace.setMembers(new String[] { "john", "demo" });
     spaceService.updateSpace(hiddenSpace);
+    addMemberRow(hiddenSpace, "demo");
 
     relationshipManager.inviteToConnect(maryIdentity, johnIdentity);
     relationshipManager.confirm(johnIdentity, maryIdentity);
@@ -930,8 +935,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     // john has a public space shared with demo and a public space of his own.
     // mary and demo are both confirmed connections of john; demo is external.
     Space commonSpace = getSpaceInstance(12, "john");
-    commonSpace.setMembers(new String[] { "john", "demo" });
-    spaceService.updateSpace(commonSpace);
+    addMemberRow(commonSpace, "demo");
     getSpaceInstance(13, "john");
 
     relationshipManager.inviteToConnect(maryIdentity, johnIdentity);
@@ -1202,10 +1206,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     CollectionEntity collections = (CollectionEntity) response.getEntity();
     assertEquals(0, collections.getEntities().size());
 
-    // The common spaces are the ones both users are members of: root, the
-    // creator, has to stay in the members list when john is added
-    spaceTest.setMembers(new String[] { "root", "john" });
-    spaceService.updateSpace(spaceTest);
+    addMemberRow(spaceTest, "john");
     response = service("GET", getURLResource("users/root/spaces/john?limit=5&offset=0"), "", null, null);
     assertNotNull(response);
     assertEquals(200, response.getStatus());
@@ -1229,8 +1230,8 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     collections = (CollectionEntity) response.getEntity();
     assertEquals(1, collections.getEntities().size());
 
-    spaceTest1.setMembers(new String[] { "john", "root" });
-    spaceService.updateSpace(spaceTest1);
+    addMemberRow(spaceTest1, "john");
+    addMemberRow(spaceTest1, "root");
 
     response = service("GET", getURLResource("users/john/spaces/root?limit=5&offset=0"), "", null, null);
     assertNotNull(response);
@@ -1913,6 +1914,23 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     Identity identity = identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, "john");
     List<Long> hiddenPropertiesId = profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(identity.getId()));
     assertTrue(hiddenPropertiesId.contains(setting.getId()));
+  }
+
+  /**
+   * Makes the user a member of an existing space through its member row, as
+   * the member writers do. The fixture's spaces keep the group id set before
+   * their creation, which createSpace does not create, so adding the user to
+   * the space's group, as SpaceService#addMember does, would fail
+   */
+  private void addMemberRow(Space space, String username) {
+    try {
+      getContainer().getComponentInstanceOfType(SpaceStorage.class)
+                    .changeMembership(space.getSpaceId(),
+                                      username,
+                                      MembershipChange.of(Set.of(SpaceMembershipStatus.MEMBER), Set.of()));
+    } catch (ObjectNotFoundException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   private Space getSpaceInstance(int number, String creator) throws Exception {
@@ -4724,8 +4742,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       startSessionAs("mary");
       assertEquals(Set.of("john", "demo"), new HashSet<>(getUsernames("users?status=online&limit=10", "mary")));
 
-      spaceB.setMembers(new String[] { "root", "mary", "john", "demo" });
-      spaceService.updateSpace(spaceB);
+      addMemberRow(spaceB, "demo");
       startGuestSessionAs("mary");
       assertEquals(Set.of("john", "demo"), new HashSet<>(getUsernames("users?status=online&limit=10", "mary")));
       assertEquals(1, getUsernames("users?status=online&limit=1", "mary").size());
@@ -5159,10 +5176,9 @@ public class UserRestResourcesTest extends AbstractResourceTest {
 
   private Space createSpaceWithMembers(int number, String... members) throws Exception {
     Space space = getSpaceInstance(number, "root");
-    String[] spaceMembers = Arrays.copyOf(members, members.length + 1);
-    spaceMembers[members.length] = "root";
-    space.setMembers(spaceMembers);
-    spaceService.updateSpace(space);
+    for (String member : members) {
+      addMemberRow(space, member);
+    }
     return spaceService.getSpaceById(space.getId());
   }
 
