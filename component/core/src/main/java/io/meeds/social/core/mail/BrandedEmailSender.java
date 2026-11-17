@@ -49,6 +49,7 @@ import org.exoplatform.commons.utils.MailUtils;
 import org.exoplatform.container.PortalContainer;
 import org.exoplatform.portal.Constants;
 import org.exoplatform.portal.branding.BrandingService;
+import org.exoplatform.portal.branding.MailDocumentShell;
 import org.exoplatform.services.mail.MailService;
 import org.exoplatform.services.organization.OrganizationService;
 import org.exoplatform.services.organization.User;
@@ -109,7 +110,7 @@ public class BrandedEmailSender {
                         Map<String, String> customTokens) throws Exception {
     User user = organizationService.getUserHandler().findUserByName(username);
     String lang = getUserLang(username);
-    String emailBody = getEmailBody(user.getDisplayName(), lang, emailSubject, contentTemplatePath, customTokens);
+    String emailBody = getEmailBody(username, user.getDisplayName(), lang, emailSubject, contentTemplatePath, customTokens);
     MimeMessage mimeMessage = new MimeMessage(mailService.getMailSession());
     mimeMessage.setFrom(getSenderAddress());
     mimeMessage.setRecipient(RecipientType.TO,
@@ -129,7 +130,8 @@ public class BrandedEmailSender {
     }
   }
 
-  private String getEmailBody(String userFullName,
+  private String getEmailBody(String username,
+                              String userFullName,
                               String lang,
                               String emailTitle,
                               String contentTemplatePath,
