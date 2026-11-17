@@ -138,6 +138,8 @@ import io.meeds.social.people.service.PeopleDirectoryFilterServiceTest;
 import io.meeds.social.people.service.PeopleDirectoryGroupFilterServiceTest;
 import io.meeds.social.people.service.PeopleDirectoryServiceTest;
 import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
+import io.meeds.social.space.security.service.SpaceSecurityServiceImplTest;
+import io.meeds.social.space.security.service.SpaceSecurityServiceTemplateAdministrationTest;
 
 @RunWith(Suite.class)
 @SuiteClasses({
@@ -255,7 +257,9 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     WelcomeMessageSettingsTest.class,
     WelcomeMessageHiddenApplicationPluginTest.class,
     WindowKindServiceTest.class,
-    PageContentBlockUtilsTest.class
+    PageContentBlockUtilsTest.class,
+    SpaceSecurityServiceImplTest.class,
+    SpaceSecurityServiceTemplateAdministrationTest.class
 })
 public class NoContainerTestSuite {
 
