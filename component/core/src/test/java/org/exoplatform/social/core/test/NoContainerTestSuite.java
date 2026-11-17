@@ -123,6 +123,8 @@ import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKeyTest;
 import io.meeds.social.people.service.PeopleDirectoryFilterServiceTest;
 import io.meeds.social.people.service.PeopleDirectoryServiceTest;
 import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
+import io.meeds.social.space.security.service.SpaceSecurityServiceImplTest;
+import io.meeds.social.space.security.service.SpaceSecurityServiceTemplateAdministrationTest;
 
 @RunWith(Suite.class)
 @SuiteClasses({
@@ -225,7 +227,9 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     CachedProfileSettingStorageClusterTest.class,
     ProfileFormFieldServiceTest.class,
     ProfileFormFieldServiceWiringTest.class,
-    SpaceFilterKeyTest.class
+    SpaceFilterKeyTest.class,
+    SpaceSecurityServiceImplTest.class,
+    SpaceSecurityServiceTemplateAdministrationTest.class
 })
 public class NoContainerTestSuite {
 
