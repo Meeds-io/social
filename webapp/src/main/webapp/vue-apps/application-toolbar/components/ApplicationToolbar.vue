@@ -193,7 +193,7 @@
             v-if="showFilterButton"
             id="applicationToolbarAdvancedFilterButton"
             :class="filterButtonClass"
-            :aria-label="!showRightFilterButtonText && filterButtonAriaLabel || null"
+            :aria-label="rightFilterButton?.ariaLabel || !showRightFilterButtonText && filterButtonAriaLabel || null"
             :small="!showRightFilterButtonText"
             :disabled="rightFilterButton?.disabled"
             text
@@ -318,6 +318,7 @@ export default {
         hide: true,
         text: null,
         displayText: null, // Force to display text even in compact mode
+        ariaLabel: null, // Accessible name, when the text alone does not say the state
       }),
     },
     filtersCount: { // Filter button: applied filter count
