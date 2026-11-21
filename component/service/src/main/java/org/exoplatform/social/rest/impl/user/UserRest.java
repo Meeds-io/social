@@ -1019,10 +1019,10 @@ public class UserRest implements ResourceContainer, Startable {
                                  @PathParam("email")
                                  String email) throws JSONException {
     User user = getUserByEmail(email);
-    if (user == null) {
+    Identity identity = user == null ? null : identityManager.getOrCreateUserIdentity(user.getUserName());
+    if (identity == null || !isEmailShown(identity)) {
       return Response.ok().entity("{\"id\":\"" + null + "\"}").build();
     }
-    Identity identity = identityManager.getOrCreateUserIdentity(user.getUserName());
 
     JSONObject jsonProfile = new JSONObject();
     jsonProfile.put("avatarUrl", identity.getProfile().getAvatarUrl());
@@ -2361,6 +2361,20 @@ public class UserRest implements ResourceContainer, Startable {
     } catch (Exception e) {
       return null;
     }
+  }
+
+  /**
+   * @param identity user identity owning an e-mail address
+   * @return true when the platform displays e-mail addresses and the user did
+   *         not hide theirs
+   */
+  private boolean isEmailShown(Identity identity) {
+    ProfilePropertySetting emailSetting = profilePropertyService.getProfileSettingByName(Profile.EMAIL);
+    return emailSetting != null
+        && emailSetting.isActive()
+        && emailSetting.isVisible()
+        && !profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(identity.getId()))
+                                  .contains(emailSetting.getId());
   }
 
   private Response.ResponseBuilder getDefaultAvatarBuilder() throws IOException {
