@@ -3886,6 +3886,53 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                                  .orElseThrow();
   }
 
+  public void testUserByEmailResolvesOnlyWhileTheAddressIsShown() throws Exception {
+    ProfilePropertySetting emailSetting = profilePropertyService.getProfileSettingByName(Profile.EMAIL);
+    boolean storedActive = emailSetting.isActive();
+    boolean storedVisible = emailSetting.isVisible();
+    Long emailSettingId = emailSetting.getId();
+    long johnId = Long.parseLong(johnIdentity.getId());
+    String johnAddress = organizationService.getUserHandler().findUserByName("john").getEmail();
+    startSessionAs("mary");
+    try {
+      displayUserEmail(emailSetting, true, true);
+      ContainerResponse unknown = service("GET", getURLResource("users/email/nobody.known@platform.com"), "", null, null);
+      assertEquals(200, unknown.getStatus());
+      assertEquals("{\"id\":\"null\"}", String.valueOf(unknown.getEntity()));
+
+      ContainerResponse shown = service("GET", getURLResource("users/email/" + johnAddress), "", null, null);
+      assertEquals(200, shown.getStatus());
+      assertTrue(String.valueOf(shown.getEntity()).contains("\"remoteId\":\"john\""));
+
+      displayUserEmail(emailSetting, false, true);
+      assertSameAnswer(unknown, service("GET", getURLResource("users/email/" + johnAddress), "", null, null));
+      displayUserEmail(emailSetting, true, false);
+      assertSameAnswer(unknown, service("GET", getURLResource("users/email/" + johnAddress), "", null, null));
+
+      displayUserEmail(emailSetting, true, true);
+      profilePropertyService.hidePropertySetting(johnId, emailSettingId);
+      assertSameAnswer(unknown, service("GET", getURLResource("users/email/" + johnAddress), "", null, null));
+      profilePropertyService.showPropertySetting(johnId, emailSettingId);
+      shown = service("GET", getURLResource("users/email/" + johnAddress), "", null, null);
+      assertTrue(String.valueOf(shown.getEntity()).contains("\"remoteId\":\"john\""));
+    } finally {
+      profilePropertyService.showPropertySetting(johnId, emailSettingId);
+      displayUserEmail(emailSetting, storedActive, storedVisible);
+      endSession();
+    }
+  }
+
+  private void displayUserEmail(ProfilePropertySetting emailSetting, boolean active, boolean visible) {
+    emailSetting.setActive(active);
+    emailSetting.setVisible(visible);
+    profilePropertyService.updatePropertySetting(emailSetting);
+  }
+
+  private void assertSameAnswer(ContainerResponse expected, ContainerResponse actual) {
+    assertEquals(expected.getStatus(), actual.getStatus());
+    assertEquals(String.valueOf(expected.getEntity()), String.valueOf(actual.getEntity()));
+  }
+
   private void setEditable(ProfilePropertySetting setting, boolean editable) {
     setting.setEditable(editable);
     profilePropertyService.updatePropertySetting(setting);
