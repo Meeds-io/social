@@ -215,8 +215,8 @@
           <v-btn
             v-if="showConeButton"
             id="applicationToolbarConeButton"
-            :aria-label="$t('label.filter')"
             class="px-0 ms-4"
+            :aria-label="coneButtonAriaLabel || $t('label.filter')"
             small
             icon
             @click="expandFilter = true">
@@ -332,6 +332,10 @@ export default {
     hideConeButton: { // Force hide cone button, but generally useless since it's handled
       type: Boolean,
       default: false,
+    },
+    coneButtonAriaLabel: { // Cone button accessible name, saying the hidden filters' state
+      type: String,
+      default: null,
     },
     compact: { // Force the compact display
       type: Boolean,
