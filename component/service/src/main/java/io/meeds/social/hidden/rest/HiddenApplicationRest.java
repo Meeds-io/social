@@ -91,8 +91,11 @@ public class HiddenApplicationRest {
       hiddenApplicationService.hide(type, name, request.getRemoteUser());
       return ResponseEntity.noContent().build();
     } catch (IllegalArgumentException e) {
-      // The message code, which the client shows through its label
-      return ResponseEntity.badRequest().body(e.getMessage());
+      // Only the service's own refusal is a message code, which the client
+      // shows through its label: an add-on's message stays out of the response
+      String code = HiddenApplicationService.HIDE_NOT_ALLOWED.equals(e.getMessage()) ? e.getMessage() :
+                                                                                     "The application can't be hidden";
+      return ResponseEntity.badRequest().body(code);
     } catch (ObjectNotFoundException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The application type or the application doesn't exist");
     }

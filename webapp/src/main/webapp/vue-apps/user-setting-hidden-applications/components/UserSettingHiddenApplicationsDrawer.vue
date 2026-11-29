@@ -61,10 +61,13 @@
           aria-hidden="true">
           fa-eye-slash
         </v-icon>
-        <div class="text-title mb-2">
+        <div v-if="loadingError" class="text-title mb-2">
+          {{ $t('UserSettings.hiddenApplications.loadError') }}
+        </div>
+        <div v-else class="text-title mb-2">
           {{ $t('UserSettings.hiddenApplications.none') }}
         </div>
-        <div class="text-subtitle">
+        <div v-if="!loadingError" class="text-subtitle">
           {{ $t('UserSettings.hiddenApplications.emptyDescription') }}
         </div>
       </div>
@@ -77,6 +80,10 @@ export default {
     hiddenApplications: {
       type: Array,
       default: () => [],
+    },
+    loadingError: {
+      type: Boolean,
+      default: false,
     },
   },
   data: () => ({

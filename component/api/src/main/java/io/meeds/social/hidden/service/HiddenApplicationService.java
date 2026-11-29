@@ -90,8 +90,9 @@ public interface HiddenApplicationService {
    * Hides a window for every user who hid another one, keeping the order they
    * hid it in: called when a window's settings are copied under a new name
    * that the window will carry, so that its users' choices follow it. It
-   * checks nothing: the caller checks that the user may edit the window and
-   * read the source. The users are read page after page by offset, from a
+   * checks nothing: the caller checks that the acting user may read the
+   * source, and the target is a window whose settings the caller has just
+   * created under that name. The users are read page after page by offset, from a
    * query with no order: a user who shows the source again while the copy
    * runs can shift a later user out of it, whose choice is then not copied.
    *

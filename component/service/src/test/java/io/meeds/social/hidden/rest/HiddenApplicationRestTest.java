@@ -132,12 +132,18 @@ public class HiddenApplicationRestTest {
   public void hideMapsTheRefusalsOfTheService() throws Exception {
     doThrow(new IllegalArgumentException(HiddenApplicationService.HIDE_NOT_ALLOWED)).when(hiddenApplicationService)
                                                                                      .hide(TYPE, "notAllowed", SIMPLE_USER);
+    doThrow(new IllegalArgumentException("Add-on detail")).when(hiddenApplicationService)
+                                                           .hide(TYPE, "addonRefusal", SIMPLE_USER);
     doThrow(new ObjectNotFoundException("")).when(hiddenApplicationService).hide(TYPE, "deleted", SIMPLE_USER);
 
     // The 400 carries the refusal's message code, which the client shows through its label
     mockMvc.perform(put(REST_PATH + "/" + TYPE + "/notAllowed").with(testSimpleUser()))
            .andExpect(status().isBadRequest())
            .andExpect(content().string(HiddenApplicationService.HIDE_NOT_ALLOWED));
+    // Any other message stays out of the response
+    mockMvc.perform(put(REST_PATH + "/" + TYPE + "/addonRefusal").with(testSimpleUser()))
+           .andExpect(status().isBadRequest())
+           .andExpect(content().string("The application can't be hidden"));
     // A window the user can't view is not found, as one that doesn't exist
     mockMvc.perform(put(REST_PATH + "/" + TYPE + "/deleted").with(testSimpleUser())).andExpect(status().isNotFound());
   }

@@ -47,6 +47,7 @@
       <user-setting-hidden-applications-drawer
         ref="drawer"
         :hidden-applications="hiddenApplications"
+        :loading-error="loadingError"
         @shown="remove" />
     </div>
   </v-app>
