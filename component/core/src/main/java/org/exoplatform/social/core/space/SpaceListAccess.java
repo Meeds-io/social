@@ -390,8 +390,15 @@ public class SpaceListAccess implements ListAccess<Space> {
    * the authenticated session's identity, never a parameter; with none
    * matching this listing's user, nothing is asked.
    *
+   * The contributors are asked for the page's end ({@code offset + limit}),
+   * capped at {@link SearchMatchService#MAX_CONTRIBUTED}, the most ids the
+   * service keeps: a client-chosen offset never sizes a contributor's search.
+   * The contributed set therefore depends on the page asked, so offset paging
+   * is not stable with form-value matches: a caller grows the limit instead.
+   *
    * @param filter the listing's filter
-   * @param limit the number of results the contributors are asked for
+   * @param limit the page's end, the number of results the contributors are
+   *          asked for before the cap
    * @return the collected answer, {@link SearchMatches#EMPTY} when nothing is
    *         asked
    */
@@ -412,7 +419,7 @@ public class SpaceListAccess implements ListAccess<Space> {
     SearchMatchRequest request = new SearchMatchRequest(viewer,
                                                         filter.getSpaceNameSearchCondition(),
                                                         List.of(),
-                                                        Math.max(limit, 1),
+                                                        Math.min(Math.max(limit, 1), SearchMatchService.MAX_CONTRIBUTED),
                                                         locale == null ? Locale.ENGLISH : locale);
     searchMatches = service.collect(SPACE_CONTENT_TYPE, request, List.of());
     return searchMatches;

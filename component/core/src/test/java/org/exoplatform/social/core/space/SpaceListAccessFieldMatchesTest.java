@@ -133,6 +133,17 @@ public class SpaceListAccessFieldMatchesTest {
     assertEquals(SpaceListAccess.DEFAULT_COLLECT_LIMIT, request.getValue().limit());
   }
 
+  @Test
+  public void aLargeOffsetNeverSizesTheContributorsSearch() {
+    SpaceListAccess listAccess = listAccess(filter("acme", true), SpaceListAccessType.VISIBLE);
+
+    listAccess.load(2000000000, 10);
+
+    ArgumentCaptor<SearchMatchRequest> request = ArgumentCaptor.forClass(SearchMatchRequest.class);
+    verify(searchMatchService).collect(any(), request.capture(), any());
+    assertEquals(SearchMatchService.MAX_CONTRIBUTED, request.getValue().limit());
+  }
+
   /**
    * The security pin of the processed condition: {@code ~acme} leaves no name
    * condition once processed for the index, so nothing is asked and no line

@@ -272,7 +272,7 @@ public class SpaceRest implements ResourceContainer {
                             @Parameter(description = "Asking for a full representation of a specific subresource, ex: members or managers", required = false)
                             @QueryParam("expand")
                             String expand,
-                            @Parameter(description = "Whether the default listing also returns the spaces whose form values match q, with what matched; the response is then never stored by a cache", required = false)
+                            @Parameter(description = "Whether the default listing also returns the spaces whose form values match q, with what matched; the response is then never stored by a cache. The matched set depends on offset + limit, so page by growing limit, not by offset", required = false)
                             @DefaultValue("false")
                             @QueryParam("fieldMatches")
                             boolean fieldMatches) throws Exception {
