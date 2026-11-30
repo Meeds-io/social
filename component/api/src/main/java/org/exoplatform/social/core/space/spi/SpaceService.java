@@ -1256,12 +1256,14 @@ public interface SpaceService {
 
 
   /**
-   * Retrieves the Space Membership date
+   * Retrieves the date the user joined the space as a member: the date of the
+   * user's MEMBER membership, never the date of a later role (manager,
+   * redactor, publisher) nor of a pending or ignored request
    * 
    * @param spaceId {@link Space} technical id
    * @param username User name (identifier)
-   * @return {@link Instant} corresponding to the creation date of the
-   *         membership
+   * @return {@link Instant} the user joined the space as a member, or null
+   *         when the user is not a member
    */
   default Instant getSpaceMembershipDate(long spaceId, String username) {
     throw new UnsupportedOperationException();

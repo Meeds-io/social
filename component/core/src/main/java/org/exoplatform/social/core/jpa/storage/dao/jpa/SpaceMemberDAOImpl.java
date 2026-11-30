@@ -278,12 +278,23 @@ public class SpaceMemberDAOImpl extends GenericDAOJPAImpl<SpaceMemberEntity, Lon
     }
   }
 
+  /**
+   * Reads the date of the user's MEMBER row only: social keeps one row per
+   * status, and a later role (manager, redactor, publisher) or an ignored
+   * invitation has a date of its own (EXO-95697).
+   *
+   * @param spaceId the space technical id
+   * @param username the user name
+   * @return the date the user joined the space as a member, or null when the
+   *         user is not a member
+   */
   @Override
   public Instant getSpaceMembershipDate(long spaceId, String username) {
     TypedQuery<Instant> query = getEntityManager().createNamedQuery("SpaceMember.getSpaceMembershipDate",
                                                                     Instant.class);
     query.setParameter("spaceId", spaceId);
     query.setParameter("userId", username);
+    query.setParameter("status", SpaceMembershipStatus.MEMBER);
     query.setMaxResults(1);
     List<Instant> resultList = query.getResultList();
     return CollectionUtils.isEmpty(resultList) ? null : resultList.get(0);
