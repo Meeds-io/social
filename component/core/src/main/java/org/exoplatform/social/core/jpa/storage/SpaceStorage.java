@@ -395,6 +395,19 @@ public class SpaceStorage {
     return spaceMemberDAO.getSpaceMembershipDate(spaceId, username);
   }
 
+  /**
+   * Retrieves the date of the user's membership of the given status.
+   *
+   * @param spaceId the space technical id
+   * @param username the user name
+   * @param status the membership status whose date is read
+   * @return the date that membership was created, or null when the user has
+   *         none
+   */
+  public Instant getSpaceMembershipDate(long spaceId, String username, SpaceMembershipStatus status) {
+    return spaceMemberDAO.getSpaceMembershipDate(spaceId, username, status);
+  }
+
   public void renameSpace(Space space) throws SpaceStorageException {
     SpaceEntity entity = spaceDAO.find(Long.parseLong(space.getId()));
     // Retrieve identity before saving
