@@ -38,6 +38,7 @@ import io.meeds.social.space.plugin.SpaceGroupDecoratorPluginTest;
 import io.meeds.social.space.template.listener.SpaceTemplateMembershipListenerTest;
 import io.meeds.social.space.template.plugin.decorator.SpaceTemplateGroupDecoratorPluginTest;
 import org.exoplatform.social.core.space.spi.SpaceServiceMockTest;
+import org.exoplatform.social.core.space.SpaceListAccessFieldMatchesTest;
 import io.meeds.social.core.profileproperty.service.ProfileFormFieldServiceTest;
 import io.meeds.social.core.profileproperty.storage.CachedProfileSettingStorageClusterTest;
 import org.junit.runner.RunWith;
@@ -82,6 +83,7 @@ import io.meeds.social.core.identity.service.UserExportServiceTest;
 import io.meeds.social.core.identity.service.UserImportServiceTest;
 import io.meeds.social.core.plugin.SiteAttachmentPluginTest;
 import io.meeds.social.databind.service.DatabindServiceTest;
+import io.meeds.social.search.SpaceSearchConnectorContributedIdsTest;
 import io.meeds.social.search.SpaceSearchConnectorTest;
 import io.meeds.social.search.service.SearchMatchServiceTest;
 import io.meeds.social.space.administration.service.SpaceAdministrationServiceTest;
@@ -151,6 +153,8 @@ import org.exoplatform.social.core.storage.cache.selector.CacheSelectorTest;
     SpaceAdministrationServiceTest.class,
     SpaceSearchConnectorTest.class,
     SearchMatchServiceTest.class,
+    SpaceSearchConnectorContributedIdsTest.class,
+    SpaceListAccessFieldMatchesTest.class,
     SpaceTemplateBannerAttachmentPluginTest.class,
     SpaceTemplateTranslationPluginTest.class,
     SpaceTemplateGroupDecoratorPluginTest.class,
