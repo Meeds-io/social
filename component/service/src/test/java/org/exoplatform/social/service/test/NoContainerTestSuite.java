@@ -30,6 +30,7 @@ import org.junit.runners.Suite.SuiteClasses;
 
 import org.exoplatform.container.ExoContainer;
 import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.social.rest.api.EntityBuilderMembershipDateTest;
 import org.exoplatform.social.rest.api.EntityBuilderProfilePropertyListingTest;
 import org.exoplatform.social.rest.api.EntityBuilderHiddenProfilePropertyTest;
 import org.exoplatform.social.rest.api.EntityBuilderProfilePropertyTest;
@@ -54,6 +55,7 @@ import io.meeds.social.report.rest.ActivityReportRestTest;
   EntityBuilderProfilePropertyListingTest.class,
   EntityBuilderReactionsTest.class,
   EntityBuilderReportsTest.class,
+  EntityBuilderMembershipDateTest.class,
   SpaceEntityTest.class,
   SpaceRestFieldMatchesTest.class,
   ReportWebSocketBroadcastListenerTest.class,

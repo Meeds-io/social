@@ -58,6 +58,7 @@ import io.meeds.social.html.utils.HtmlUtils;
 import io.meeds.social.reaction.service.ReactionService;
 import io.meeds.social.reaction.storage.ReactionStorage;
 import io.meeds.social.report.service.ActivityReportService;
+import io.meeds.social.space.constant.SpaceMembershipStatus;
 import io.meeds.social.translation.service.TranslationService;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -1237,6 +1238,26 @@ public class EntityBuilder {
 
   }
 
+  /**
+   * Gives the membership status whose date a membership list shows: the
+   * member row for the members, the role's own row for a role, the invitation
+   * or the request for the invited and pending users (EXO-95697). The disabled
+   * users' list reads the member row too: no membership row has the disabled
+   * status, the list gathers the users whose account is disabled.
+   *
+   * @param type the membership type's role name, as the lists send it
+   * @return the matching status, the member status when none matches or for
+   *         the disabled users
+   */
+  static SpaceMembershipStatus toMembershipStatus(String type) {
+    SpaceMembershipStatus status = Arrays.stream(MembershipType.values())
+                                         .filter(membershipType -> StringUtils.equalsIgnoreCase(membershipType.getRole(), type))
+                                         .map(MembershipType::getStatus)
+                                         .findFirst()
+                                         .orElse(SpaceMembershipStatus.MEMBER);
+    return status == SpaceMembershipStatus.DISABLED ? SpaceMembershipStatus.MEMBER : status;
+  }
+
   private static BiPredicate<Space, String> getMembershipTypePredicate(SpaceService spaceService, MembershipType membershipType) {
     return switch (membershipType) {
     case MEMBER, APPROVED:
@@ -1297,7 +1318,9 @@ public class EntityBuilder {
     spaceMembership.setUsername(username);
 
     if (expandFields.contains(CREATED_DATE)) {
-      Instant createdDate = getSpaceService().getSpaceMembershipDate(Long.parseLong(space.getId()), username);
+      Instant createdDate = getSpaceService().getSpaceMembershipDate(Long.parseLong(space.getId()),
+                                                                     username,
+                                                                     toMembershipStatus(type));
       if (createdDate != null && getSpaceService().canManageSpace(space, getCurrentUserName())) {
         spaceMembership.getDataEntity().put(CREATED_DATE, createdDate.toEpochMilli());
       }
