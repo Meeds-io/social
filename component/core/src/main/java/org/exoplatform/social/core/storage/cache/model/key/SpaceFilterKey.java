@@ -37,7 +37,9 @@ import lombok.ToString;
 /**
  * Cache key of a space listing or count: the listing scope ({@link #type},
  * {@link #userId}, {@link #viewerId}) and an immutable, serializable snapshot
- * of every {@link SpaceFilter} field. Equality compares all of them, so two
+ * of every {@link SpaceFilter} field but {@code fieldMatches}, which acts
+ * only on the search-index path, never on this cached database path.
+ * Equality compares all of them, so two
  * filters share a cache entry only when they are equal, and a filter mutated
  * after the key was built (as {@code SpaceListAccess} does) leaves the key
  * untouched.
