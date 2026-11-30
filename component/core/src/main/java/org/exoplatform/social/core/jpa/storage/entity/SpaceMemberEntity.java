@@ -50,6 +50,7 @@ import lombok.Setter;
                     SELECT mem.createdDate FROM SocSpaceMember mem
                     WHERE mem.space.id = :spaceId
                     AND mem.userId = :userId
+                    AND mem.status = :status
                 """)
 @NamedQuery(name = "SpaceMember.deleteBySpace", query = "DELETE FROM SocSpaceMember mem WHERE mem.space.id = :spaceId")
 @NamedQuery(name = "SpaceMember.getSpaceIdentitiesIdByMemberId",
