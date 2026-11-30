@@ -32,10 +32,11 @@ import io.meeds.social.space.constant.SpaceMembershipStatus;
 public class EntityBuilderMembershipDateTest {
 
   /**
-   * Each list type gives its own status, whatever its case; an unknown or
-   * missing type reads the member row.
+   * Each list type gives its own status, whatever its case; the disabled
+   * users, an unknown or a missing type read the member row.
    * Mutants: every type mapped to the member row (the invitations and
-   * requests lose their date); the fallback dropped.
+   * requests lose their date); the fallback dropped; the disabled list
+   * reading a status no row has.
    */
   @Test
   public void eachMembershipListReadsItsOwnRow() {
@@ -46,6 +47,7 @@ public class EntityBuilderMembershipDateTest {
     assertEquals(SpaceMembershipStatus.INVITED, EntityBuilder.toMembershipStatus("invited"));
     assertEquals(SpaceMembershipStatus.PENDING, EntityBuilder.toMembershipStatus("PENDING"));
     assertEquals(SpaceMembershipStatus.IGNORED, EntityBuilder.toMembershipStatus("ignored"));
+    assertEquals(SpaceMembershipStatus.MEMBER, EntityBuilder.toMembershipStatus("disabled"));
     assertEquals(SpaceMembershipStatus.MEMBER, EntityBuilder.toMembershipStatus("unknown"));
     assertEquals(SpaceMembershipStatus.MEMBER, EntityBuilder.toMembershipStatus(null));
   }

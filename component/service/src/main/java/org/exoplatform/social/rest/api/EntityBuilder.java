@@ -1182,17 +1182,21 @@ public class EntityBuilder {
   /**
    * Gives the membership status whose date a membership list shows: the
    * member row for the members, the role's own row for a role, the invitation
-   * or the request for the invited and pending users (EXO-95697).
+   * or the request for the invited and pending users (EXO-95697). The disabled
+   * users' list reads the member row too: no membership row has the disabled
+   * status, the list gathers the users whose account is disabled.
    *
    * @param type the membership type's role name, as the lists send it
-   * @return the matching status, the member status when none matches
+   * @return the matching status, the member status when none matches or for
+   *         the disabled users
    */
   static SpaceMembershipStatus toMembershipStatus(String type) {
-    return Arrays.stream(MembershipType.values())
-                 .filter(membershipType -> StringUtils.equalsIgnoreCase(membershipType.getRole(), type))
-                 .map(MembershipType::getStatus)
-                 .findFirst()
-                 .orElse(SpaceMembershipStatus.MEMBER);
+    SpaceMembershipStatus status = Arrays.stream(MembershipType.values())
+                                         .filter(membershipType -> StringUtils.equalsIgnoreCase(membershipType.getRole(), type))
+                                         .map(MembershipType::getStatus)
+                                         .findFirst()
+                                         .orElse(SpaceMembershipStatus.MEMBER);
+    return status == SpaceMembershipStatus.DISABLED ? SpaceMembershipStatus.MEMBER : status;
   }
 
   private static BiPredicate<Space, String> getMembershipTypePredicate(SpaceService spaceService, MembershipType membershipType) {
