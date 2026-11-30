@@ -47,6 +47,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.stream.Stream;
 
+import io.meeds.social.space.constant.SpaceMembershipStatus;
 import io.meeds.social.space.invitation.model.SpaceInvitationLink;
 import io.meeds.social.space.invitation.storage.SpaceInvitationLinkStorage;
 import io.meeds.social.space.model.SpaceCreationInstance;
@@ -202,6 +203,14 @@ public class SpaceServiceImpl implements SpaceService {
   @Override
   public Instant getSpaceMembershipDate(long spaceId, String username) {
     return spaceStorage.getSpaceMembershipDate(spaceId, username);
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public Instant getSpaceMembershipDate(long spaceId, String username, SpaceMembershipStatus status) {
+    return spaceStorage.getSpaceMembershipDate(spaceId, username, status);
   }
 
   @Override
