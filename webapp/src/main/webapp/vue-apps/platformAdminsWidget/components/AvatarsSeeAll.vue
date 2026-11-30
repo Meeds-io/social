@@ -24,15 +24,15 @@
     v-ripple="false"
     :title="label"
     :aria-label="label"
-    :min-width="width"
+    :min-width="hovered && restWidth || null"
     :min-height="size"
     :height="size"
     :class="hovered && 'caption white--text grey-lighten1-background px-1' || 'pa-0'"
     class="avatars-see-all-button"
     text
-    @mouseenter="hovered = true"
+    @mouseenter="showSeeAll"
     @mouseleave="hovered = false"
-    @focus="hovered = true"
+    @focus="showSeeAll"
     @blur="hovered = false"
     @click="$emit('open')">
     <span
@@ -53,6 +53,7 @@
         :icon-size="size"
         :max="max"
         :popover="false"
+        margin-left="ml-n5"
         compact />
     </div>
   </v-btn>
@@ -76,20 +77,23 @@ export default {
     },
     max: {
       type: Number,
-      default: 4,
+      default: 3,
     },
     size: {
       type: Number,
-      default: 33,
+      default: 30,
     },
   },
   data: () => ({
     hovered: false,
+    restWidth: 0,
   }),
-  computed: {
-    width() {
-      const avatarsCount = Math.min(this.users.length, this.max) + (this.count > this.max ? 1 : 0);
-      return this.size + Math.max(avatarsCount - 1, 0) * (this.size / 2);
+  methods: {
+    showSeeAll() {
+      // The label keeps the width the avatars had, so the button does not
+      // shrink from under the pointer
+      this.restWidth = this.$el?.offsetWidth || 0;
+      this.hovered = true;
     },
   },
 };
