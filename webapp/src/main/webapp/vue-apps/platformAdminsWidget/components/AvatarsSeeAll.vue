@@ -53,6 +53,7 @@
         :icon-size="size"
         :max="max"
         :popover="false"
+        margin-left="ml-n5"
         compact />
     </div>
   </v-btn>
@@ -76,11 +77,11 @@ export default {
     },
     max: {
       type: Number,
-      default: 4,
+      default: 3,
     },
     size: {
       type: Number,
-      default: 33,
+      default: 30,
     },
   },
   data: () => ({
@@ -89,7 +90,8 @@ export default {
   computed: {
     width() {
       const avatarsCount = Math.min(this.users.length, this.max) + (this.count > this.max ? 1 : 0);
-      return this.size + Math.max(avatarsCount - 1, 0) * (this.size / 2);
+      // Each avatar after the first overlaps the previous one, as in the activity reactions
+      return this.size + Math.max(avatarsCount - 1, 0) * 10;
     },
   },
 };
