@@ -77,7 +77,7 @@ export default {
   },
   methods: {
     retrieveUsers() {
-      return getUsers('', 4)
+      return getUsers('', 3)
         .then(data => {
           this.users = (data?.users || []).map(user => ({...user, userName: user.username}));
           this.usersCount = data?.size || this.users.length;
