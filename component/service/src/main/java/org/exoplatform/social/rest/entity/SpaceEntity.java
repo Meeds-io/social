@@ -32,6 +32,15 @@ import lombok.EqualsAndHashCode;
 public class SpaceEntity extends BaseEntity {
   private static final long serialVersionUID = -5407676622915680099L;
 
+  /**
+   * The property holding what matched in the space's form values: a
+   * {@code DataEntity} ({@code icon}, {@code tooltip}, {@code items[].label},
+   * {@code items[].valueHtml}, {@code more}, {@code moreLabel}) that
+   * {@code SpaceRest} builds from the match line the listing collected, on the
+   * spaces a listing asked with {@code fieldMatches=true} returns.
+   */
+  public static final String FIELD_MATCHES    = "fieldMatches";
+
   public SpaceEntity() {
   }
 
