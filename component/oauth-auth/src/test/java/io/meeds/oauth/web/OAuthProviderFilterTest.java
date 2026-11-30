@@ -20,6 +20,9 @@ package io.meeds.oauth.web;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -103,6 +106,20 @@ public class OAuthProviderFilterTest {
     verify(authenticationRegistry).setAttributeOfClient(request, OAuthConstants.ATTRIBUTE_AUTHENTICATED_OAUTH_PRINCIPAL, principal);
     verify(chain).doFilter(request, response);
     assertFalse(filter.redirectedAfterOAuthError);
+  }
+
+  @Test
+  public void testSaveInitialURIStoresOnlyRelativePaths() {
+    when(request.getSession()).thenReturn(session);
+    PrincipalFilter filter = new PrincipalFilter(processor, principal, null);
+
+    when(request.getParameter(OAuthConstants.PARAM_INITIAL_URI)).thenReturn("https://evil.example/");
+    filter.saveInitialURI(request);
+    verify(session, never()).setAttribute(eq(OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT), any());
+
+    when(request.getParameter(OAuthConstants.PARAM_INITIAL_URI)).thenReturn("/portal/dw");
+    filter.saveInitialURI(request);
+    verify(session).setAttribute(OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT, "/portal/dw");
   }
 
   private static class PrincipalFilter extends OAuthProviderFilter<OpenIdAccessTokenContext> {

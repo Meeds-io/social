@@ -170,13 +170,38 @@ public class OAuthUtils {
     return gateinUser;
   }
 
+  /**
+   * Accepts only a same-origin relative path: it must start with a single
+   * '/', and must not contain a backslash nor any control or space character
+   * (browsers strip tab/newline and treat '\\' as '/', which would turn the
+   * value into a protocol-relative URL to another host).
+   *
+   * @param uri value coming from a request parameter or the session
+   * @return the same value when safe, else null
+   */
+  public static String sanitizeRedirectURI(String uri) {
+    if (uri == null || uri.isEmpty() || uri.charAt(0) != '/') {
+      return null;
+    }
+    if (uri.length() > 1 && (uri.charAt(1) == '/' || uri.charAt(1) == '\\')) {
+      return null;
+    }
+    for (int i = 0; i < uri.length(); i++) {
+      char c = uri.charAt(i);
+      if (c <= ' ' || c == '\\' || c == 0x7f) {
+        return null;
+      }
+    }
+    return uri;
+  }
+
   public static String getURLToRedirectAfterLinkAccount(HttpServletRequest request, HttpSession session) {
-    String urlToRedirect = (String) session.getAttribute(OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT);
+    String urlToRedirect = sanitizeRedirectURI((String) session.getAttribute(
+        OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT));
     if (urlToRedirect == null) {
       urlToRedirect = request.getContextPath();
-    } else {
-      session.removeAttribute(OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT);
     }
+    session.removeAttribute(OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT);
 
     return urlToRedirect;
   }

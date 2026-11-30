@@ -20,9 +20,15 @@ package io.meeds.oauth.test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.HashMap;
 import java.util.Map;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -36,6 +42,38 @@ import io.meeds.oauth.spi.OAuthPrincipal;
 import io.meeds.oauth.utils.OAuthUtils;
 
 public class TestOauthUtils {
+
+  @Test
+  public void testSanitizeRedirectURIAcceptsOnlySameOriginPaths() {
+    assertEquals("/portal/dw", OAuthUtils.sanitizeRedirectURI("/portal/dw"));
+    assertEquals("/portal/dw?a=b&c=%2F%2Fx", OAuthUtils.sanitizeRedirectURI("/portal/dw?a=b&c=%2F%2Fx"));
+    assertEquals("/", OAuthUtils.sanitizeRedirectURI("/"));
+    for (String evil : new String[] { null, "", "https://evil.example/", "http://evil.example", "//evil.example",
+        "/\\evil.example", "/\t/evil.example", "/\n/evil.example", "/ /evil.example", "evil.example", "javascript:alert(1)",
+        "/a\\b" }) {
+      assertNull("Must be refused: " + evil, OAuthUtils.sanitizeRedirectURI(evil));
+    }
+  }
+
+  @Test
+  public void testPoisonedSessionRedirectFallsBackToContextPathAndIsCleared() {
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    HttpSession session = mock(HttpSession.class);
+    when(request.getContextPath()).thenReturn("/portal");
+    when(session.getAttribute(OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT)).thenReturn("https://evil.example/");
+
+    assertEquals("/portal", OAuthUtils.getURLToRedirectAfterLinkAccount(request, session));
+    verify(session).removeAttribute(OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT);
+  }
+
+  @Test
+  public void testSafeSessionRedirectIsKept() {
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    HttpSession session = mock(HttpSession.class);
+    when(session.getAttribute(OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT)).thenReturn("/portal/dw/x");
+
+    assertEquals("/portal/dw/x", OAuthUtils.getURLToRedirectAfterLinkAccount(request, session));
+  }
 
   @Test
   public void testConvertOpenIdInfoToOAuthPrincipalWithUserInfo() throws JSONException {

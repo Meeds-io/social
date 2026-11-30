@@ -22,6 +22,7 @@ import io.meeds.oauth.common.OAuthConstants;
 import io.meeds.oauth.openid.OpenIdAccessTokenContext;
 import io.meeds.oauth.spi.OAuthPrincipal;
 import io.meeds.oauth.spi.OAuthProviderType;
+import io.meeds.oauth.utils.OAuthUtils;
 import io.meeds.oauth.spi.OAuthProviderTypeRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -127,7 +128,7 @@ public class OpenIdAuthenticationFilter extends AbstractSSOInterceptor {
     return false;
   }
   private void saveInitialURI(HttpServletRequest request) {
-    String initialURI = request.getParameter("initialURI");
+    String initialURI = OAuthUtils.sanitizeRedirectURI(request.getParameter("initialURI"));
     if (initialURI != null) {
       request.getSession().setAttribute(OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT, initialURI);
     }

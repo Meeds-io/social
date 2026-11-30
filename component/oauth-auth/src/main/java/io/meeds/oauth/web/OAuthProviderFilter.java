@@ -210,7 +210,7 @@ public abstract class OAuthProviderFilter<T extends AccessTokenContext> extends 
   }
 
   protected void saveInitialURI(HttpServletRequest request) {
-    String initialURI = request.getParameter(OAuthConstants.PARAM_INITIAL_URI);
+    String initialURI = OAuthUtils.sanitizeRedirectURI(request.getParameter(OAuthConstants.PARAM_INITIAL_URI));
     if (initialURI != null) {
       request.getSession().setAttribute(OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT, initialURI);
     }

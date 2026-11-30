@@ -173,8 +173,8 @@ public class OAuthAuthenticationFilter extends AbstractSSOInterceptor {
   }
 
   protected String getRegistrationRedirectURL(HttpServletRequest req) {
-    String registrationURL = (String) req.getSession()
-                                         .getAttribute(OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT);
+    String registrationURL = OAuthUtils.sanitizeRedirectURI((String) req.getSession().getAttribute(
+        OAuthConstants.ATTRIBUTE_URL_TO_REDIRECT_AFTER_LINK_SOCIAL_ACCOUNT));
     if (registrationURL == null) {
       registrationURL = this.registrationUrl;
     }
