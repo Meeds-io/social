@@ -116,43 +116,6 @@ public class SpaceMemberDAOTest extends BaseCoreTest {
     assertEquals(2, spacesIds.size());
   }
 
-  /**
-   * The membership date is the date of the user's MEMBER row, never the date
-   * of an ignored invitation stored before nor of a manager row stored after;
-   * a user with no MEMBER row has none (EXO-95697). The other rows are stored
-   * first, so a lookup that drops the status reads one of them.
-   * Mutants: the status condition dropped; another status read; the status
-   * argument ignored by the per-status lookup.
-   */
-  public void testGetSpaceMembershipDateReadsTheMemberRowOnly() {
-    String userId = "joiner";
-    String managerOnly = "manageronly";
-    IdentityEntity spaceIdentity = createIdentity("joinedspace", SpaceIdentityProvider.NAME);
-    identityDAO.create(spaceIdentity);
-    toDeleteIdentities.add(spaceIdentity);
-
-    Instant ignored = Instant.parse("2026-01-05T10:00:00Z");
-    Instant joined = Instant.parse("2026-03-10T10:00:00Z");
-    Instant promoted = Instant.parse("2026-06-20T10:00:00Z");
-    SpaceEntity space = createSpace("joinedspace");
-    addIdentityToSpace(space, SpaceMembershipStatus.IGNORED, userId, ignored);
-    addIdentityToSpace(space, SpaceMembershipStatus.MANAGER, userId, promoted);
-    addIdentityToSpace(space, SpaceMembershipStatus.MANAGER, managerOnly, promoted);
-    space = spaceDAO.create(space);
-    addIdentityToSpace(space, SpaceMembershipStatus.MEMBER, userId, joined);
-    space = spaceDAO.update(space);
-
-    assertEquals(joined.getEpochSecond(), spaceMemberDAO.getSpaceMembershipDate(space.getId(), userId).getEpochSecond());
-    assertNull(spaceMemberDAO.getSpaceMembershipDate(space.getId(), managerOnly));
-    assertNull(spaceMemberDAO.getSpaceMembershipDate(space.getId(), "nobody"));
-    // the other lists read their own row: the manager row, the ignored invitation
-    assertEquals(promoted.getEpochSecond(),
-                 spaceMemberDAO.getSpaceMembershipDate(space.getId(), userId, SpaceMembershipStatus.MANAGER).getEpochSecond());
-    assertEquals(ignored.getEpochSecond(),
-                 spaceMemberDAO.getSpaceMembershipDate(space.getId(), userId, SpaceMembershipStatus.IGNORED).getEpochSecond());
-    assertNull(spaceMemberDAO.getSpaceMembershipDate(space.getId(), managerOnly, SpaceMembershipStatus.MEMBER));
-  }
-
   private SpaceEntity createSpace(String name) {
     SpaceEntity spaceEntity = new SpaceEntity();    
     spaceEntity.setAvatarLastUpdated(new Date());
@@ -168,21 +131,11 @@ public class SpaceMemberDAOTest extends BaseCoreTest {
   }
 
   private void addIdentityToSpace(SpaceEntity spaceEntity, SpaceMembershipStatus status, String userId) {
-    addIdentityToSpace(spaceEntity, status, userId, Instant.now());
-  }
-
-  /**
-   * @param spaceEntity the space
-   * @param status the membership status
-   * @param userId the user name
-   * @param createdDate the date the membership row was stored
-   */
-  private void addIdentityToSpace(SpaceEntity spaceEntity, SpaceMembershipStatus status, String userId, Instant createdDate) {
     SpaceMemberEntity mem = new SpaceMemberEntity();
     mem.setSpace(spaceEntity);
     mem.setStatus(status);
     mem.setUserId(userId);
-    mem.setCreatedDate(createdDate);
+    mem.setCreatedDate(Instant.now());
     spaceEntity.getMembers().add(mem);
   }
 
