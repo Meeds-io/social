@@ -298,6 +298,37 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
     assertEquals(1, collections.getEntities().size());
   }
 
+  /**
+   * A listing asked with form-value matches is never storable by a cache and
+   * carries no entity tag, on the first request and on one that names the
+   * entity tag of the same listing without them
+   */
+  public void testFieldMatchesListingIsNeverStored() throws Exception {
+    getSpaceInstance(1, "root");
+    startSessionAs("root");
+    ContainerResponse response = service("GET", getURLResource("spaces?limit=5&offset=0"), "", null, null);
+    assertEquals(200, response.getStatus());
+    EntityTag eTag = (EntityTag) response.getHttpHeaders().getFirst("ETAG");
+    assertNotNull(eTag);
+
+    response = service("GET", getURLResource("spaces?limit=5&offset=0&q=space&fieldMatches=true"), "", null, null);
+    assertNoStore(response);
+
+    MultivaluedMap<String, String> headers = new MultivaluedMapImpl();
+    headers.putSingle("If-None-Match", "\"" + eTag.getValue() + "\"");
+    response = service("GET", getURLResource("spaces?limit=5&offset=0&fieldMatches=true"), "", headers, null);
+    assertNoStore(response);
+  }
+
+  private void assertNoStore(ContainerResponse response) {
+    assertNotNull(response);
+    assertEquals(200, response.getStatus());
+    assertNull(response.getHttpHeaders().getFirst("ETAG"));
+    String cacheControl = String.valueOf(response.getHttpHeaders().getFirst("Cache-Control"));
+    assertTrue(cacheControl, cacheControl.contains("no-store"));
+    assertTrue(cacheControl, cacheControl.contains("private"));
+  }
+
   public void testShouldNotUseUseSameCacheWhenUserChange() throws Exception {
     getSpaceInstance(1, "root");
     getSpaceInstance(2, "john");
