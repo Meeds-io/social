@@ -86,6 +86,7 @@ import io.meeds.social.core.identity.service.UserImportServiceTest;
 import io.meeds.social.core.plugin.SiteAttachmentPluginTest;
 import io.meeds.social.databind.service.DatabindServiceTest;
 import io.meeds.social.search.SpaceSearchConnectorTest;
+import io.meeds.social.search.service.SearchMatchServiceTest;
 import io.meeds.social.space.administration.service.SpaceAdministrationServiceTest;
 import io.meeds.social.space.service.SpaceDirectoryServiceTest;
 import io.meeds.social.space.storage.SpaceDirectoryStorageTest;
@@ -155,6 +156,7 @@ import org.exoplatform.social.core.storage.cache.selector.CacheSelectorTest;
     AuthorizationManagerTest.class,
     SpaceAdministrationServiceTest.class,
     SpaceSearchConnectorTest.class,
+    SearchMatchServiceTest.class,
     SpaceTemplateBannerAttachmentPluginTest.class,
     SpaceTemplateTranslationPluginTest.class,
     SpaceTemplateGroupDecoratorPluginTest.class,
