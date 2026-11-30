@@ -77,7 +77,38 @@ public class SpaceSearchConnector {
 
   public static final String           SEARCH_COUNT_FILE_PATH_PARAM  = "count.file.path";
 
+  /** The property of {@code constructor.params} holding the contributed ids' boost. */
+  public static final String           CONTRIBUTED_BOOST_PROPERTY    = "contributedBoost";
+
+  /** The contributed ids' boost when none is configured or the value is invalid. */
+  public static final double           DEFAULT_CONTRIBUTED_BOOST     = 1.0d;
+
+  /** The smallest boost accepted for contributed ids. */
+  public static final double           MIN_CONTRIBUTED_BOOST         = 0.1d;
+
+  /** The largest boost accepted for contributed ids. */
+  public static final double           MAX_CONTRIBUTED_BOOST         = 10d;
+
   private static final Log             LOG                           = ExoLogger.getLogger(SpaceSearchConnector.class);
+
+  /**
+   * The clause of the spaces a search contributor found by their form values,
+   * appended to the term clause's {@code should}: it sits under {@code must},
+   * in the {@code bool} whose {@code filter} holds the permissions, so a
+   * contributed space is returned and counted only when the spaces listing
+   * shows it to the viewer: a hidden space only to its members, the managers
+   * of its template and super managers; a listed space to anyone.
+   */
+  private static final String          CONTRIBUTED_IDS_QUERY         = """
+      ,
+            {
+              "ids":{
+                "values": [@contributed_ids@],
+                "boost": @contributed_boost@
+              }
+            }""";
+
+  private static final String          CONTRIBUTED_IDS_QUERY_NAME    = "contributed_ids_query";
 
   /**
    * Term query of the searched text, analyzed by each field's own analyzer so
@@ -119,7 +150,7 @@ public class SpaceSearchConnector {
                 "slop": 1,
                 "boost": 5
               }
-            }
+            }@contributed_ids_query@
           ],
           "minimum_should_match": 1
         }
@@ -252,6 +283,21 @@ public class SpaceSearchConnector {
   @Getter
   private boolean                      enabled;
 
+  /** The boost of the spaces found by their form values. */
+  @Getter
+  private double                       contributedBoost;
+
+  /**
+   * Reads the index, the search and count query templates, whether the
+   * connector is enabled and the contributed ids' boost from the connector's
+   * init params.
+   *
+   * @param configurationManager reads the query templates
+   * @param client the search index client
+   * @param initParams {@code constructor.params} ({@code index},
+   *          {@code enabled}, {@value #CONTRIBUTED_BOOST_PROPERTY}) and the
+   *          two template paths
+   */
   public SpaceSearchConnector(ConfigurationManager configurationManager,
                               ElasticSearchingClient client,
                               InitParams initParams) {
@@ -269,6 +315,35 @@ public class SpaceSearchConnector {
 
     String enabledParam = param.getProperty("enabled");
     this.enabled = enabledParam == null || StringUtils.equals(enabledParam, "true");
+    this.contributedBoost = parseContributedBoost(param.getProperty(CONTRIBUTED_BOOST_PROPERTY));
+  }
+
+  /**
+   * Reads the contributed spaces' boost: a number from
+   * {@link #MIN_CONTRIBUTED_BOOST} to {@link #MAX_CONTRIBUTED_BOOST}; an unset
+   * value gives the default, and an invalid one the default and a warning.
+   *
+   * @param value the property's value
+   * @return the boost
+   */
+  static double parseContributedBoost(String value) {
+    if (StringUtils.isBlank(value)) {
+      return DEFAULT_CONTRIBUTED_BOOST;
+    }
+    try {
+      double boost = Double.parseDouble(value.trim());
+      if (boost >= MIN_CONTRIBUTED_BOOST && boost <= MAX_CONTRIBUTED_BOOST) {
+        return boost;
+      }
+    } catch (NumberFormatException e) {
+      // falls through to the warning
+    }
+    LOG.warn("Property exo.search.space.contributed.boost '{}' is not a number from {} to {}, the default {} is used",
+             value,
+             MIN_CONTRIBUTED_BOOST,
+             MAX_CONTRIBUTED_BOOST,
+             DEFAULT_CONTRIBUTED_BOOST);
+    return DEFAULT_CONTRIBUTED_BOOST;
   }
 
   public List<SpaceSearchResult> search(SpaceSearchFilter filter,
@@ -311,12 +386,24 @@ public class SpaceSearchConnector {
     return buildCount(jsonResponse);
   }
 
+  /**
+   * Fills a query template in one pass: the term clause (with the contributed
+   * ids, when any), the filters (categories, templates, favorites,
+   * permissions, visibility, registration), the tags, the sort and the page.
+   *
+   * @param filter the search filter
+   * @param metadataFilters the favorite and tag values, by metadata type
+   * @param query the search or count template
+   * @param offset the first result
+   * @param limit the number of results
+   * @return the query
+   */
   private String buildQueryStatement(SpaceSearchFilter filter,
                                      Map<String, List<String>> metadataFilters,
                                      String query,
                                      long offset,
                                      long limit) {
-    String termQuery = buildTermQueryStatement(filter.getTerm());
+    String termQuery = buildTermQueryStatement(filter.getTerm(), filter.getContributedIds());
     String favoriteQuery = buildFavoriteQueryStatement(metadataFilters.get(FavoriteService.METADATA_TYPE.getName()));
     String templateQuery = buildTemplateIdQueryStatement(filter);
     String categoryQuery = buildCategoryIdQueryStatement(filter);
@@ -501,7 +588,17 @@ public class SpaceSearchConnector {
                               .toString();
   }
 
-  private String buildTermQueryStatement(String phrase) {
+  /**
+   * The term clause: the searched text on the space's name and description,
+   * or, when a search contributor found spaces by their form values, those
+   * spaces' ids, at least one of them matching. With no contributed id, the
+   * clause is the text's alone.
+   *
+   * @param phrase the searched text
+   * @param contributedIds the contributed space ids, empty for none
+   * @return the clause, empty when the text is blank
+   */
+  private String buildTermQueryStatement(String phrase, List<String> contributedIds) {
     if (StringUtils.isBlank(phrase)) {
       return "";
     }
@@ -509,7 +606,38 @@ public class SpaceSearchConnector {
     String fuzziness = StringUtils.containsWhitespace(text) ? MULTI_WORD_FUZZINESS : SINGLE_WORD_FUZZINESS;
     // one pass: a placeholder name typed in the text stays literal
     return StorageUtils.fillQueryTemplate(SEARCH_QUERY_TERM,
-                                          Map.of(TERM_NAME, StorageUtils.escapeJsonValue(text), FUZZINESS_NAME, fuzziness));
+                                          Map.of(TERM_NAME,
+                                                 StorageUtils.escapeJsonValue(text),
+                                                 FUZZINESS_NAME,
+                                                 fuzziness,
+                                                 CONTRIBUTED_IDS_QUERY_NAME,
+                                                 buildContributedIdsQuery(contributedIds)));
+  }
+
+  /**
+   * The contributed ids' clause, each id written as a JSON string through
+   * {@link StorageUtils#escapeJsonValue(String)}, a second gate after the
+   * search-match service's id grammar.
+   *
+   * @param contributedIds the contributed space ids
+   * @return the clause, with its leading comma, or empty when there is none
+   */
+  private String buildContributedIdsQuery(List<String> contributedIds) {
+    if (CollectionUtils.isEmpty(contributedIds)) {
+      return "";
+    }
+    List<String> values = contributedIds.stream()
+                                        .filter(StringUtils::isNotBlank)
+                                        .map(id -> "\"" + StorageUtils.escapeJsonValue(id) + "\"")
+                                        .toList();
+    if (values.isEmpty()) {
+      return "";
+    }
+    return StorageUtils.fillQueryTemplate(CONTRIBUTED_IDS_QUERY,
+                                          Map.of("contributed_ids",
+                                                 StringUtils.join(values, ","),
+                                                 "contributed_boost",
+                                                 String.valueOf(contributedBoost)));
   }
 
   private String buildPermissionsQuery(SpaceSearchFilter filter) {
