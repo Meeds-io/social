@@ -160,14 +160,29 @@ public interface SpaceMemberDAO extends GenericDAO<SpaceMemberEntity, Long> {
     }
 
     /**
-     * Retrieves the Space Membership date
+     * Retrieves the date the user joined the space as a member: the date of the
+     * user's MEMBER membership, never the date of a later role (manager,
+     * redactor, publisher) nor of a pending or ignored request
      * 
      * @param spaceId {@link Space} technical id
      * @param username User name (identifier)
-     * @return {@link Instant} corresponding to the creation date of the
-     *         membership
+     * @return {@link Instant} the user joined the space as a member, or null
+     *         when the user is not a member
      */
     default Instant getSpaceMembershipDate(long spaceId, String username) {
+      throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Retrieves the date of the user's membership of the given status
+     * 
+     * @param spaceId {@link Space} technical id
+     * @param username User name (identifier)
+     * @param status the membership status whose date is read
+     * @return {@link Instant} the membership of that status was created, or
+     *         null when the user has none
+     */
+    default Instant getSpaceMembershipDate(long spaceId, String username, SpaceMembershipStatus status) {
       throw new UnsupportedOperationException();
     }
 
