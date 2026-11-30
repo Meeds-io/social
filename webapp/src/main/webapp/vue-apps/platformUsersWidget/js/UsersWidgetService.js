@@ -23,7 +23,6 @@ export function getUsers(query, limit, signal) {
   const params = new URLSearchParams({
     q: query || '',
     userType: '',
-    status: 'ENABLED',
     isDisabled: 'false',
     offset: '0',
     limit: String(limit || 0),

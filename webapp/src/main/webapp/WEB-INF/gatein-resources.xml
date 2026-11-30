@@ -2169,6 +2169,9 @@
       <depends>
         <module>extensionRegistry</module>
       </depends>
+      <depends>
+        <module>ProfileFormFields</module>
+      </depends>
     </module>
   </portlet>
 
