@@ -38,6 +38,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
@@ -83,6 +84,7 @@ public class ProfileFormFieldService {
   public ProfileFormFieldService(ProfileSettingStorage profileSettingStorage,
                                  IdentityStorage identityStorage,
                                  IdentityManager identityManager,
+                                 @Qualifier("accountKindService")
                                  AccountKindService accountKindService) {
     this.profileSettingStorage = profileSettingStorage;
     this.identityStorage = identityStorage;
