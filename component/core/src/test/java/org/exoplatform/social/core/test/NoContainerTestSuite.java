@@ -40,6 +40,7 @@ import io.meeds.social.space.template.listener.SpaceTemplateMembershipListenerTe
 import io.meeds.social.space.template.plugin.decorator.SpaceTemplateGroupDecoratorPluginTest;
 import org.exoplatform.social.core.space.spi.SpaceServiceMockTest;
 import io.meeds.social.core.profileproperty.service.ProfileFormFieldServiceTest;
+import io.meeds.social.core.profileproperty.service.ProfileFormFieldServiceWiringTest;
 import io.meeds.social.core.profileproperty.storage.CachedProfileSettingStorageClusterTest;
 import org.junit.runner.RunWith;
 import org.junit.runners.Suite;
@@ -203,7 +204,8 @@ import org.exoplatform.social.core.storage.cache.selector.CacheSelectorTest;
     PortableSequenceChangelogCoverageTest.class,
     CollaborativeActivityDeclarationTest.class,
     CachedProfileSettingStorageClusterTest.class,
-    ProfileFormFieldServiceTest.class
+    ProfileFormFieldServiceTest.class,
+    ProfileFormFieldServiceWiringTest.class
 })
 public class NoContainerTestSuite {
 
