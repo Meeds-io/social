@@ -66,6 +66,7 @@ import org.exoplatform.social.core.search.Sorting.SortBy;
 import org.exoplatform.social.core.service.LinkProvider;
 import org.exoplatform.social.core.space.SpaceException;
 import org.exoplatform.social.core.space.SpaceFilter;
+import org.exoplatform.social.core.space.SpaceListAccess;
 import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
@@ -82,6 +83,7 @@ import org.exoplatform.web.login.recovery.PasswordRecoveryService;
 import io.meeds.portal.security.constant.UserRegistrationType;
 import io.meeds.portal.security.service.SecuritySettingService;
 import io.meeds.social.image.plugin.FileThumbnailPlugin;
+import io.meeds.social.search.model.SearchFieldMatches;
 import io.meeds.social.space.constant.SpaceRegistration;
 import io.meeds.social.space.constant.SpaceVisibility;
 import io.meeds.social.space.service.SpaceDirectoryService;
@@ -125,6 +127,13 @@ public class SpaceRest implements ResourceContainer {
   private static final CacheControl    CACHE_CONTROL                = new CacheControl();
 
   private static final CacheControl    CACHE_REVALIDATE_CONTROL     = new CacheControl();
+
+  /**
+   * The cache control of a listing carrying form-value matches: those values
+   * reach only the viewers the forms rights allow, so no shared cache may keep
+   * the response.
+   */
+  private static final CacheControl    CACHE_NO_STORE_CONTROL       = new CacheControl();
 
   public static final String           PROFILE_DEFAULT_BANNER_URL   = "/skin/images/banner/DefaultSpaceBanner.png";
 
@@ -172,8 +181,20 @@ public class SpaceRest implements ResourceContainer {
 
     CACHE_CONTROL.setMaxAge(CACHE_IN_SECONDS);
     CACHE_REVALIDATE_CONTROL.setNoCache(true);
+    CACHE_NO_STORE_CONTROL.setNoStore(true);
+    CACHE_NO_STORE_CONTROL.setPrivate(true);
   }
 
+  /**
+   * Lists spaces by the given filter type and conditions. With
+   * {@code fieldMatches=true}, the default listing ({@code filterType=all})
+   * also returns the spaces whose form values match {@code q}, each with what
+   * matched, and the response is answered {@code no-store, private}, with no
+   * entity tag, on every branch.
+   *
+   * @return the spaces, as a collection entity
+   * @throws Exception when the listing fails
+   */
   @GET
   @Operation(summary = "Gets spaces of user", method = "GET", description = "This returns a list of spaces switch request parameters")
   @ApiResponses(value = {
@@ -250,7 +271,11 @@ public class SpaceRest implements ResourceContainer {
                             String token,
                             @Parameter(description = "Asking for a full representation of a specific subresource, ex: members or managers", required = false)
                             @QueryParam("expand")
-                            String expand) throws Exception {
+                            String expand,
+                            @Parameter(description = "Whether the default listing also returns the spaces whose form values match q, with what matched; the response is then never stored by a cache", required = false)
+                            @DefaultValue("false")
+                            @QueryParam("fieldMatches")
+                            boolean fieldMatches) throws Exception {
 
     if (!RestUtils.canAccessAnonymousResources(spaceDirectoryService, token, categoryIds, templateIds)) {
       return Response.status(Status.UNAUTHORIZED).build();
@@ -304,6 +329,7 @@ public class SpaceRest implements ResourceContainer {
     }
     spaceFilter.setFavorite(favorites);
     spaceFilter.setIdentityId(RestUtils.getCurrentUserIdentityId());
+    spaceFilter.setFieldMatches(fieldMatches);
     if (StringUtils.equalsIgnoreCase(SPACE_FILTER_TYPE_ALL, filterType)) {
       listAccess = spaceService.getVisibleSpacesWithListAccess(authenticatedUser, spaceFilter);
     } else if (StringUtils.equalsIgnoreCase(SPACE_FILTER_TYPE_ACCESSIBLE, filterType)) {
@@ -343,6 +369,12 @@ public class SpaceRest implements ResourceContainer {
     if (returnSize) {
       collectionSpace.setSize(listAccess.getSize());
     }
+    if (fieldMatches) {
+      addFieldMatches(collectionSpace, listAccess);
+      return EntityBuilder.getResponseBuilder(collectionSpace, uriInfo, RestUtils.getJsonMediaType(), Response.Status.OK)
+                          .cacheControl(CACHE_NO_STORE_CONTROL)
+                          .build();
+    }
 
     EntityTag eTag = new EntityTag(String.valueOf(JsonUtils.toJsonString(collectionSpace).hashCode()));
     Response.ResponseBuilder builder = request.evaluatePreconditions(eTag);
@@ -353,6 +385,54 @@ public class SpaceRest implements ResourceContainer {
       builder.cacheControl(CACHE_REVALIDATE_CONTROL);
     }
     return builder.build();
+  }
+
+  /**
+   * Attaches to each returned space what matched in its form values, when the
+   * listing collected any; a space the listing did not return gets nothing.
+   *
+   * @param collectionSpace the returned spaces
+   * @param listAccess the listing they were loaded from
+   */
+  static void addFieldMatches(CollectionEntity collectionSpace, ListAccess<Space> listAccess) {
+    if (!(listAccess instanceof SpaceListAccess spaceListAccess) || collectionSpace.getEntities() == null) {
+      return;
+    }
+    Map<String, SearchFieldMatches> matches = spaceListAccess.getFieldMatches();
+    if (matches.isEmpty()) {
+      return;
+    }
+    collectionSpace.getEntities().forEach(entity -> {
+      SearchFieldMatches line = matches.get(String.valueOf(entity.get("id")));
+      if (line != null) {
+        entity.put(SpaceEntity.FIELD_MATCHES, toDataEntity(line));
+      }
+    });
+  }
+
+  /**
+   * A match line as the REST entities carry nested data, maps and lists, so
+   * that every JSON writer renders it as the search card reads it:
+   * {@code icon}, {@code tooltip}, {@code items[].label},
+   * {@code items[].valueHtml}, {@code more} and {@code moreLabel}.
+   *
+   * @param line the match line
+   * @return its entity
+   */
+  static DataEntity toDataEntity(SearchFieldMatches line) {
+    List<DataEntity> items = line.getItems() == null ? List.of()
+                                                     : line.getItems()
+                                                           .stream()
+                                                           .filter(Objects::nonNull)
+                                                           .map(item -> new DataEntity().setProperty("label", item.getLabel())
+                                                                                        .setProperty("valueHtml",
+                                                                                                     item.getValueHtml()))
+                                                           .toList();
+    return new DataEntity().setProperty("icon", line.getIcon())
+                           .setProperty("tooltip", line.getTooltip())
+                           .setProperty("items", items)
+                           .setProperty("more", line.getMore())
+                           .setProperty("moreLabel", line.getMoreLabel());
   }
 
   @GET
