@@ -26,8 +26,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
@@ -45,6 +47,8 @@ import org.exoplatform.social.core.jpa.storage.dao.IdentityDAO;
 import org.exoplatform.social.core.jpa.storage.dao.SpaceExternalInvitationDAO;
 import org.exoplatform.social.core.jpa.storage.dao.SpaceMemberDAO;
 import org.exoplatform.social.core.jpa.storage.dao.jpa.SpaceDAO;
+import org.exoplatform.social.core.jpa.storage.entity.SpaceEntity;
+import org.exoplatform.social.core.jpa.storage.entity.SpaceMemberEntity;
 import org.exoplatform.social.core.jpa.test.AbstractCoreTest;
 import org.exoplatform.social.core.model.AvatarAttachment;
 import org.exoplatform.social.core.search.Sorting;
@@ -60,6 +64,8 @@ import org.exoplatform.social.core.storage.cache.model.data.ListSpacesData;
 import org.exoplatform.social.core.storage.cache.model.key.ListSpacesKey;
 import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKey;
 
+import io.meeds.social.space.constant.SpaceRegistration;
+import io.meeds.social.space.constant.SpaceVisibility;
 import io.meeds.social.space.service.SubspacesServiceTest;
 import io.meeds.social.space.template.entity.SpaceTemplateEntity;
 import io.meeds.social.space.template.model.SpaceTemplate;
@@ -85,6 +91,57 @@ public class SpaceStorageTest extends AbstractCoreTest {
     createIdentity("john");
     createIdentity("mary");
     createIdentity("demo");
+  }
+
+  /**
+   * The membership date is the date of the user's MEMBER row, never the date
+   * of an ignored invitation stored before nor of a manager row stored after;
+   * a user with no MEMBER row has none. The per-status lookup reads the row
+   * of the status asked (EXO-95697). The other rows are stored first, so a
+   * lookup that drops the status reads one of them.
+   * Mutants: the status condition dropped from the named query; another
+   * status read by the two-argument lookup; the status argument ignored.
+   */
+  public void testGetSpaceMembershipDateReadsTheMemberRowOnly() throws Exception {
+    SpaceDAO spaceDAO = getService(SpaceDAO.class);
+    String userId = "joiner";
+    String managerOnly = "manageronly";
+    Instant ignored = Instant.parse("2026-01-05T10:00:00Z");
+    Instant joined = Instant.parse("2026-03-10T10:00:00Z");
+    Instant promoted = Instant.parse("2026-06-20T10:00:00Z");
+    SpaceEntity space = new SpaceEntity();
+    space.setAvatarLastUpdated(new Date());
+    space.setBannerLastUpdated(new Date());
+    space.setDescription("membership dates");
+    space.setDisplayName("joinedspace");
+    space.setPrettyName("joinedspace");
+    space.setGroupId("/spaces/joinedspace");
+    space.setRegistration(SpaceRegistration.OPEN);
+    space.setUrl("joinedspace");
+    space.setVisibility(SpaceVisibility.PRIVATE);
+    space.getMembers().add(new SpaceMemberEntity(space, userId, SpaceMembershipStatus.IGNORED, ignored));
+    space.getMembers().add(new SpaceMemberEntity(space, userId, SpaceMembershipStatus.MANAGER, promoted));
+    space.getMembers().add(new SpaceMemberEntity(space, managerOnly, SpaceMembershipStatus.MANAGER, promoted));
+    space = spaceDAO.create(space);
+    restartTransaction();
+    space = spaceDAO.find(space.getId());
+    space.getMembers().add(new SpaceMemberEntity(space, userId, SpaceMembershipStatus.MEMBER, joined));
+    spaceDAO.update(space);
+    restartTransaction();
+    try {
+      long spaceId = space.getId();
+      assertEquals(joined.getEpochSecond(), spaceStorage.getSpaceMembershipDate(spaceId, userId).getEpochSecond());
+      assertNull(spaceStorage.getSpaceMembershipDate(spaceId, managerOnly));
+      assertNull(spaceStorage.getSpaceMembershipDate(spaceId, "nobody"));
+      assertEquals(promoted.getEpochSecond(),
+                   spaceStorage.getSpaceMembershipDate(spaceId, userId, SpaceMembershipStatus.MANAGER).getEpochSecond());
+      assertEquals(ignored.getEpochSecond(),
+                   spaceStorage.getSpaceMembershipDate(spaceId, userId, SpaceMembershipStatus.IGNORED).getEpochSecond());
+      assertNull(spaceStorage.getSpaceMembershipDate(spaceId, managerOnly, SpaceMembershipStatus.MEMBER));
+    } finally {
+      spaceDAO.delete(spaceDAO.find(space.getId()));
+      restartTransaction();
+    }
   }
 
   /**
