@@ -59,6 +59,7 @@
       <properties-param>
         <name>constructor.params</name>
         <property name="index" value="space_alias" />
+        <property name="contributedBoost" value="${exo.search.space.contributed.boost:1.0}" />
       </properties-param>
     </init-params>
   </component>
@@ -139,7 +140,7 @@
               <string>space</string>
             </field>
             <field name="uri">
-              <string><![CDATA[/portal/rest/v1/social/spaces?q={keyword}&limit={limit}&sort={sortField}&order={sortDirection}&expand=managers,favorite]]></string>
+              <string><![CDATA[/portal/rest/v1/social/spaces?q={keyword}&limit={limit}&sort={sortField}&order={sortDirection}&expand=managers,favorite&fieldMatches=true]]></string>
             </field>
             <field name="enabled">
               <boolean>${search.space.enabled:true}</boolean>

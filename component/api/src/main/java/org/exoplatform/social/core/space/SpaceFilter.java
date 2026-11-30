@@ -95,6 +95,13 @@ public class SpaceFilter implements Cloneable {
    */
   private Long                  afterId;
 
+  /**
+   * Whether the listing also returns the spaces whose form values match the
+   * name condition, with what matched. Only the visible-spaces listing honours
+   * it, and only on the search index; every other listing ignores it.
+   */
+  private boolean               fieldMatches;
+
   public SpaceFilter(String spaceNameSearchCondition) {
     this.spaceNameSearchCondition = Utils.processUnifiedSearchCondition(spaceNameSearchCondition);
   }
@@ -130,6 +137,12 @@ public class SpaceFilter implements Cloneable {
         || CollectionUtils.isNotEmpty(tagNames);
   }
 
+  /**
+   * A copy of this filter, every field included; the tag names list is copied,
+   * the other lists are shared.
+   *
+   * @return the copy
+   */
   @Override
   public SpaceFilter clone() { // NOSONAR
     return new SpaceFilter(spaceNameSearchCondition,
@@ -151,7 +164,8 @@ public class SpaceFilter implements Cloneable {
                            parentSpaceId,
                            subspaceTemplateIds,
                            onlyParentSpaces,
-                           afterId);
+                           afterId,
+                           fieldMatches);
   }
 
 }

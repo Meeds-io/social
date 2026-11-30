@@ -61,4 +61,59 @@ public class SpaceSearchFilter {
 
   private String                sortDirection;
 
+  /**
+   * The ids of the spaces a search contributor found by their form values,
+   * added to the term clause, inside the permission filters; empty for none.
+   */
+  private List<String>          contributedIds = List.of();
+
+  /**
+   * A filter with no contributed ids.
+   *
+   * @param username the viewer's username
+   * @param userIdentityId the viewer's identity id
+   * @param templateIds the space templates kept, null for all
+   * @param managingTemplateIds the space templates the viewer manages
+   * @param categoryIds the categories kept, null for all
+   * @param excludedCategoryIds the categories left out
+   * @param term the name condition
+   * @param favorites whether only the viewer's favorite spaces are kept
+   * @param tagNames the tags, any of which a space must carry
+   * @param status the viewer's membership status kept, null for any
+   * @param registration the registration kept, null for any
+   * @param visibility the visibility kept, null for any
+   * @param sortField the sort field
+   * @param sortDirection the sort direction
+   */
+  public SpaceSearchFilter(String username, // NOSONAR
+                           long userIdentityId,
+                           List<Long> templateIds,
+                           List<Long> managingTemplateIds,
+                           List<Long> categoryIds,
+                           List<Long> excludedCategoryIds,
+                           String term,
+                           boolean favorites,
+                           List<String> tagNames,
+                           SpaceMembershipStatus status,
+                           SpaceRegistration registration,
+                           SpaceVisibility visibility,
+                           String sortField,
+                           String sortDirection) {
+    this(username,
+         userIdentityId,
+         templateIds,
+         managingTemplateIds,
+         categoryIds,
+         excludedCategoryIds,
+         term,
+         favorites,
+         tagNames,
+         status,
+         registration,
+         visibility,
+         sortField,
+         sortDirection,
+         List.of());
+  }
+
 }

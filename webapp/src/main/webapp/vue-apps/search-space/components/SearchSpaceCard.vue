@@ -11,6 +11,10 @@
       hide-space-description
       class="pa-0"
       @refresh="$emit('refresh')" />
+    <search-field-matches
+      :field-matches="fieldMatches"
+      :style="`max-width: ${cardWidth}px;`"
+      class="px-2" />
   </div>
 </template>
 <script>
@@ -33,7 +37,10 @@ export default {
   computed: {
     isMobile() {
       return this.$vuetify.breakpoint.smAndDown;
-    }
+    },
+    fieldMatches() {
+      return this.result?.fieldMatches || null;
+    },
   },
   created() {
     document.addEventListener('extension-profile-extension-action-updated', this.refreshExtensions);
