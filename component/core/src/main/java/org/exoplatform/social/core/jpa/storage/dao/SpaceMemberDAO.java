@@ -173,4 +173,17 @@ public interface SpaceMemberDAO extends GenericDAO<SpaceMemberEntity, Long> {
       throw new UnsupportedOperationException();
     }
 
+    /**
+     * Retrieves the date of the user's membership of the given status
+     * 
+     * @param spaceId {@link Space} technical id
+     * @param username User name (identifier)
+     * @param status the membership status whose date is read
+     * @return {@link Instant} the membership of that status was created, or
+     *         null when the user has none
+     */
+    default Instant getSpaceMembershipDate(long spaceId, String username, SpaceMembershipStatus status) {
+      throw new UnsupportedOperationException();
+    }
+
 }

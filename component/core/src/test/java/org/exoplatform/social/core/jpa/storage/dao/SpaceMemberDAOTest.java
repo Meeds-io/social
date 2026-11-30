@@ -121,7 +121,8 @@ public class SpaceMemberDAOTest extends BaseCoreTest {
    * of an ignored invitation stored before nor of a manager row stored after;
    * a user with no MEMBER row has none (EXO-95697). The other rows are stored
    * first, so a lookup that drops the status reads one of them.
-   * Mutants: the status condition dropped; another status read.
+   * Mutants: the status condition dropped; another status read; the status
+   * argument ignored by the per-status lookup.
    */
   public void testGetSpaceMembershipDateReadsTheMemberRowOnly() {
     String userId = "joiner";
@@ -144,6 +145,12 @@ public class SpaceMemberDAOTest extends BaseCoreTest {
     assertEquals(joined.getEpochSecond(), spaceMemberDAO.getSpaceMembershipDate(space.getId(), userId).getEpochSecond());
     assertNull(spaceMemberDAO.getSpaceMembershipDate(space.getId(), managerOnly));
     assertNull(spaceMemberDAO.getSpaceMembershipDate(space.getId(), "nobody"));
+    // the other lists read their own row: the manager row, the ignored invitation
+    assertEquals(promoted.getEpochSecond(),
+                 spaceMemberDAO.getSpaceMembershipDate(space.getId(), userId, SpaceMembershipStatus.MANAGER).getEpochSecond());
+    assertEquals(ignored.getEpochSecond(),
+                 spaceMemberDAO.getSpaceMembershipDate(space.getId(), userId, SpaceMembershipStatus.IGNORED).getEpochSecond());
+    assertNull(spaceMemberDAO.getSpaceMembershipDate(space.getId(), managerOnly, SpaceMembershipStatus.MEMBER));
   }
 
   private SpaceEntity createSpace(String name) {

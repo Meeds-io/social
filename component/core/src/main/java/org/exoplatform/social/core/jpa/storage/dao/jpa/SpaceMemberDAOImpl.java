@@ -290,11 +290,24 @@ public class SpaceMemberDAOImpl extends GenericDAOJPAImpl<SpaceMemberEntity, Lon
    */
   @Override
   public Instant getSpaceMembershipDate(long spaceId, String username) {
+    return getSpaceMembershipDate(spaceId, username, SpaceMembershipStatus.MEMBER);
+  }
+
+  /**
+   * Reads the date of the user's row of the given status.
+   *
+   * @param spaceId the space technical id
+   * @param username the user name
+   * @param status the membership status whose date is read
+   * @return the date that row was created, or null when the user has none
+   */
+  @Override
+  public Instant getSpaceMembershipDate(long spaceId, String username, SpaceMembershipStatus status) {
     TypedQuery<Instant> query = getEntityManager().createNamedQuery("SpaceMember.getSpaceMembershipDate",
                                                                     Instant.class);
     query.setParameter("spaceId", spaceId);
     query.setParameter("userId", username);
-    query.setParameter("status", SpaceMembershipStatus.MEMBER);
+    query.setParameter("status", status);
     query.setMaxResults(1);
     List<Instant> resultList = query.getResultList();
     return CollectionUtils.isEmpty(resultList) ? null : resultList.get(0);

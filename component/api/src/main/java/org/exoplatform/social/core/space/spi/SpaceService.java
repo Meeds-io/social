@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import io.meeds.social.space.constant.SpaceMembershipStatus;
 import io.meeds.social.space.constant.UserSpacesScope;
 import io.meeds.social.space.invitation.model.SpaceInvitationLink;
 import io.meeds.social.space.model.SpaceCreationInstance;
@@ -1266,6 +1267,21 @@ public interface SpaceService {
    *         when the user is not a member
    */
   default Instant getSpaceMembershipDate(long spaceId, String username) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
+   * Retrieves the date of one of the user's memberships of a space, by its
+   * status: the date the user became a member, was made a manager, was
+   * invited or asked to join
+   * 
+   * @param spaceId {@link Space} technical id
+   * @param username User name (identifier)
+   * @param status the membership status whose date is read
+   * @return {@link Instant} the membership of that status was created, or null
+   *         when the user has none
+   */
+  default Instant getSpaceMembershipDate(long spaceId, String username, SpaceMembershipStatus status) {
     throw new UnsupportedOperationException();
   }
 
