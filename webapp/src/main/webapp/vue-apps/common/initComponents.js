@@ -59,6 +59,7 @@ import FloatingArrowButton from './components/FloatingArrowButton.vue';
 import SelectPeriod from './components/SelectPeriod.vue';
 import ColorPicker from './components/ColorPicker.vue';
 import HideApplicationButton from './components/HideApplicationButton.vue';
+import SearchFieldMatches from './components/SearchFieldMatches.vue';
 
 const components = {
   'card-carousel': CardCarousel,
@@ -113,6 +114,7 @@ const components = {
   'select-period': SelectPeriod,
   'color-picker': ColorPicker,
   'hide-application-button': HideApplicationButton,
+  'search-field-matches': SearchFieldMatches,
 };
 
 for (const key in components) {
