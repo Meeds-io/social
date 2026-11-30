@@ -20,26 +20,33 @@
 -->
 <template>
   <div v-if="session" class="themeVersionBar mb-4">
-    <v-btn-toggle
-      :value="session.version"
-      class="themeVersionToggle"
-      mandatory
-      @change="$emit('change', $event)">
+    <div class="text-header mb-2">
+      {{ $t('generalSettings.version.label') }}
+    </div>
+    <div class="themeVersionToggle d-flex">
       <v-btn
-        class="themeVersionLight"
-        value="light"
-        small>
+        :aria-pressed="String(session.version === 'light')"
+        :style="tabStyle('light')"
+        class="themeVersionLight flex-grow-1"
+        height="40"
+        depressed
+        tile
+        @click="select('light')">
         <v-icon size="16" class="me-2">fa-sun</v-icon>
         <span class="text-none">{{ $t('generalSettings.version.light') }}</span>
       </v-btn>
       <v-btn
-        class="themeVersionDark"
-        value="dark"
-        small>
+        :aria-pressed="String(session.version === 'dark')"
+        :style="tabStyle('dark')"
+        class="themeVersionDark flex-grow-1"
+        height="40"
+        depressed
+        tile
+        @click="select('dark')">
         <v-icon size="16" class="me-2">fa-moon</v-icon>
         <span class="text-none">{{ $t('generalSettings.version.dark') }}</span>
       </v-btn>
-    </v-btn-toggle>
+    </div>
     <div v-if="session.version === 'dark'" class="themeVersionHelp text-subtitle mt-2">
       {{ $t('generalSettings.version.dark.calculated') }}
     </div>
@@ -62,6 +69,36 @@ export default {
     offered() {
       const modes = this.session?.modesOffered;
       return !modes || modes === 'LIGHT_AND_DARK' || modes === this.session.version.toUpperCase();
+    },
+  },
+  methods: {
+    select(version) {
+      if (version !== this.session.version) {
+        this.$emit('change', version);
+      }
+    },
+    // each tab shows its version whatever the page's display mode, with the skin's literals, as no variable keeps
+    // one version's value in the other mode: the dark one on the dark app background (platform-ui displayModes.less
+    // --allPagesBaseBackground #1E2328) with the dark body text (--allPagesBaseColorDark #E6E9EB), the light one on
+    // the light app background (#FFFFFF) with the light body text (variables.less @textColorDefault #20282C) and the
+    // grey border (@greyColorDefault #E1E8EE), the dark one a border of its own background so that both tabs keep the
+    // same width. The selected one is underlined with the secondary colour, the colour
+    // of a selected tab, as a border: a depressed v-btn's box-shadow is none !important
+    tabStyle(version) {
+      const style = version === 'dark' ? {
+        backgroundColor: '#1E2328',
+        color: '#E6E9EB',
+        border: '1px solid #1E2328',
+      } : {
+        backgroundColor: '#FFFFFF',
+        color: '#20282C',
+        border: '1px solid #E1E8EE',
+      };
+      style.flexBasis = 0;
+      if (this.session.version === version) {
+        style.borderBottom = '3px solid var(--allPagesSecondaryColor, #E25D5D)';
+      }
+      return style;
     },
   },
 };

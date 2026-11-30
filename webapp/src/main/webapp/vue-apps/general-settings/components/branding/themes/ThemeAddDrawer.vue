@@ -72,19 +72,14 @@
           @click="close">
           {{ $t('generalSettings.button.cancel') }}
         </v-btn>
-        <v-tooltip :disabled="!!trimmedName" top>
-          <template #activator="{ on }">
-            <span v-on="on">
-              <v-btn
-                :disabled="!valid"
-                class="themeAddNextButton btn btn-primary ms-2"
-                @click="next">
-                {{ $t('generalSettings.theme.next') }}
-              </v-btn>
-            </span>
-          </template>
-          {{ $t('generalSettings.theme.next.tooltip') }}
-        </v-tooltip>
+        <span :title="trimmedName ? null : $t('generalSettings.theme.next.tooltip')">
+          <v-btn
+            :disabled="!valid"
+            class="themeAddNextButton btn btn-primary ms-2"
+            @click="next">
+            {{ $t('generalSettings.theme.next') }}
+          </v-btn>
+        </span>
       </div>
     </template>
   </exo-drawer>
