@@ -76,7 +76,8 @@ public class AuthorizationManager extends UserACL {
     if (isAdministrator(identity)) {
       return true;
     } else if (isSpaceSite(ownerType, ownerId)) {
-      return getSpaceService().isSuperManager(getSpaceService().getSpaceByGroupId(ownerId), identity.getUserId());
+      return identity != null
+             && getSpaceService().isSuperManager(getSpaceService().getSpaceByGroupId(ownerId), identity.getUserId());
     } else if (isSpacePublicSite(ownerType, ownerId)) {
       Space space = getSpaceService().getSpaceById(getSpaceIdFromPublicSite(ownerType, ownerId));
       return space != null
