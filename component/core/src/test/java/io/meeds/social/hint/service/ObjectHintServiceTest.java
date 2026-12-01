@@ -109,6 +109,7 @@ public class ObjectHintServiceTest {
     when(failing.getHints(any(), any(), any())).thenThrow(new IllegalStateException("down"));
     ObjectHintPlugin nullAnswer = mock(ObjectHintPlugin.class);
     when(nullAnswer.getObjectType()).thenReturn(DOCUMENT);
+    when(nullAnswer.getHints(any(), any(), any())).thenReturn(null);
     register(A.class, failing);
     register(B.class, nullAnswer);
     register(M.class, plugin(DOCUMENT, "kept"));
