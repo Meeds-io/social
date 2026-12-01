@@ -362,13 +362,41 @@ class SpacePermanentLinkHandlerTest {
   }
 
   @Test
-  void testRedirectsSpaceHomeToALinkOfAnotherSchemeAsStored() throws Exception {
-    assertHomeLinkRedirectsTo("ftp://files.example.org/a", "ftp://files.example.org/a");
+  void testRedirectsSpaceHomeToAnHttpsLinkInAnyCase() throws Exception {
+    assertHomeLinkRedirectsTo("HTTPS://www.example.org/a", "HTTPS://www.example.org/a");
   }
 
   @Test
-  void testRedirectsSpaceHomeToAMailLinkAsStored() throws Exception {
-    assertHomeLinkRedirectsTo("mailto:someone@example.org", "mailto:someone@example.org");
+  void testRedirectsSpaceHomeToSpacePageForAnFtpLink() throws Exception {
+    assertHomeLinkRedirectsTo("ftp://files.example.org/a", SPACE_PAGE_URI);
+  }
+
+  @Test
+  void testRedirectsSpaceHomeToSpacePageForAMailLink() throws Exception {
+    assertHomeLinkRedirectsTo("mailto:someone@example.org", SPACE_PAGE_URI);
+  }
+
+  @Test
+  void testRedirectsSpaceHomeToSpacePageForAnIntentLink() throws Exception {
+    assertHomeLinkRedirectsTo("intent://scan/#Intent;scheme=zxing;end", SPACE_PAGE_URI);
+  }
+
+  @Test
+  void testRedirectsSpaceHomeToSpacePageForAnOsProtocolHandlerLink() throws Exception {
+    assertHomeLinkRedirectsTo("search-ms:query=x", SPACE_PAGE_URI);
+  }
+
+  @Test
+  void testRedirectsAnonymousVisitorOfAPublicSiteSpaceHomeToSpacePage() throws Exception {
+    when(request.getRemoteUser()).thenReturn(null);
+    when(space.getPublicSiteId()).thenReturn(1L);
+    when(controllerContext.getParameter(REQUEST_PATH)).thenReturn("");
+    lenient().when(navigationService.loadNode(any(), any())).thenThrow(new IllegalStateException("home node read"));
+
+    assertTrue(handler.execute(controllerContext));
+
+    verify(response).sendRedirect(SPACE_PAGE_URI);
+    verify(portalConfigService, never()).getPage(any(), nullable(String.class));
   }
 
   @Test

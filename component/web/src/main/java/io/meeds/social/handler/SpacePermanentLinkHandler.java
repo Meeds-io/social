@@ -76,8 +76,8 @@ public class SpacePermanentLinkHandler extends WebRequestHandler {
    */
   private static final Pattern      CONTROL_CHARACTER_PATTERN = Pattern.compile("\\p{Cntrl}");
 
-  /** The schemes that run a script or read local content */
-  private static final Set<String>  REFUSED_SCHEMES           = Set.of("javascript", "vbscript", "data", "file");
+  /** The schemes a link with a scheme is redirected to */
+  private static final Set<String>  ACCEPTED_SCHEMES          = Set.of("http", "https");
 
   /**
    * A URI with an authority, with or without a scheme: the authority and what
@@ -148,8 +148,9 @@ public class SpacePermanentLinkHandler extends WebRequestHandler {
    * The portal renders a page of type {@link PageType#LINK} as an empty page:
    * only the menus listing its node replace the node's URL with the page's
    * link. The space home is the node the space URL names, so when its page is
-   * a link the user can access, the space home redirects to that link, unless
-   * the link leads back to this space home entry.
+   * a link a signed-in user can access, the space home redirects to that link,
+   * unless the link leads back to this space home entry. An anonymous visitor
+   * of a space with a public site keeps the redirect to the space page.
    *
    * @param space the requested space
    * @param username the current user, null when anonymous
@@ -158,7 +159,7 @@ public class SpacePermanentLinkHandler extends WebRequestHandler {
    *         not an accessible link or its link can't be redirected to
    */
   private String getSpaceHomeLink(Space space, String username, HttpServletRequest request) {
-    if (StringUtils.isBlank(space.getUrl())) {
+    if (StringUtils.isBlank(username) || StringUtils.isBlank(space.getUrl())) {
       return null;
     }
     NodeContext<NodeContext<Object>> homeNode = navigationService.loadNode(SiteKey.group(space.getGroupId()), space.getUrl());
@@ -260,8 +261,8 @@ public class SpacePermanentLinkHandler extends WebRequestHandler {
    * {@code http://} Autolinker gives the ones it recognises in the menus
    * (social NavigationUtils.js, getLinkNodeUri) would open them over http on
    * an https platform. Once trimmed, a link holding a control character, a
-   * link whose scheme runs a script or reads local content, and any other link
-   * are not redirected to.
+   * link whose scheme is neither http nor https, and any other link are not
+   * redirected to.
    *
    * @param link the link stored on the page
    * @return the URI to redirect to, or null when the link is not one
@@ -275,7 +276,7 @@ public class SpacePermanentLinkHandler extends WebRequestHandler {
     }
     Matcher scheme = SCHEME_PATTERN.matcher(uri);
     if (scheme.find()) {
-      return REFUSED_SCHEMES.contains(scheme.group(1).toLowerCase(Locale.ROOT)) ? null : encodeNonAscii(uri);
+      return ACCEPTED_SCHEMES.contains(scheme.group(1).toLowerCase(Locale.ROOT)) ? encodeNonAscii(uri) : null;
     } else if (startsWithHostName(uri)) {
       return "//" + encodeNonAscii(uri);
     } else {
