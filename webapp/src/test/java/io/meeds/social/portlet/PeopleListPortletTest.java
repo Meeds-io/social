@@ -19,6 +19,7 @@
 package io.meeds.social.portlet;
 
 import static io.meeds.social.portlet.PeopleListPortlet.ATTRIBUTE_FILTER_PREFERENCE;
+import static io.meeds.social.portlet.PeopleListPortlet.ATTRIBUTE_FILTER_TO_SET_PREFERENCE;
 import static io.meeds.social.portlet.PeopleListPortlet.ATTRIBUTE_VALUES_RESOURCE_ID;
 import static io.meeds.social.portlet.PeopleListPortlet.GROUPS_RESOURCE_ID;
 import static io.meeds.social.portlet.PeopleListPortlet.GROUPS_TO_SET_PREFERENCE;
@@ -156,6 +157,7 @@ class PeopleListPortletTest {
     lenient().when(request.getRemoteUser()).thenReturn(USERNAME);
     lenient().when(request.getPreferences()).thenReturn(preferences);
     lenient().when(preferences.getValue(eq(GROUPS_TO_SET_PREFERENCE), nullable(String.class))).thenReturn(null);
+    lenient().when(preferences.getValue(eq(ATTRIBUTE_FILTER_TO_SET_PREFERENCE), nullable(String.class))).thenReturn(null);
     lenient().when(request.getParameter(anyString())).thenAnswer(invocation -> parameters.get(invocation.getArgument(0)));
     portlet = new PeopleListPortlet();
   }
@@ -310,6 +312,7 @@ class PeopleListPortletTest {
     // the attribute and group filters are an editor's only
     assertFalse(settings.has("attributes"));
     assertFalse(settings.has("attributeFilterInvalid"));
+    assertFalse(settings.has("attributeFilterToSet"));
     assertFalse(settings.has("canSetGroupFilter"));
     assertFalse(settings.has("groups"));
     assertFalse(settings.has("otherGroupsApplied"));
@@ -337,11 +340,14 @@ class PeopleListPortletTest {
       .thenReturn(new PeopleDirectoryEditorGroups(List.of(new PeopleDirectoryGroup("/spaces/paris", "Paris office")), true, 3, true, true, true));
     when(peopleDirectoryService.canSetGroupFilter(USERNAME)).thenReturn(true);
     when(peopleDirectoryService.isGuestRestriction(null)).thenReturn(true);
+    lenient().when(preferences.getValue(eq(ATTRIBUTE_FILTER_TO_SET_PREFERENCE), nullable(String.class))).thenReturn("true");
+    when(peopleDirectoryService.isAttributeFilterToSet("true")).thenReturn(true);
 
     portlet.serveResource(resourceRequest, resourceResponse);
 
     JSONObject settings = new JSONObject(body.toString());
     assertTrue(settings.getBoolean("canSetFilterOptions"));
+    assertTrue(settings.getBoolean("attributeFilterToSet"));
     assertTrue(settings.getBoolean(GUEST_RESTRICTION_PREFERENCE));
     assertTrue(settings.getBoolean("canSetGroupFilter"));
     assertTrue(settings.getBoolean("otherGroupsApplied"));
@@ -380,6 +386,7 @@ class PeopleListPortletTest {
     assertFalse(settings.has(GUEST_RESTRICTION_PREFERENCE));
     assertFalse(settings.has("attributes"));
     assertFalse(settings.has("attributeFilterInvalid"));
+    assertFalse(settings.has("attributeFilterToSet"));
     assertFalse(settings.has("canSetGroupFilter"));
     assertFalse(settings.has("groups"));
     assertFalse(settings.has("missingGroups"));
@@ -414,7 +421,7 @@ class PeopleListPortletTest {
     ResourceRequest resourceRequest = resourceRequest(resourceId);
     when(resourceRequest.getRemoteUser()).thenReturn(null);
     lenient().when(resourceRequest.getParameterMap()).thenReturn(Map.of());
-    lenient().when(peopleDirectoryService.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), anyInt(), anyInt()))
+    lenient().when(peopleDirectoryService.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), anyInt(), anyInt()))
              .thenReturn(new PeopleDirectoryPage(List.of(), 0));
     ResourceResponse resourceResponse = resourceResponse(new StringWriter());
 
@@ -423,7 +430,7 @@ class PeopleListPortletTest {
     verify(resourceResponse).setProperty(ResourceResponse.HTTP_STATUS_CODE, "403");
     verify(resourceResponse).setProperty("Cache-Control", "private, no-store");
     verify(resourceResponse, never()).getWriter();
-    verify(peopleDirectoryService, never()).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), anyInt(), anyInt());
+    verify(peopleDirectoryService, never()).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), anyInt(), anyInt());
     verify(peopleDirectoryService, never()).getAttributeValues(any(), any(), any(), any(), any(), any(), any());
     verify(peopleDirectoryService, never()).getSelectableGroups(any(), any(), any(), any(), any(), any());
   }
@@ -437,6 +444,7 @@ class PeopleListPortletTest {
     when(preferences.getValue(eq(GROUP_FILTER_PREFERENCE), nullable(String.class)))
       .thenReturn("[{\"groupId\":\"/platform/users\",\"spaceId\":null}]");
     when(preferences.getValue(eq(GROUPS_TO_SET_PREFERENCE), nullable(String.class))).thenReturn("true");
+    when(preferences.getValue(eq(ATTRIBUTE_FILTER_TO_SET_PREFERENCE), nullable(String.class))).thenReturn("true");
     when(preferences.getValue(eq(GUEST_RESTRICTION_PREFERENCE), nullable(String.class))).thenReturn("false");
     when(resourceRequest.getParameter("q")).thenReturn("john");
     when(resourceRequest.getParameter("filter")).thenReturn("connections");
@@ -452,6 +460,7 @@ class PeopleListPortletTest {
                                        SITE_KEY,
                                        WINDOW_ID,
                                        "{\"department\":[\"HR\"]}",
+                                       "true",
                                        "[{\"groupId\":\"/platform/users\",\"spaceId\":null}]",
                                        "true",
                                        "false",
@@ -476,7 +485,7 @@ class PeopleListPortletTest {
     ResourceRequest resourceRequest = resourceRequest(USERS_RESOURCE_ID);
     ResourceResponse resourceResponse = mock(ResourceResponse.class);
     when(resourceRequest.getParameterMap()).thenReturn(Map.of());
-    when(peopleDirectoryService.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), anyInt(), anyInt()))
+    when(peopleDirectoryService.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), anyInt(), anyInt()))
       .thenThrow(new IllegalAccessException("refused"));
 
     portlet.serveResource(resourceRequest, resourceResponse);
@@ -496,7 +505,7 @@ class PeopleListPortletTest {
 
     verify(resourceResponse).setProperty(ResourceResponse.HTTP_STATUS_CODE, "400");
     assertEquals(PeopleDirectoryService.INVALID_RANGE_MESSAGE, body.toString());
-    verify(peopleDirectoryService, never()).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), anyInt(), anyInt());
+    verify(peopleDirectoryService, never()).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), anyInt(), anyInt());
   }
 
   @Test
@@ -639,6 +648,64 @@ class PeopleListPortletTest {
 
     verify(preferences, never()).reset(GROUPS_TO_SET_PREFERENCE);
     verify(preferences).store();
+  }
+
+  /**
+   * The first render (the JSP) and the settings resource both read the marker
+   * through this helper, so that the drawer warns at once and enables Apply.
+   */
+  @Test
+  void theAttributeFilterToSetMarkerMakesTheDirectoryFilteredAndIsShownToTheDrawer() {
+    when(preferences.getValue(eq(ATTRIBUTE_FILTER_TO_SET_PREFERENCE), nullable(String.class))).thenReturn("true");
+    when(peopleDirectoryService.isAttributeFilterToSet("true")).thenReturn(true);
+    lenient().when(peopleDirectoryService.getAttributeFilter(nullable(String.class))).thenReturn(Map.of());
+
+    assertTrue(PeopleListPortlet.isAttributeFilterToSet(preferences));
+    assertTrue(PeopleListPortlet.isDirectoryFiltered(preferences));
+  }
+
+  @Test
+  void processActionClearsTheAttributeFilterToSetMarkerWhenTheServiceSaysTheSaveSetsTheFilter() throws Exception {
+    when(peopleDirectoryService.canEditSettings(PAGE_KEY, SITE_KEY, WINDOW_ID, USERNAME)).thenReturn(true);
+    when(peopleDirectoryService.canSetFilterOptions(USERNAME)).thenReturn(true);
+    when(preferences.getValue(eq(ATTRIBUTE_FILTER_TO_SET_PREFERENCE), nullable(String.class))).thenReturn("true");
+    parameters.put(ATTRIBUTE_FILTER_PREFERENCE, "{}");
+    when(peopleDirectoryService.clearsAttributeFilterToSet("{}", USERNAME)).thenReturn(true);
+    when(peopleDirectoryService.normalizeAttributeFilter("{}")).thenReturn("{}");
+
+    portlet.processAction(request, response);
+
+    verify(preferences).reset(ATTRIBUTE_FILTER_TO_SET_PREFERENCE);
+    verify(preferences).setValue(ATTRIBUTE_FILTER_PREFERENCE, "{}");
+    verify(preferences).store();
+  }
+
+  @Test
+  void processActionKeepsTheAttributeFilterToSetMarkerWhenTheServiceSaysTheSaveDoesNotSetTheFilter() throws Exception {
+    when(peopleDirectoryService.canEditSettings(PAGE_KEY, SITE_KEY, WINDOW_ID, USERNAME)).thenReturn(true);
+    when(preferences.getValue(eq(ATTRIBUTE_FILTER_TO_SET_PREFERENCE), nullable(String.class))).thenReturn("true");
+    parameters.put(PAGE_SIZE_PREFERENCE, "20");
+    when(peopleDirectoryService.clearsAttributeFilterToSet(null, USERNAME)).thenReturn(false);
+
+    portlet.processAction(request, response);
+
+    verify(preferences, never()).reset(ATTRIBUTE_FILTER_TO_SET_PREFERENCE);
+    verify(preferences).store();
+  }
+
+  @Test
+  void processActionKeepsTheAttributeFilterToSetMarkerWhenTheAttributeFilterIsRefused() throws Exception {
+    when(peopleDirectoryService.canEditSettings(PAGE_KEY, SITE_KEY, WINDOW_ID, USERNAME)).thenReturn(true);
+    when(peopleDirectoryService.canSetFilterOptions(USERNAME)).thenReturn(true);
+    when(preferences.getValue(eq(ATTRIBUTE_FILTER_TO_SET_PREFERENCE), nullable(String.class))).thenReturn("true");
+    parameters.put(ATTRIBUTE_FILTER_PREFERENCE, "{\"unknown\":[\"a\"]}");
+    lenient().when(peopleDirectoryService.clearsAttributeFilterToSet("{\"unknown\":[\"a\"]}", USERNAME)).thenReturn(true);
+    when(peopleDirectoryService.normalizeAttributeFilter("{\"unknown\":[\"a\"]}"))
+      .thenThrow(new IllegalArgumentException(PeopleDirectoryService.UNKNOWN_ATTRIBUTE_MESSAGE));
+
+    assertThrows(PortletException.class, () -> portlet.processAction(request, response));
+
+    verify(preferences, never()).store();
   }
 
   @Test

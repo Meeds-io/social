@@ -362,6 +362,9 @@ public class PeopleDirectoryService {
    * @param siteKey the rendering site, may be null
    * @param windowId the storage id of the window
    * @param storedAttributeFilter the window's stored attribute filter
+   * @param storedAttributeFilterToSet the window's stored marker of a directory
+   *          made from a template, whose attribute filter must be set again
+   *          ({@link #isAttributeFilterToSet}): it then lists nobody
    * @param storedGroupFilter the window's stored group filter
    * @param storedGroupsToSet the window's stored marker of a directory whose
    *          groups must be set again ({@link #isGroupsToSet}): it then lists
@@ -390,6 +393,7 @@ public class PeopleDirectoryService {
                                     SiteKey siteKey,
                                     String windowId,
                                     String storedAttributeFilter,
+                                    String storedAttributeFilterToSet,
                                     String storedGroupFilter,
                                     String storedGroupsToSet,
                                     String storedGuestRestriction,
@@ -408,7 +412,7 @@ public class PeopleDirectoryService {
     List<ProfilePropertySetting> settings = profilePropertyService.getPropertySettings();
     Map<String, String> viewerSettings = getViewerSettings(settings, viewerAttributes);
     Map<String, List<String>> attributeFilter = getAttributeFilter(storedAttributeFilter);
-    if (attributeFilter == null) {
+    if (attributeFilter == null || isAttributeFilterToSet(storedAttributeFilterToSet)) {
       return new PeopleDirectoryPage(Collections.emptyList(), 0);
     }
     attributeFilter.keySet().forEach(viewerSettings::remove);
@@ -708,6 +712,35 @@ public class PeopleDirectoryService {
    */
   public boolean clearsGroupsToSet(String postedGroupFilter, String username) {
     return postedGroupFilter != null && canSetGroupFilter(username);
+  }
+
+  /**
+   * @param storedValue the stored marker of a directory whose attribute filter
+   *          must be set again, may be null
+   * @return whether the marker is set: a directory made from a template that
+   *         filtered by profile attribute carries it, since a template does not
+   *         keep the attribute filter of its directories
+   */
+  public boolean isAttributeFilterToSet(String storedValue) {
+    return Boolean.TRUE.toString().equals(StringUtils.trim(storedValue));
+  }
+
+  /**
+   * Whether a save of the app's settings clears the marker of a directory whose
+   * attribute filter must be set again: only a save by an editor who may set
+   * the filter options that posts an attribute filter clears it; any other save
+   * keeps it, so that the directory keeps listing nobody. The marker is not a
+   * protected preference: a page editor who rewrites the window's preferences
+   * through the layout API can drop it, as they can add an unfiltered directory
+   * to the page anyway.
+   *
+   * @param postedAttributeFilter the posted attribute filter, null when none
+   *          is posted
+   * @param username the editor saving
+   * @return true when the marker is to be removed
+   */
+  public boolean clearsAttributeFilterToSet(String postedAttributeFilter, String username) {
+    return postedAttributeFilter != null && canSetFilterOptions(username);
   }
 
   /**
