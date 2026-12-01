@@ -118,23 +118,14 @@
           @click="close">
           {{ $t('peopleList.settings.cancel') }}
         </v-btn>
-        <v-tooltip :disabled="!applyTooltip" top>
-          <template #activator="{on, attrs}">
-            <div
-              v-on="on"
-              v-bind="attrs">
-              <v-btn
-                :disabled="!canSave"
-                :loading="saving"
-                class="people-list-settings-apply btn btn-primary"
-                elevation="0"
-                @click="save">
-                {{ $t('peopleList.settings.apply') }}
-              </v-btn>
-            </div>
-          </template>
-          <span>{{ applyTooltip }}</span>
-        </v-tooltip>
+        <v-btn
+          :disabled="!canSave"
+          :loading="saving"
+          class="people-list-settings-apply btn btn-primary"
+          elevation="0"
+          @click="save">
+          {{ $t('peopleList.settings.apply') }}
+        </v-btn>
       </div>
     </template>
   </exo-drawer>
@@ -265,17 +256,6 @@ export default {
     },
     attributeFilterIncomplete() {
       return this.attributeValuesMissing || this.attributeUnavailable || this.attributeFilterRefused;
-    },
-    // a missing header, attribute, value or group only disables Apply: its
-    // message shows under its field, a tooltip on a disabled button reaches
-    // no keyboard user
-    applyTooltip() {
-      if (this.attributeUnavailable) {
-        return this.$t('peopleList.settings.attribute.unavailable');
-      } else if (this.attributeFilterRefused) {
-        return this.$t('peopleList.settings.attribute.valuesRefused');
-      }
-      return null;
     },
     validPageSize() {
       return this.pageSizeTyped
