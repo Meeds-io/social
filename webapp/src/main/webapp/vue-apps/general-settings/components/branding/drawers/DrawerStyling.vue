@@ -55,7 +55,6 @@
           <span class="text-title">
             {{ $t('generalSettings.text.label') }}
           </span>
-          <portal-general-settings-theme-shared-marker class="ms-2 my-auto" />
         </div>
         <p class="themeContrastHelp text-subtitle mt-1 mb-0">
           {{ $t('generalSettings.contrast.help') }}

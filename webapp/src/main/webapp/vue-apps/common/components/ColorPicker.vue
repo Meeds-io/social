@@ -60,21 +60,15 @@
         <v-list-item-action
           v-if="restoreLabel"
           class="my-0 ms-1">
-          <v-tooltip bottom>
-            <template #activator="{ on: tooltipOn, attrs: tooltipAttrs }">
-              <v-btn
-                v-bind="tooltipAttrs"
-                v-on="tooltipOn"
-                :aria-label="restoreLabel"
-                :disabled="disabled"
-                class="color-picker-restore"
-                icon
-                @click="$emit('restore')">
-                <v-icon size="16" class="icon-default-color">fa-redo</v-icon>
-              </v-btn>
-            </template>
-            {{ restoreLabel }}
-          </v-tooltip>
+          <v-btn
+            :aria-label="restoreLabel"
+            :title="restoreLabel"
+            :disabled="disabled"
+            class="color-picker-restore"
+            icon
+            @click="$emit('restore')">
+            <v-icon size="16" class="icon-default-color">fa-redo</v-icon>
+          </v-btn>
         </v-list-item-action>
       </v-list-item>
     </template>
