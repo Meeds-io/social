@@ -70,13 +70,15 @@ public class SpaceSecurityAuditTest {
     SpaceSecurityAudit.actionRefused(3, "doc1", "share", "mary", "rest");
     SpaceSecurityAudit.grantSkipped(3, "doc1", "*:/spaces/sales", "activity");
     SpaceSecurityAudit.externalRefused(3, "guest", "invitation");
+    SpaceSecurityAudit.creatorAccessRemoved(3, "doc1", "john", "arrival");
 
     assertEquals(List.of("event=SETTING_CHANGED space=3 key=meeds.documents.limitAccessManagement old=- new=true actor=mary source=spaceSettings",
                          "event=PUBLIC_LINK_REMOVED space=3 document=doc1 owner=john actor=mary",
                          "event=SHARE_REVOKED space=3 document=doc1 recipient=john actor=mary source=bulk",
                          "event=ACTION_REFUSED space=3 document=doc1 action=share actor=mary channel=rest",
                          "event=GRANT_SKIPPED space=3 document=doc1 target=*:/spaces/sales source=activity",
-                         "event=EXTERNAL_REFUSED space=3 user=guest route=invitation"),
+                         "event=EXTERNAL_REFUSED space=3 user=guest route=invitation",
+                         "event=CREATOR_ACCESS_REMOVED space=3 document=doc1 user=john source=arrival"),
                  lines());
     assertEquals(List.of(Level.INFO), appender.list.stream().map(ILoggingEvent::getLevel).distinct().toList());
   }
