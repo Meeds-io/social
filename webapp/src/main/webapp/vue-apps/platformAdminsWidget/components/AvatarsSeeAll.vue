@@ -32,9 +32,9 @@
     text
     @mouseenter="showSeeAll"
     @mouseleave="hovered = false"
-    @focus="showSeeAll"
+    @focus="onFocus"
     @blur="hovered = false"
-    @click="$emit('open')">
+    @click="open">
     <span
       v-if="hovered"
       class="text-body white--text text-center text-no-wrap">
@@ -94,6 +94,30 @@ export default {
       // shrink from under the pointer
       this.restWidth = this.$el?.offsetWidth || 0;
       this.hovered = true;
+    },
+    // The drawer gives the focus back to this button when it closes. A focus
+    // the browser does not mark :focus-visible is dropped, as Vuetify's v-btn
+    // drops its focus after a click, so neither the label nor the focus
+    // background stays; a :focus-visible one keeps the label and the skin's
+    // focus outline.
+    onFocus(event) {
+      if (this.isKeyboardFocus(event?.target || this.$el)) {
+        this.showSeeAll();
+      } else {
+        this.$el?.blur?.();
+      }
+    },
+    isKeyboardFocus(element) {
+      try {
+        return element.matches(':focus-visible');
+      } catch {
+        // A browser without :focus-visible treats every focus as a keyboard one
+        return true;
+      }
+    },
+    open() {
+      this.hovered = false;
+      this.$emit('open');
     },
   },
 };
