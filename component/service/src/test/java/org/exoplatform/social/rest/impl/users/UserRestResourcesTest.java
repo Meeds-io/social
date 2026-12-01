@@ -34,6 +34,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.awt.image.BufferedImage;
@@ -111,6 +112,9 @@ import org.exoplatform.social.service.test.AbstractResourceTest;
 import org.exoplatform.upload.UploadResource;
 import org.exoplatform.upload.UploadService;
 import org.exoplatform.web.login.recovery.PasswordRecoveryService;
+import org.exoplatform.web.security.security.CookieTokenService;
+import org.exoplatform.web.security.security.OnboardingTokenService;
+import org.exoplatform.web.security.security.RemindPasswordTokenService;
 import org.exoplatform.services.organization.UserProfileHandler;
 import org.exoplatform.services.organization.UserProfile;
 import java.util.Locale;
@@ -154,6 +158,12 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   private UserACL                      userACL;
 
   private OtpService                   otpService;
+
+  private CookieTokenService           cookieTokenService;
+
+  private RemindPasswordTokenService   remindPasswordTokenService;
+
+  private OnboardingTokenService       onboardingTokenService;
 
   private final AtomicBoolean          emailChangeSendLocked  = new AtomicBoolean();
 
@@ -235,6 +245,9 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     localeConfigService = getContainer().getComponentInstanceOfType(LocaleConfigService.class);
     settingService = getContainer().getComponentInstanceOfType(SettingService.class);
     otpService = mock(OtpService.class);
+    cookieTokenService = mock(CookieTokenService.class);
+    remindPasswordTokenService = mock(RemindPasswordTokenService.class);
+    onboardingTokenService = mock(OnboardingTokenService.class);
     profilePropertyServiceSpy = spy(profilePropertyService);
     profileFormFieldService = spy(new ProfileFormFieldService(getContainer().getComponentInstanceOfType(ProfileSettingStorage.class),
                                                               getContainer().getComponentInstanceOfType(IdentityStorage.class),
@@ -273,7 +286,10 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                                                 localeConfigService,
                                                 settingService,
                                                 otpService,
-                                                profileFormFieldService);
+                                                profileFormFieldService,
+                                                cookieTokenService,
+                                                remindPasswordTokenService,
+                                                onboardingTokenService);
     registry(userRestResourcesV1);
   }
 
@@ -363,7 +379,10 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                                               localeConfigService,
                                               settingService,
                                               otpService,
-                                              profileFormFieldService);
+                                              profileFormFieldService,
+                                              cookieTokenService,
+                                              remindPasswordTokenService,
+                                              onboardingTokenService);
     registry(userRestResources);
 
     // when
@@ -573,6 +592,31 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     ContainerResponse response3 = service("GET", getURLResource("users/john?expand=settings"), "", null, null);
     String etag3 = response3.getHttpHeaders().get("etag").toString();
     assertEquals(etag2, etag3);
+  }
+
+  /**
+   * A hide made through the service alone, with no profile update, renews the
+   * owner's cached identity, whose cache time the ETag carries: another
+   * viewer's answer depends on the properties the owner hid
+   */
+  public void testGetUserEtagFollowsThePropertiesTheOwnerHid() throws Exception {
+    long johnIdentityId = Long.parseLong(johnIdentity.getId());
+    long positionSettingId = profilePropertyService.getProfileSettingByName(Profile.POSITION).getId();
+    startSessionAs("mary");
+    try {
+      String etag = service("GET", getURLResource("users/john"), "", null, null).getHttpHeaders().get("etag").toString();
+      assertEquals(etag, service("GET", getURLResource("users/john"), "", null, null).getHttpHeaders().get("etag").toString());
+
+      profilePropertyService.hidePropertySetting(johnIdentityId, positionSettingId);
+      String hiddenEtag = service("GET", getURLResource("users/john"), "", null, null).getHttpHeaders().get("etag").toString();
+      assertNotEquals(etag, hiddenEtag);
+
+      profilePropertyService.showPropertySetting(johnIdentityId, positionSettingId);
+      assertNotEquals(hiddenEtag,
+                      service("GET", getURLResource("users/john"), "", null, null).getHttpHeaders().get("etag").toString());
+    } finally {
+      profilePropertyService.showPropertySetting(johnIdentityId, positionSettingId);
+    }
   }
 
   public void testGetUserProfilePropertiesById() throws Exception {
@@ -1615,6 +1659,22 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     endSession();
   }
 
+  public void testDeleteUserDeletesItsStoredTokens() throws Exception {
+    startSessionAs("root", true);
+    User user = organizationService.getUserHandler().createUserInstance("token.owner");
+    user.setFirstName("Token");
+    user.setLastName("Owner");
+    user.setEmail("token.owner@exoplatform.com");
+    user.setPassword("Passw0rd!");
+    organizationService.getUserHandler().createUser(user, true);
+
+    ContainerResponse response = service("DELETE", getURLResource("users/token.owner"), "", null, null, "root");
+
+    assertEquals(200, response.getStatus());
+    assertNull(organizationService.getUserHandler().findUserByName("token.owner", UserStatus.ANY));
+    verify(cookieTokenService).deleteTokensOfUser("token.owner");
+  }
+
   public void testAccountWritesRequireConfirmedSession() throws Exception {
     confirmationSettings.setEnabled(true);
     startSessionAs("root", true);
@@ -2033,6 +2093,184 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
     verify(emailChangeOtpPlugin).sendChangeNotice("john", "JOHN.NEW@platform.com");
     verify(emailChangeOtpPlugin, times(2)).sendChangeNotice(eq("john"), anyString());
+  }
+
+  /**
+   * An email change ends the password reset links and the remember-me tokens
+   * of that account, on both endpoints that change the email, and no other
+   * account's
+   */
+  public void testEmailChangeEndsResetLinksAndRememberMeTokensOfTheAccount() throws Exception {
+    startSessionAs("john");
+    MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+    formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+    ContainerResponse response = service("PATCH",
+                                         getURLResource("users/john"),
+                                         "",
+                                         formHeaders,
+                                         "name=email&value=john.new@platform.com&otpCode=123&currentOtpCode=777".getBytes());
+    assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+    verify(remindPasswordTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.FORGOT_PASSWORD_TOKEN);
+    verify(onboardingTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.ONBOARD_TOKEN);
+    verify(cookieTokenService).deleteTokensByUsernameAndType("john", "");
+
+    JSONObject data = new JSONObject();
+    data.put(ProfileEntity.EMAIL, "john.other@platform.com");
+    response = getResponse("PATCH", "/v1/social/users/john/profile?otpCode=456&currentOtpCode=888", data.toString());
+    assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+    verify(remindPasswordTokenService, times(2)).deleteTokensByUsernameAndType("john", CookieTokenService.FORGOT_PASSWORD_TOKEN);
+    verify(onboardingTokenService, times(2)).deleteTokensByUsernameAndType("john", CookieTokenService.ONBOARD_TOKEN);
+    verify(cookieTokenService, times(2)).deleteTokensByUsernameAndType("john", "");
+    verify(remindPasswordTokenService, never()).deleteTokensByUsernameAndType(eq("mary"), anyString());
+    verify(onboardingTokenService, never()).deleteTokensByUsernameAndType(eq("mary"), anyString());
+    verify(cookieTokenService, never()).deleteTokensByUsernameAndType(eq("mary"), anyString());
+    verifyNoMoreInteractions(remindPasswordTokenService, onboardingTokenService, cookieTokenService);
+  }
+
+  /**
+   * A failure while deleting the password reset links does not skip the
+   * onboarding links nor the remember-me tokens, and the change still answers
+   * 204
+   */
+  public void testEmailChangeDeletesRememberMeTokensWhenResetLinksDeletionFails() throws Exception {
+    startSessionAs("john");
+    doThrow(new IllegalStateException("forgot-password deletion failed")).when(remindPasswordTokenService)
+                                                                         .deleteTokensByUsernameAndType("john",
+                                                                                                        CookieTokenService.FORGOT_PASSWORD_TOKEN);
+    MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+    formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+    ContainerResponse response = service("PATCH",
+                                         getURLResource("users/john"),
+                                         "",
+                                         formHeaders,
+                                         "name=email&value=john.new@platform.com&otpCode=123&currentOtpCode=777".getBytes());
+    assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+    verify(remindPasswordTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.FORGOT_PASSWORD_TOKEN);
+    verify(onboardingTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.ONBOARD_TOKEN);
+    verify(cookieTokenService).deleteTokensByUsernameAndType("john", "");
+  }
+
+  /**
+   * A failure while deleting the onboarding links does not skip the other
+   * deletions nor the update, and the change still answers 204
+   */
+  public void testEmailChangeCompletesWhenOnboardingLinksDeletionFails() throws Exception {
+    startSessionAs("john");
+    doThrow(new IllegalStateException("onboarding deletion failed")).when(onboardingTokenService)
+                                                                    .deleteTokensByUsernameAndType("john",
+                                                                                                   CookieTokenService.ONBOARD_TOKEN);
+    MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+    formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+    ContainerResponse response = service("PATCH",
+                                         getURLResource("users/john"),
+                                         "",
+                                         formHeaders,
+                                         "name=email&value=john.new@platform.com&otpCode=123&currentOtpCode=777".getBytes());
+    assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+    assertEquals("john.new@platform.com", identityManager.getOrCreateUserIdentity("john").getProfile().getEmail());
+    verify(remindPasswordTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.FORGOT_PASSWORD_TOKEN);
+    verify(onboardingTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.ONBOARD_TOKEN);
+    verify(cookieTokenService).deleteTokensByUsernameAndType("john", "");
+  }
+
+  /**
+   * A failure while deleting the remember-me tokens does not turn the change
+   * into an error: both codes are still consumed and the former address is
+   * still told of the change
+   */
+  public void testEmailChangeCompletesWhenRememberMeTokensDeletionFails() throws Exception {
+    EmailChangeOtpPlugin emailChangeOtpPlugin = mockEmailChangeOtpPlugin();
+    startSessionAs("john");
+    String formerEmail = identityManager.getOrCreateUserIdentity("john").getProfile().getEmail();
+    assertNotNull(formerEmail);
+    doThrow(new IllegalStateException("remember-me deletion failed")).when(cookieTokenService)
+                                                                     .deleteTokensByUsernameAndType("john", "");
+    MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+    formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+    ContainerResponse response = service("PATCH",
+                                         getURLResource("users/john"),
+                                         "",
+                                         formHeaders,
+                                         "name=email&value=john.new@platform.com&otpCode=123&currentOtpCode=777".getBytes());
+    assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+    verify(cookieTokenService).deleteTokensByUsernameAndType("john", "");
+    verify(otpService).consumeOtp("john", EmailChangeOtpPlugin.NAME, "123:john.new@platform.com");
+    verify(otpService).consumeOtp("john", "email", "777");
+    verify(emailChangeOtpPlugin).sendChangeNotice("john", formerEmail);
+  }
+
+  /**
+   * A refused email change, whatever the refusal, ends no token
+   */
+  public void testRefusedEmailChangeKeepsTheTokens() throws Exception {
+    startSessionAs("john");
+    MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+    formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+    JSONObject data = new JSONObject();
+    data.put(ProfileEntity.EMAIL, "john.new@platform.com");
+
+    // no code
+    ContainerResponse response = service("PATCH",
+                                         getURLResource("users/john"),
+                                         "",
+                                         formHeaders,
+                                         "name=email&value=john.new@platform.com".getBytes());
+    assertEquals(400, response.getStatus());
+    response = getResponse("PATCH", "/v1/social/users/john/profile", data.toString());
+    assertEquals(400, response.getStatus());
+
+    // wrong codes
+    doThrow(new IllegalAccessException()).when(otpService).validateOtp(anyString(), anyString(), anyString());
+    response = service("PATCH",
+                       getURLResource("users/john"),
+                       "",
+                       formHeaders,
+                       "name=email&value=john.new@platform.com&otpCode=000&currentOtpCode=777".getBytes());
+    assertEquals(400, response.getStatus());
+    response = getResponse("PATCH", "/v1/social/users/john/profile?otpCode=000&currentOtpCode=777", data.toString());
+    assertEquals(400, response.getStatus());
+
+    verifyNoInteractions(remindPasswordTokenService, onboardingTokenService, cookieTokenService);
+  }
+
+  /**
+   * An account synchronized from a directory is refused with 403 on every
+   * endpoint of the email change, before a code is checked, consumed or sent
+   */
+  public void testExternalUserCannotChangeTheEmail() throws Exception {
+    EmailChangeOtpPlugin emailChangeOtpPlugin = mockEmailChangeOtpPlugin();
+    OrganizationService externalOrganizationService = mock(OrganizationService.class);
+    UserHandler externalUserHandler = mock(UserHandler.class);
+    User externalUser = mock(User.class);
+    when(externalUser.isInternalStore()).thenReturn(false);
+    when(externalOrganizationService.getUserHandler()).thenReturn(externalUserHandler);
+    when(externalUserHandler.findUserByName(eq("john"), any(UserStatus.class))).thenReturn(externalUser);
+    registerUserRestWith(passwordRecoveryService, externalOrganizationService);
+    startSessionAs("john");
+    String formerEmail = identityManager.getOrCreateUserIdentity("john").getProfile().getEmail();
+
+    MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+    formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+    ContainerResponse response = service("PATCH",
+                                         getURLResource("users/john"),
+                                         "",
+                                         formHeaders,
+                                         "name=email&value=john.new@platform.com&otpCode=123&currentOtpCode=777".getBytes());
+    assertEquals(403, response.getStatus());
+
+    JSONObject data = new JSONObject();
+    data.put(ProfileEntity.EMAIL, "john.new@platform.com");
+    response = getResponse("PATCH", "/v1/social/users/john/profile?otpCode=123&currentOtpCode=777", data.toString());
+    assertEquals(403, response.getStatus());
+
+    response = sendEmailChangeCode("john", "john.new@platform.com");
+    assertEquals(403, response.getStatus());
+
+    verify(otpService, never()).validateOtp(anyString(), anyString(), anyString());
+    verify(otpService, never()).consumeOtp(anyString(), anyString(), anyString());
+    verify(emailChangeOtpPlugin, never()).generateOtpCode(anyString(), any(), any());
+    verifyNoInteractions(remindPasswordTokenService, onboardingTokenService, cookieTokenService);
+    assertEquals(formerEmail, identityManager.getOrCreateUserIdentity("john").getProfile().getEmail());
   }
 
   /**
@@ -2705,7 +2943,10 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                           localeConfigService,
                           settingService,
                           otpService,
-                          profileFormFieldService));
+                          profileFormFieldService,
+                          cookieTokenService,
+                          remindPasswordTokenService,
+                          onboardingTokenService));
   }
 
   private void createFormSetting(String name, Consumer<ProfilePropertySetting> configurer) throws Exception {
