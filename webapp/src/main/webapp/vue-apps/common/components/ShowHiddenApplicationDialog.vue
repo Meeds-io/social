@@ -75,6 +75,7 @@ export default {
   data: () => ({
     dialog: false,
     resolve: null,
+    confirmed: false,
   }),
   computed: {
     titleId() {
@@ -90,7 +91,8 @@ export default {
         this.dialogFocus.open();
         document.dispatchEvent(new CustomEvent('modalOpened'));
       } else {
-        this.dialogFocus.close({confirmed: false});
+        // Yes and No both save: the focus then follows the save, as after a confirmation
+        this.dialogFocus.close({confirmed: this.confirmed});
         document.dispatchEvent(new CustomEvent('modalClosed'));
         // Closed by an outside click or the escape key: the save is cancelled
         this.answer('cancel');
@@ -116,6 +118,7 @@ export default {
      */
     open() {
       this.answer('cancel');
+      this.confirmed = false;
       this.dialogFocus.capture();
       this.dialog = true;
       return new Promise(resolve => this.resolve = resolve);
@@ -123,6 +126,9 @@ export default {
     answer(choice) {
       const resolve = this.resolve;
       this.resolve = null;
+      if (resolve) {
+        this.confirmed = choice !== 'cancel';
+      }
       this.dialog = false;
       resolve?.(choice);
     },
