@@ -59,6 +59,7 @@ import FloatingArrowButton from './components/FloatingArrowButton.vue';
 import SelectPeriod from './components/SelectPeriod.vue';
 import ColorPicker from './components/ColorPicker.vue';
 import HideApplicationButton from './components/HideApplicationButton.vue';
+import ShowHiddenApplicationDialog from './components/ShowHiddenApplicationDialog.vue';
 
 const components = {
   'card-carousel': CardCarousel,
@@ -113,6 +114,7 @@ const components = {
   'select-period': SelectPeriod,
   'color-picker': ColorPicker,
   'hide-application-button': HideApplicationButton,
+  'show-hidden-application-dialog': ShowHiddenApplicationDialog,
 };
 
 for (const key in components) {
