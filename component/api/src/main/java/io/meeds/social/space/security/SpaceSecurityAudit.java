@@ -70,6 +70,25 @@ public class SpaceSecurityAudit {
     log("EXTERNAL_REFUSED", "space", spaceId, "user", username, "route", route);
   }
 
+  /**
+   * Records the removal of a document's creator entry from a node of a space's
+   * drive, or from a trashed or quarantined node whose restore path leads to
+   * one.
+   *
+   * @param spaceId the space whose drive holds the node, or the space its
+   *          restore path leads to
+   * @param documentId the node's id
+   * @param user the creator whose entry was removed
+   * @param source the rule that removed it: {@code arrival}, a move or a copy
+   *          into the space; {@code restore}, a restore from the trash or the
+   *          quarantine of a document of the space itself; {@code retry}, the
+   *          retry of one of those that failed; {@code upgrade}, the upgrade
+   *          step
+   */
+  public static void creatorAccessRemoved(long spaceId, String documentId, String user, String source) {
+    log("CREATOR_ACCESS_REMOVED", "space", spaceId, "document", documentId, "user", user, "source", source);
+  }
+
   private static void log(String event, Object... fields) {
     if (!LOG.isInfoEnabled()) {
       return;
