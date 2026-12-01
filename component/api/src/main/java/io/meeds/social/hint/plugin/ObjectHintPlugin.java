@@ -55,11 +55,12 @@ public interface ObjectHintPlugin {
    * The hints about one object for one viewer. Called on the host's thread,
    * once per object shown: the contributor answers only from what the viewer
    * may see, quickly, and an empty list, never an exception, when it has
-   * nothing or its backend is unavailable.
+   * nothing or its backend is unavailable. The service skips a contributor
+   * that throws a {@code RuntimeException}; an {@code Error} is not caught.
    *
    * @param objectId the object's id, as the host names it
    * @param viewer the identity of the user the object is shown to
-   * @param locale the viewer's locale
+   * @param locale the viewer's locale, null when the host has none
    * @return the hint lines, never null
    */
   List<String> getHints(String objectId, Identity viewer, Locale locale);
