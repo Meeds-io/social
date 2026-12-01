@@ -216,15 +216,11 @@ public class PeopleDirectoryService {
    * window held by neither, such as a catalogue instance previewed in the
    * portlet editor, has no editable settings.
    * <p>
-   * The edit right is the portal's. On a space page, a membership matching
-   * the page's edit permission grants it too: there the portal grants editing
-   * to the space layout managers only, whatever the page's edit permission
-   * names, while a user that permission names, such as a space publisher, is
-   * an editor of the page for its settings. On any other page the portal
-   * already applies the page's edit permission, or deliberately ignores it
-   * (templates, drafts, user sites). On a site layout, the right is the
-   * portal's only: a space site's edit permission is the space template's
-   * list of layout permissions, not a membership expression.
+   * The edit right is the portal's. On a space page, the members of the page's
+   * own space that its edit permission names, as a single
+   * {@code <membership type>:<space group>} expression, get it too; an edit
+   * permission naming everyone, another group or several groups grants
+   * nothing more. On a site layout, the right is the portal's only.
    *
    * @param pageKey the page resolved from the portal context, may be null
    * @param siteKey the rendering site, may be null
@@ -236,8 +232,7 @@ public class PeopleDirectoryService {
     Identity identity = StringUtils.isBlank(username) ? null : userAcl.getUserIdentity(username);
     ModelObject holder = identity == null ? null : getWindowHolder(pageKey, siteKey, windowId);
     return switch (holder) {
-    case Page page -> userAcl.hasEditPermission(page, identity)
-        || (isSpacePage(page) && userAcl.isMemberOf(identity, page.getEditPermission()));
+    case Page page -> userAcl.hasEditPermission(page, identity) || isOwnSpaceMemberNamedToEdit(page, identity);
     case PortalConfig site -> userAcl.hasEditPermission(site, identity);
     case null, default -> false;
     };
@@ -1307,6 +1302,22 @@ public class PeopleDirectoryService {
       return userPortalConfigService.getMetaPortalConfig();
     }
     return site;
+  }
+
+  /**
+   * @return whether the page belongs to a space, its edit permission is a
+   *         single expression naming that space's own group, and the identity
+   *         holds that membership
+   */
+  private boolean isOwnSpaceMemberNamedToEdit(Page page, Identity identity) {
+    if (!isSpacePage(page)) {
+      return false;
+    }
+    String expression = StringUtils.trim(page.getEditPermission());
+    int separator = StringUtils.indexOf(expression, ':');
+    return separator > 0
+           && StringUtils.equals(expression.substring(separator + 1), page.getOwnerId())
+           && userAcl.isMemberOf(identity, expression);
   }
 
   private boolean isSpacePage(Page page) {
