@@ -136,6 +136,18 @@ public class HiddenApplicationServiceImpl implements HiddenApplicationService {
   }
 
   @Override
+  public boolean isHiddenByUsers(String type, String name) {
+    // One user is enough to tell
+    return !settingService.getContextsByTypeAndScopeAndSettingName(Context.USER.getName(),
+                                                                   HIDDEN_APPLICATIONS_SCOPE.getName(),
+                                                                   HIDDEN_APPLICATIONS_SCOPE.getId(),
+                                                                   toKey(type, name),
+                                                                   0,
+                                                                   1)
+                           .isEmpty();
+  }
+
+  @Override
   public void clearHiddenChoices(String type, String name) {
     String key = toKey(type, name);
     Set<String> removedUsers = new HashSet<>();
