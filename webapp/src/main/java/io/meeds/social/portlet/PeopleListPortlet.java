@@ -448,7 +448,7 @@ public class PeopleListPortlet extends GenericDispatchedViewPortlet {
       settings.put(GUEST_RESTRICTION_PREFERENCE, storedGuestRestriction(preferences));
       settings.put("attributes", new JSONArray(storedAttributes(preferences, request.getLocale())));
       settings.put("attributeFilterInvalid", isAttributeFilterInvalid(preferences));
-      settings.put("attributeFilterToSet", isAttributeFilterToSet(preferences));
+      settings.put(ATTRIBUTE_FILTER_TO_SET_PREFERENCE, isAttributeFilterToSet(preferences));
       JSONObject groups = new JSONObject(storedGroups(preferences, username));
       settings.put("canSetGroupFilter", canSetGroupFilter(username, groups));
       settings.put(GROUPS_KEY, groups.getJSONArray(GROUPS_KEY));
