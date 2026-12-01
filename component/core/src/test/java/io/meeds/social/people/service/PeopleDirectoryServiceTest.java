@@ -153,8 +153,9 @@ public class PeopleDirectoryServiceTest {
 
   /**
    * On a space site the portal's page edit right is the space layout right,
-   * whatever the page's edit permission names: a user that permission names,
-   * here a space publisher, still edits the window's settings.
+   * whatever the page's edit permission names: a user holding the single
+   * {@code <type>:<own space group>} expression that permission names, here a
+   * space publisher, still edits the window's settings.
    */
   @Test
   public void canEditSettingsWhenNamedBySpacePageEditPermissionWithoutThePortalEditRight() {
@@ -164,6 +165,46 @@ public class PeopleDirectoryServiceTest {
     when(userAcl.isMemberOf(identity, SPACE_PUBLISHERS)).thenReturn(true);
 
     assertTrue(peopleDirectoryService.canEditSettings(PAGE_KEY, SITE_KEY, WINDOW_ID, USERNAME));
+  }
+
+  @Test
+  public void canEditSettingsOfASpacePageWithThePortalEditRightWhateverItsEditPermission() {
+    Page page = spacePageHolding(WINDOW_ID);
+    page.setEditPermission("Everyone");
+    when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
+    when(userAcl.hasEditPermission(page, identity)).thenReturn(true);
+
+    assertTrue(peopleDirectoryService.canEditSettings(PAGE_KEY, SITE_KEY, WINDOW_ID, USERNAME));
+  }
+
+  @Test
+  public void cannotEditSettingsOfASpacePageWhoseEditPermissionIsEveryone() {
+    assertSpacePageEditPermissionGrantsNothing("Everyone");
+  }
+
+  @Test
+  public void cannotEditSettingsOfASpacePageWhoseEditPermissionNamesAnotherGroup() {
+    assertSpacePageEditPermissionGrantsNothing("publisher:/spaces/other");
+    assertSpacePageEditPermissionGrantsNothing("*:/platform/users");
+    // a sub-group of the page's own space is another group
+    assertSpacePageEditPermissionGrantsNothing("member:/spaces/team/sub");
+  }
+
+  @Test
+  public void cannotEditSettingsOfASpacePageWhoseEditPermissionIsAList() {
+    assertSpacePageEditPermissionGrantsNothing(SPACE_PUBLISHERS + ",member:/spaces/other");
+    assertSpacePageEditPermissionGrantsNothing(SPACE_PUBLISHERS + ";member:/spaces/other");
+  }
+
+  private void assertSpacePageEditPermissionGrantsNothing(String editPermission) {
+    Page page = spacePageHolding(WINDOW_ID);
+    page.setEditPermission(editPermission);
+    when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
+    when(userAcl.hasEditPermission(page, identity)).thenReturn(false);
+    // the user would match it, as anyone matches Everyone
+    lenient().when(userAcl.isMemberOf(identity, editPermission)).thenReturn(true);
+
+    assertFalse(editPermission, peopleDirectoryService.canEditSettings(PAGE_KEY, SITE_KEY, WINDOW_ID, USERNAME));
   }
 
   @Test
