@@ -67,9 +67,9 @@
   // trailing edge) so the always-present control doesn't permanently reserve
   // ~44px on every row and truncate the titles; it stays hit-testable
   // (mouse/touch/keyboard).
-  // `!important` is required: one of the arrows carries the `position-relative`
-  // utility class (also !important), which would otherwise keep it in the flow
-  // and let it reserve ~44px and truncate the title.
+  // `!important` keeps a `position-*` utility class (itself `!important`) from
+  // putting the hidden arrow back in the flow; the reveal rule below sets
+  // `position: relative !important` to override it while the arrow shows.
   .menu-toggle-arrow {
     position: absolute !important;
     inset-inline-end: 8px;
