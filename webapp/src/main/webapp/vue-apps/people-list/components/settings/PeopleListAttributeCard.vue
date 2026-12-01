@@ -187,13 +187,9 @@ export default {
         .filter(Boolean)
         .join(' ') || null;
     },
-    // an unavailable attribute keeps its warning whatever its values, since
-    // it alone keeps Apply disabled; refused values warn while some are left
+    // an unavailable attribute, whatever its values, or refused values keep
+    // the warning: either keeps Apply disabled
     showWarning() {
-      return !this.attribute.available || (this.valuesRefused && this.attribute.values.length > 0);
-    },
-    // a card the directory refuses: its attribute or its values
-    invalid() {
       return !this.attribute.available || this.valuesRefused;
     },
     // values another writer stored beyond what the directory accepts: the
