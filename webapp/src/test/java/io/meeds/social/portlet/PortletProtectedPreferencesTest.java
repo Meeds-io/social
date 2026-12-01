@@ -18,6 +18,7 @@
  */
 package io.meeds.social.portlet;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -52,6 +53,20 @@ class PortletProtectedPreferencesTest {
     Set<String> protectedPreferences = protectedPreferences("PeopleList");
     assertTrue(protectedPreferences.contains(PeopleListPortlet.GROUP_FILTER_PREFERENCE));
     assertTrue(protectedPreferences.contains(PeopleListPortlet.GUEST_RESTRICTION_PREFERENCE));
+    assertTrue(protectedPreferences.contains(PeopleListPortlet.ATTRIBUTE_FILTER_PREFERENCE));
+  }
+
+  /**
+   * The template markers stay plain preferences: layout strips the protected
+   * names from its preference plugin's output on every template path, so a
+   * protected marker would never reach a directory made from a template, which
+   * would then list everyone.
+   */
+  @Test
+  void peopleListTemplateMarkersAreNotProtected() throws Exception {
+    Set<String> protectedPreferences = protectedPreferences("PeopleList");
+    assertFalse(protectedPreferences.contains(PeopleListPortlet.GROUPS_TO_SET_PREFERENCE));
+    assertFalse(protectedPreferences.contains(PeopleListPortlet.ATTRIBUTE_FILTER_TO_SET_PREFERENCE));
   }
 
   private Set<String> protectedPreferences(String portletName) throws Exception {
