@@ -214,7 +214,14 @@ Vue.prototype.$updateApplicationVisibility = function(visible, element) {
  * hidden, so that the section's own margins leave no empty band behind, and
  * shows it again as soon as one of them is shown. Only the section is hidden,
  * never a cell: the cells of a section are placed on its grid, and hiding one
- * would move the next ones. A section hidden for another reason is left as is.
+ * would move the next ones.
+ *
+ * The section is hidden by an inline style and marked with the
+ * data-hidden-with-applications attribute, which the page layout's styles read
+ * to give the page's margins to the first and last sections shown: the layout
+ * renders the section's classes from its breakpoint, and a re-render on resize
+ * would drop a class added here, while it leaves the style property and the
+ * attribute it doesn't render.
  *
  * @param {object} applicationElement the element of an application of the section
  * @returns {void}
@@ -226,11 +233,11 @@ function updateSectionVisibility(applicationElement) {
   }
   const applications = Array.from(section.querySelectorAll('.layout-application'));
   const allHidden = applications.length && applications.every(application => application.classList.contains('hidden'));
-  if (allHidden && !section.classList.contains('hidden')) {
-    section.classList.add('hidden');
+  if (allHidden && !section.dataset.hiddenWithApplications) {
+    section.style.setProperty('display', 'none', 'important');
     section.dataset.hiddenWithApplications = 'true';
   } else if (!allHidden && section.dataset.hiddenWithApplications) {
-    section.classList.remove('hidden');
+    section.style.removeProperty('display');
     delete section.dataset.hiddenWithApplications;
   }
 }
