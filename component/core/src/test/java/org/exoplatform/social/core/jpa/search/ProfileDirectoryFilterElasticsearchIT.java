@@ -21,6 +21,7 @@ package org.exoplatform.social.core.jpa.search;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -28,6 +29,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -39,6 +41,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
@@ -46,23 +50,28 @@ import org.junit.Test;
 
 import org.exoplatform.commons.search.es.client.ElasticIndexingAuditTrail;
 import org.exoplatform.commons.search.es.client.ElasticSearchingClient;
+import org.exoplatform.container.PortalContainer;
 import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.container.xml.PropertiesParam;
 import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.services.security.MembershipEntry;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.jpa.storage.dao.ConnectionDAO;
 import org.exoplatform.social.core.jpa.storage.dao.IdentityDAO;
 import org.exoplatform.social.core.manager.IdentityManager;
+import org.exoplatform.social.core.manager.RelationshipManager;
 import org.exoplatform.social.core.profile.ProfileFilter;
 import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
 import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 import org.exoplatform.social.core.relationship.model.Relationship;
 
+import io.meeds.portal.plugin.AclPlugin;
 import io.meeds.social.identity.permission.service.UserPermissionService;
 import io.meeds.social.people.model.PeopleDirectoryFilter;
 import io.meeds.social.translation.service.TranslationService;
+import io.meeds.social.user.plugin.UserAclPlugin;
 
 /**
  * The People Directory clauses and the attribute values aggregation,
@@ -136,6 +145,9 @@ public class ProfileDirectoryFilterElasticsearchIT {
   /** A member of a sub-group of the guest's space only */
   private static final String           SUB_MATE_USER = "2026";
 
+  /** A guest in no space and with no connection: only themself to see */
+  private static final String           LONE_GUEST_USER = "2027";
+
   private static final String           HR_GROUP    = "/organization/hr";
 
   private static final String           PARIS_GROUP = "/spaces/paris";
@@ -145,6 +157,12 @@ public class ProfileDirectoryFilterElasticsearchIT {
   private static final String           LAB_UNIT    = "/organization/lab";
 
   private static ProfileSearchConnector searchConnector;
+
+  private static UserACL                userAcl;
+
+  private static UserAclPlugin          userAclPlugin;
+
+  private static Set<String>            indexedIds;
 
   @BeforeClass
   // the connector reads identities through the deprecated
@@ -182,6 +200,7 @@ public class ProfileDirectoryFilterElasticsearchIT {
     when(userPermissionService.getPermissionTokens("directory" + PENDING_USER)).thenReturn(List.of("member:/platform/users"));
     when(userPermissionService.getPermissionTokens("directory" + ORG_MATE_USER)).thenReturn(List.of("member:" + LAB_UNIT));
     when(userPermissionService.getPermissionTokens("directory" + SUB_MATE_USER)).thenReturn(List.of("member:" + LAB_SPACE + "/sub"));
+    when(userPermissionService.getPermissionTokens("directory" + LONE_GUEST_USER)).thenReturn(List.of("member:/platform/externals"));
     // the connections the index stores on each side: a confirmed one with the
     // guest, and a pending one, which the index does not store
     ConnectionDAO connectionDAO = mock(ConnectionDAO.class);
@@ -210,7 +229,8 @@ public class ProfileDirectoryFilterElasticsearchIT {
                              PENDING_USER,
                              NESTED_MATE_USER,
                              ORG_MATE_USER,
-                             SUB_MATE_USER)) {
+                             SUB_MATE_USER,
+                             LONE_GUEST_USER)) {
       identities.put(id, identity(id, "Sales", List.of(), null));
     }
     identities.forEach((id, identity) -> when(identityManager.getIdentity(id)).thenReturn(identity));
@@ -244,6 +264,8 @@ public class ProfileDirectoryFilterElasticsearchIT {
                                                  new ElasticSearchingClient(new ElasticIndexingAuditTrail()),
                                                  profilePropertyService,
                                                  userPermissionService);
+    indexedIds = identities.keySet();
+    buildUserAclPlugin(identities, userPermissionService);
   }
 
   @AfterClass
@@ -387,6 +409,81 @@ public class ProfileDirectoryFilterElasticsearchIT {
     assertListedToGuest(List.of(LAB_SPACE), List.of(LAB_SPACE), GUEST_USER, SPACE_MATE_USER, NESTED_MATE_USER);
     // Paris's member is no member of the guest's space
     assertListedToGuest(List.of(PARIS_GROUP), List.of(LAB_SPACE));
+  }
+
+  /**
+   * The directory's guest restriction and the profile page's rule are one
+   * rule: for every user of the fixture, the guest's query lists them exactly
+   * when {@link UserAclPlugin} gives the guest VIEW on them, with the space
+   * groups the directory reads from the guest's {@link UserACL} identity.
+   */
+  @Test
+  public void testGuestRestrictionListsExactlyTheUsersTheProfileRuleLetsTheGuestView() {
+    List<String> viewable = assertGuestRestrictionAgreesWithTheProfileRule(GUEST_USER);
+    // the fixture holds both answers: users the guest may view, and users
+    // sharing only an organizational unit, a sub-group or a pending request
+    assertTrue(viewable.containsAll(List.of(GUEST_USER, SPACE_MATE_USER, NESTED_MATE_USER, CONNECTED_USER)));
+    assertFalse(viewable.contains(PENDING_USER) || viewable.contains(ORG_MATE_USER) || viewable.contains(SUB_MATE_USER));
+    // a guest in no space and with no connection sees themself only
+    assertEquals(List.of(LONE_GUEST_USER), assertGuestRestrictionAgreesWithTheProfileRule(LONE_GUEST_USER));
+  }
+
+  private static List<String> assertGuestRestrictionAgreesWithTheProfileRule(String guestId) {
+    org.exoplatform.services.security.Identity guest = userAcl.getUserIdentity("directory" + guestId);
+    List<String> viewable = indexedIds.stream()
+                                      .filter(id -> userAclPlugin.hasPermission("directory" + id,
+                                                                                AclPlugin.VIEW_PERMISSION_TYPE,
+                                                                                guest))
+                                      .sorted()
+                                      .toList();
+    ProfileFilter filter = new ProfileFilter();
+    filter.setViewerSpaceGroupIds(UserAclPlugin.getGuestVisibleGroupIds(guest));
+    filter.setGuestIdentityId(Long.parseLong(guestId));
+    assertEquals(guestId, viewable, searchConnector.search(null, filter, null, 0, 50).stream().sorted().toList());
+    return viewable;
+  }
+
+  /**
+   * Builds the profile page's rule over the fixture: each user's
+   * {@link UserACL} identity holds the groups of their membership tokens,
+   * inherited ones included, and the guest's confirmed connection is the only
+   * confirmed relationship.
+   */
+  private static void buildUserAclPlugin(Map<String, Identity> identities,
+                                         UserPermissionService userPermissionService) throws Exception {
+    userAcl = mock(UserACL.class);
+    for (String id : identities.keySet()) {
+      String username = "directory" + id;
+      Set<MembershipEntry> memberships = userPermissionService.getPermissionTokens(username)
+                                                              .stream()
+                                                              .map(token -> token.replace(UserPermissionService.INHERITED_TOKEN_PREFIX, ""))
+                                                              .map(token -> new MembershipEntry(token.substring(token.indexOf(':') + 1),
+                                                                                                token.substring(0, token.indexOf(':'))))
+                                                              .collect(Collectors.toSet());
+      when(userAcl.getUserIdentity(username)).thenReturn(new org.exoplatform.services.security.Identity(username, memberships));
+    }
+    IdentityManager socialIdentities = mock(IdentityManager.class);
+    identities.forEach((id, identity) -> when(socialIdentities.getOrCreateIdentity(OrganizationIdentityProvider.NAME,
+                                                                                    identity.getRemoteId())).thenReturn(identity));
+    RelationshipManager relationshipManager = mock(RelationshipManager.class);
+    when(relationshipManager.getStatus(any(), any())).thenAnswer(invocation -> {
+      Set<String> pair = Set.of(((Identity) invocation.getArgument(0)).getId(), ((Identity) invocation.getArgument(1)).getId());
+      if (pair.equals(Set.of(GUEST_USER, CONNECTED_USER))) {
+        return Relationship.Type.CONFIRMED;
+      } else if (pair.equals(Set.of(GUEST_USER, PENDING_USER))) {
+        return Relationship.Type.PENDING;
+      }
+      return null;
+    });
+    PortalContainer container = mock(PortalContainer.class);
+    when(container.getComponentInstanceOfType(UserACL.class)).thenReturn(userAcl);
+    when(container.getComponentInstanceOfType(IdentityManager.class)).thenReturn(socialIdentities);
+    when(container.getComponentInstanceOfType(RelationshipManager.class)).thenReturn(relationshipManager);
+    userAclPlugin = new UserAclPlugin();
+    Field containerField = UserAclPlugin.class.getDeclaredField("container");
+    containerField.setAccessible(true);
+    containerField.set(userAclPlugin, container);
+    userAclPlugin.init();
   }
 
   private static void assertListedToGuest(List<String> directoryGroups, List<String> spaceGroups, String... expectedIds) {
