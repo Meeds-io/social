@@ -392,9 +392,11 @@ export default {
         return this.canonical(stored) === this.canonical(toSave);
       }
       // a stored attribute filter the directory cannot read lists nobody
-      // (PeopleDirectoryService#getAttributeFilter): Apply replaces it with
+      // (PeopleDirectoryService#getAttributeFilter), as does a directory made
+      // from a template until its attribute filter is set again
+      // (PeopleDirectoryService#isAttributeFilterToSet): Apply replaces it with
       // what the form holds
-      if (this.$root.attributeFilterInvalid) {
+      if (this.$root.attributeFilterInvalid || this.$root.attributeFilterToSet) {
         return false;
       }
       const storedAttributeFilter = {};

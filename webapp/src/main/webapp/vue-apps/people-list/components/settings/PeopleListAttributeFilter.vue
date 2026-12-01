@@ -83,6 +83,22 @@
         @remove-value="removeValue(index, $event)"
         @remove="removeAttribute(index)" />
     </template>
+    <!-- a directory made from a template: the template did not keep its
+         attribute filter, so it lists nobody until an Apply by an editor who
+         may set the filter options -->
+    <div
+      v-if="$root.attributeFilterToSet"
+      class="people-list-attribute-filter-to-set d-flex align-start mt-2">
+      <v-icon
+        size="14"
+        class="icon-default-color me-2 mt-1"
+        aria-hidden="true">
+        fa-exclamation-triangle
+      </v-icon>
+      <span class="caption text-sub-title">
+        {{ $t('peopleList.settings.attribute.toSet') }}
+      </span>
+    </div>
   </div>
 </template>
 <script>
