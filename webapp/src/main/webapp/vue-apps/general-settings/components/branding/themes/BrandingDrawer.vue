@@ -48,18 +48,23 @@
         <div class="text-header mt-4">
           {{ $t('generalSettings.branding.logo.title') }}
         </div>
-        <p class="text-subtitle">
+        <p class="text-subtitle mb-0">
           {{ $t('generalSettings.branding.logo.help') }}
         </p>
-        <div class="d-flex justify-space-around">
+        <p class="text-subtitle">
+          {{ $t('generalSettings.branding.tile.darkHelp') }}
+        </p>
+        <div class="d-flex">
           <portal-general-settings-branding-image-tile
             v-for="key in ['logo', 'darkLogo']"
             :id="`${key}Tile`"
             :key="key"
             :input-id="`${key}FileInput`"
             :label="tileLabel(key)"
-            :help="key.startsWith('dark') && $t('generalSettings.branding.tile.darkHelp') || null"
+            :dark="key.startsWith('dark')"
             :src="tileSrc(key)"
+            class="flex-grow-1 flex-shrink-1"
+            style="flex-basis: 0"
             accept="image/png,image/jpeg,image/svg+xml"
             @upload="(uploadId, data) => upload(key, uploadId, data)"
             @remove="remove(key)" />
@@ -67,18 +72,24 @@
         <div class="text-header mt-6">
           {{ $t('generalSettings.companyFaviconTitle') }}
         </div>
-        <p class="text-subtitle">
+        <p class="text-subtitle mb-0">
           {{ $t('generalSettings.branding.favicon.help') }}
         </p>
-        <div class="d-flex justify-space-around">
+        <p class="text-subtitle">
+          {{ $t('generalSettings.branding.tile.darkHelp') }}
+        </p>
+        <div class="d-flex">
           <portal-general-settings-branding-image-tile
             v-for="key in ['favicon', 'darkFavicon']"
             :id="`${key}Tile`"
             :key="key"
             :input-id="`${key}FileInput`"
             :label="tileLabel(key)"
-            :help="key.startsWith('dark') && $t('generalSettings.branding.tile.darkHelp') || null"
+            :dark="key.startsWith('dark')"
             :src="tileSrc(key)"
+            class="flex-grow-1 flex-shrink-1"
+            style="flex-basis: 0"
+            square
             :max-size="10240"
             size-error-key="generalSettings.favicon.tooBigFile.label"
             accept="image/png,image/svg+xml,image/x-icon,image/vnd.microsoft.icon"
