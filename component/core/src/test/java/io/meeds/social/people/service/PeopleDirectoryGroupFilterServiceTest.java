@@ -570,6 +570,7 @@ public class PeopleDirectoryGroupFilterServiceTest {
                                   SITE_KEY,
                                   WINDOW_ID,
                                   "{}",
+                                  null,
                                   "[" + entry(HR, null) + "," + entry(GONE, null) + "]",
                                   null,
                                   null,
@@ -592,7 +593,7 @@ public class PeopleDirectoryGroupFilterServiceTest {
     when(userAcl.hasAccessPermission(page, identities.get(EDITOR))).thenReturn(true);
     when(identityManager.getIdentitiesByProfileFilter(eq(OrganizationIdentityProvider.NAME), any(), eq(true))).thenReturn(users);
 
-    peopleDirectoryService.search(PAGE_KEY, SITE_KEY, WINDOW_ID, "{}", stored(GONE, null), null, null, "", Map.of(), false, EDITOR, 0, 12);
+    peopleDirectoryService.search(PAGE_KEY, SITE_KEY, WINDOW_ID, "{}", null, stored(GONE, null), null, null, "", Map.of(), false, EDITOR, 0, 12);
 
     ArgumentCaptor<ProfileFilter> filter = ArgumentCaptor.forClass(ProfileFilter.class);
     verify(identityManager).getIdentitiesByProfileFilter(eq(OrganizationIdentityProvider.NAME), filter.capture(), eq(true));
@@ -619,7 +620,7 @@ public class PeopleDirectoryGroupFilterServiceTest {
     when(userAcl.hasAccessPermission(page, identities.get(EDITOR))).thenReturn(true);
     when(identityManager.getIdentitiesByProfileFilter(eq(OrganizationIdentityProvider.NAME), any(), eq(true))).thenReturn(users);
 
-    peopleDirectoryService.search(PAGE_KEY, SITE_KEY, WINDOW_ID, "{}", null, "true", null, "", Map.of(), false, EDITOR, 0, 12);
+    peopleDirectoryService.search(PAGE_KEY, SITE_KEY, WINDOW_ID, "{}", null, null, "true", null, "", Map.of(), false, EDITOR, 0, 12);
 
     ArgumentCaptor<ProfileFilter> filter = ArgumentCaptor.forClass(ProfileFilter.class);
     verify(identityManager).getIdentitiesByProfileFilter(eq(OrganizationIdentityProvider.NAME), filter.capture(), eq(true));
@@ -663,6 +664,9 @@ public class PeopleDirectoryGroupFilterServiceTest {
     assertTrue(peopleDirectoryService.canSetFilterOptions(ADMIN));
     assertFalse(peopleDirectoryService.canSetFilterOptions(EXTERNAL));
     assertFalse(peopleDirectoryService.canSetFilterOptions(null));
+    // so an external editor's save never clears the attribute filter's marker
+    assertTrue(peopleDirectoryService.clearsAttributeFilterToSet("{}", EDITOR));
+    assertFalse(peopleDirectoryService.clearsAttributeFilterToSet("{}", EXTERNAL));
     assertFalse(peopleDirectoryService.canSetFilterOptions("unknown"));
   }
 

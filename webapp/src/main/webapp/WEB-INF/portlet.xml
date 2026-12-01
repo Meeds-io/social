@@ -783,9 +783,14 @@
          attribute filter) are stored by the app only, under the rights
          PeopleDirectoryService checks (the group right, and the filter options
          an external editor may not change): the layout API neither writes nor
-         returns these preferences. A directory made from a template gets their
-         defaults: the guest restriction ON, no attribute filter.
-         Comma-separated names. -->
+         returns these preferences, but on a draft or a copy. A directory made
+         from a template gets the guest restriction ON, and the markers
+         groupsToSet and attributeFilterToSet, written by layout's preference
+         plugin, instead of its groups and its attribute filter: it lists nobody
+         until an editor allowed to set them applies its settings again. The
+         markers are not protected: a page editor who rewrites the window's
+         preferences through the layout API can drop them, as they can add an
+         unfiltered directory to the page anyway. Comma-separated names. -->
     <init-param>
       <name>layout-protected-preferences</name>
       <value>groupIds,guestsSpaceMembersOnly,attributeFilter</value>
