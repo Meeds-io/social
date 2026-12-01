@@ -155,8 +155,17 @@ export default {
     profileUrl(user) {
       return `${eXo.env.portal.context}/${eXo.env.portal.metaPortalName}/profile/${user.username}`;
     },
+    // The filter lives in this component, which stays mounted between two
+    // openings: each opening starts with the full list, searched at once
     open() {
       this.limit = 20;
+      this.filtering = false;
+      if (this.keyword) {
+        this.keyword = '';
+        // After the flush, where the keyword watcher schedules its debounced
+        // search: the search below already covers the cleared keyword
+        this.$nextTick(() => window.clearTimeout(this.searchTimeout));
+      }
       this.search();
       this.$refs.drawer.open();
     },

@@ -35,36 +35,57 @@
       </template>
       <template v-if="drawer" #content>
         <div class="text-body pa-5"> {{ $t('social.admins.drawer.description') }} </div>
-        <application-toolbar
+        <div
           id="adminsToolbar"
-          :right-text-filter="{
-            minCharacters: 3,
-            placeholder: $t('social.admins.drawer.filter.label'),
-            tooltip: $t('social.admins.drawer.filter.label')
-          }"
-          compact
-          no-text-truncate
-          @filter-text-input-end-typing="keyword = $event"
-          @loading="loading = $event">
-          <template #left>
-            <div class="d-flex">
-              <v-btn
-                id="AddAdminButton"
-                :title="$t('social.admins.button.add')"
-                color="primary"
-                elevation="0"
-                @click="$root.$emit('admins-add-drawer-open')">
-                <v-icon
-                  color="white"
-                  class="me-2"
-                  size="14">
-                  fa-plus
-                </v-icon>
-                {{ $t('social.admins.button.add') }}
-              </v-btn>
-            </div>
+          class="d-flex align-center px-4 pb-2">
+          <template v-if="filtering">
+            <v-btn
+              id="adminsListClearFilterButton"
+              :title="$t('social.admins.drawer.clearFilter')"
+              :aria-label="$t('social.admins.drawer.clearFilter')"
+              class="me-2"
+              icon
+              @click="clearFilter">
+              <v-icon size="16">{{ $vuetify.rtl && 'fa-arrow-right' || 'fa-arrow-left' }}</v-icon>
+            </v-btn>
+            <v-text-field
+              id="adminsListFilterInput"
+              ref="filterInput"
+              v-model="keyword"
+              :placeholder="$t('social.admins.drawer.filter.label')"
+              :aria-label="$t('social.admins.drawer.filter.label')"
+              class="pa-0 ma-0"
+              prepend-inner-icon="fa-filter"
+              hide-details
+              outlined
+              dense />
           </template>
-        </application-toolbar>
+          <template v-else>
+            <v-btn
+              id="AddAdminButton"
+              :title="$t('social.admins.button.add')"
+              color="primary"
+              elevation="0"
+              @click="$root.$emit('admins-add-drawer-open')">
+              <v-icon
+                color="white"
+                class="me-2"
+                size="14">
+                fa-plus
+              </v-icon>
+              {{ $t('social.admins.button.add') }}
+            </v-btn>
+            <v-spacer />
+            <v-btn
+              id="adminsListFilterButton"
+              :title="$t('social.admins.drawer.filter.label')"
+              :aria-label="$t('social.admins.drawer.filter.label')"
+              icon
+              @click="openFilter">
+              <v-icon size="18">fa-filter</v-icon>
+            </v-btn>
+          </template>
+        </div>
         <v-list
           v-if="filteredAdmins?.length">
           <admin-card
@@ -96,16 +117,16 @@ export default {
     page: 1,
     itemsPerPage: 20,
     hasMore: false,
+    filtering: false,
     keyword: null
   }),
   computed: {
     filteredAdmins() {
-      if (!this.keyword) {
+      const keyword = this.keyword?.trim()?.toLowerCase();
+      if (!keyword) {
         return this.admins;
       } else {
-        return this.admins.slice().filter(admin => {
-          return admin.fullName?.toLowerCase().indexOf(this.keyword.toLowerCase()) >= 0;
-        });
+        return this.admins.filter(admin => admin.fullName?.toLowerCase().includes(keyword));
       }
     },
   },
@@ -119,8 +140,21 @@ export default {
     this.$root.$off('platform-settings-admins-refresh', this.searchAdmins);
   },
   methods: {
+    // The filter lives in this component, which stays mounted between two
+    // openings: each opening starts with the full list
     open() {
+      this.filtering = false;
+      this.keyword = null;
       this.$refs.drawer.open();
+    },
+    openFilter() {
+      this.filtering = true;
+      this.$nextTick(() => this.$refs.filterInput?.focus?.());
+    },
+    clearFilter() {
+      this.filtering = false;
+      this.keyword = null;
+      this.$nextTick(() => document.getElementById('adminsListFilterButton')?.focus?.());
     },
     close() {
       this.$refs.drawer.close();
