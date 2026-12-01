@@ -190,6 +190,15 @@ public class PeopleDirectoryServiceTest {
     assertSpacePageEditPermissionGrantsNothing("member:/spaces/team/sub");
   }
 
+  /**
+   * A bare group, which the portal reads as every member of it, is no single
+   * {@code <type>:<space group>} expression.
+   */
+  @Test
+  public void cannotEditSettingsOfASpacePageWhoseEditPermissionIsTheBareSpaceGroup() {
+    assertSpacePageEditPermissionGrantsNothing("/spaces/team");
+  }
+
   @Test
   public void cannotEditSettingsOfASpacePageWhoseEditPermissionIsAList() {
     assertSpacePageEditPermissionGrantsNothing(SPACE_PUBLISHERS + ",member:/spaces/other");
@@ -201,7 +210,8 @@ public class PeopleDirectoryServiceTest {
     page.setEditPermission(editPermission);
     when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
     when(userAcl.hasEditPermission(page, identity)).thenReturn(false);
-    // the user would match it, as anyone matches Everyone
+    // stands for a membership the portal would grant: it does for Everyone and
+    // for a single expression, never for a list, which it reads as one group id
     lenient().when(userAcl.isMemberOf(identity, editPermission)).thenReturn(true);
 
     assertFalse(editPermission, peopleDirectoryService.canEditSettings(PAGE_KEY, SITE_KEY, WINDOW_ID, USERNAME));
@@ -227,10 +237,10 @@ public class PeopleDirectoryServiceTest {
     Page page = pageHolding(WINDOW_ID);
     page.setOwnerType(PortalConfig.USER_TYPE);
     page.setOwnerId("mary");
-    page.setEditPermission(SPACE_PUBLISHERS);
+    page.setEditPermission("publisher:mary");
     when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
     when(userAcl.hasEditPermission(page, identity)).thenReturn(false);
-    lenient().when(userAcl.isMemberOf(identity, SPACE_PUBLISHERS)).thenReturn(true);
+    lenient().when(userAcl.isMemberOf(identity, "publisher:mary")).thenReturn(true);
 
     assertFalse(peopleDirectoryService.canEditSettings(PAGE_KEY, SITE_KEY, WINDOW_ID, USERNAME));
   }
@@ -244,10 +254,10 @@ public class PeopleDirectoryServiceTest {
     Page page = pageHolding(WINDOW_ID);
     page.setOwnerType(PortalConfig.GROUP_TYPE);
     page.setOwnerId("/platform/users");
-    page.setEditPermission(SPACE_PUBLISHERS);
+    page.setEditPermission("publisher:/platform/users");
     when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
     when(userAcl.hasEditPermission(page, identity)).thenReturn(false);
-    lenient().when(userAcl.isMemberOf(identity, SPACE_PUBLISHERS)).thenReturn(true);
+    lenient().when(userAcl.isMemberOf(identity, "publisher:/platform/users")).thenReturn(true);
 
     assertFalse(peopleDirectoryService.canEditSettings(PAGE_KEY, SITE_KEY, WINDOW_ID, USERNAME));
   }
@@ -261,10 +271,10 @@ public class PeopleDirectoryServiceTest {
     Page page = pageHolding(WINDOW_ID);
     page.setOwnerType(PortalConfig.PORTAL_TYPE);
     page.setOwnerId("/spaces/marketing");
-    page.setEditPermission(SPACE_PUBLISHERS);
+    page.setEditPermission("publisher:/spaces/marketing");
     when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
     when(userAcl.hasEditPermission(page, identity)).thenReturn(false);
-    lenient().when(userAcl.isMemberOf(identity, SPACE_PUBLISHERS)).thenReturn(true);
+    lenient().when(userAcl.isMemberOf(identity, "publisher:/spaces/marketing")).thenReturn(true);
 
     assertFalse(peopleDirectoryService.canEditSettings(PAGE_KEY, SITE_KEY, WINDOW_ID, USERNAME));
   }
