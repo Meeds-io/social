@@ -29,6 +29,7 @@
         :id="switchId"
         :input-value="enabled"
         :aria-label="$t('peopleList.settings.attributeFilter')"
+        :aria-describedby="$root.attributeFilterToSet && attributeFilterToSetId || null"
         class="people-list-attribute-filter-switch ma-0 width-fit-content"
         hide-details
         @change="$emit('update:enabled', $event)"
@@ -88,6 +89,7 @@
          may set the filter options -->
     <div
       v-if="$root.attributeFilterToSet"
+      :id="attributeFilterToSetId"
       class="people-list-attribute-filter-to-set d-flex align-start mt-2">
       <v-icon
         size="14"
@@ -121,6 +123,9 @@ export default {
     maxAttributes: 10,
   }),
   computed: {
+    attributeFilterToSetId() {
+      return `${this.$root.appId}AttributeFilterToSet`;
+    },
     switchId() {
       return `${this.$root.appId}AttributeFilterSwitch`;
     },
