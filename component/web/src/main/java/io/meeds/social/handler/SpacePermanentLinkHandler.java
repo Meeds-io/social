@@ -182,7 +182,7 @@ public class SpacePermanentLinkHandler extends WebRequestHandler {
    * would loop.
    *
    * @param uri the URI to redirect to, possibly null
-   * @param username the current user, null when anonymous
+   * @param username the current user, never blank
    * @param request the current request
    * @param spaceId the requested space id
    * @return true when redirecting to the URI would lead back to this space
