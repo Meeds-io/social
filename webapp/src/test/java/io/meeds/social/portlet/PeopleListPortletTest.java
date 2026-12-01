@@ -659,6 +659,8 @@ class PeopleListPortletTest {
     when(preferences.getValue(eq(ATTRIBUTE_FILTER_TO_SET_PREFERENCE), nullable(String.class))).thenReturn("true");
     when(peopleDirectoryService.isAttributeFilterToSet("true")).thenReturn(true);
     lenient().when(peopleDirectoryService.getAttributeFilter(nullable(String.class))).thenReturn(Map.of());
+    // no group filter: only the marker can make the directory filtered
+    lenient().when(peopleDirectoryService.getGroupFilter(nullable(String.class), nullable(String.class))).thenReturn(null);
 
     assertTrue(PeopleListPortlet.isAttributeFilterToSet(preferences));
     assertTrue(PeopleListPortlet.isDirectoryFiltered(preferences));
