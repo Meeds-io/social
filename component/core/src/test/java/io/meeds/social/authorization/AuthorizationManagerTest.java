@@ -256,6 +256,14 @@ public class AuthorizationManagerTest {
   }
 
   @Test
+  public void testHasNoAccessPermissionWhenSiteIsASpaceAndUserIsAnonymous() {
+    when(page.getOwnerType()).thenReturn(SPACE_PAGE_KEY.getSite().getTypeName());
+    when(page.getOwnerId()).thenReturn(SPACE_PAGE_KEY.getSite().getName());
+    when(page.getAccessPermissions()).thenReturn(PAGE_ACCESS_PERMISSION);
+    assertFalse(authorizationManager.hasAccessPermission(page, null));
+  }
+
+  @Test
   public void testCanEditWhenSiteIsSpacePublicSite() {
     String spaceId = "2";
 
