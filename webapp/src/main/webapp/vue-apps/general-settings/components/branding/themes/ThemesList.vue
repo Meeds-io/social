@@ -25,20 +25,14 @@
         {{ $t('generalSettings.themes.title') }}
       </div>
       <v-spacer />
-      <v-tooltip bottom>
-        <template #activator="{ on, attrs }">
-          <v-btn
-            v-bind="attrs"
-            v-on="on"
-            :aria-label="$t('generalSettings.themes.add.tooltip')"
-            class="themesAddButton"
-            icon
-            @click="$emit('add')">
-            <v-icon size="18" class="icon-default-color">fa-plus</v-icon>
-          </v-btn>
-        </template>
-        {{ $t('generalSettings.themes.add.tooltip') }}
-      </v-tooltip>
+      <v-btn
+        :aria-label="$t('generalSettings.themes.add.tooltip')"
+        :title="$t('generalSettings.themes.add.tooltip')"
+        class="themesAddButton"
+        icon
+        @click="$emit('add')">
+        <v-icon size="18" class="icon-default-color">fa-plus</v-icon>
+      </v-btn>
     </div>
     <v-radio-group
       :value="themeInUseKey"
