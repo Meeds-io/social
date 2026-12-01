@@ -48,6 +48,9 @@ export default {
     document.addEventListener('drawerClosed', this.hideOverlay);
     document.addEventListener('modalOpened', this.modalOpened);
     document.addEventListener('modalClosed', this.modalClosed);
+    // Whether an Escape comes from a dialog is decided while the event descends, when that dialog is still active:
+    // Vuetify closes the dialog on its own wrapper, so the class is gone by the time the event bubbles to the document
+    document.addEventListener('keydown', this.noteEscapeFromDialog, true);
     document.onkeydown = this.closeDisplayedDrawer;
     document.querySelector('#drawers-overlay').onclick = this.closeDisplayedDrawerNoEvent;
     this.uiPortalApplicationElement = document.querySelector('#UIPortalApplication');
@@ -61,9 +64,22 @@ export default {
       this.closeDisplayedDrawer();
     },
     closeDisplayedDrawer(event) {
-      if (this.openedDrawers && (!event || event.key === 'Escape')) {
+      if (this.openedDrawers && (!event || (event.key === 'Escape' && this.escapeFromDialog !== event))) {
         this.closeDisplayedDrawerEffectively();
       }
+    },
+    noteEscapeFromDialog(event) {
+      if (event.key === 'Escape') {
+        this.escapeFromDialog = this.isInDialogKeepingDrawerOpen(event.target) ? event : null;
+      }
+    },
+    isInDialogKeepingDrawerOpen(element) {
+      // An Escape pressed in a dialog never closes the drawer it was opened from: the dialog closes itself, or ignores
+      // Escape when it is persistent. The drawer's own close confirmation is the exception, dismissed by
+      // ExoDrawer#close. A drawer opened above a dialog holds the focus, so its Escape still closes it.
+      // The focus may be on the dialog's wrapper, which Vuetify focuses when the dialog opens, not inside the dialog.
+      const dialogContent = element?.closest?.('.v-dialog__content--active');
+      return !!dialogContent && !dialogContent.querySelector('.drawerCloseConfirmDialog');
     },
     closeDisplayedDrawerEffectively() {
       document.dispatchEvent(new CustomEvent('closeDisplayedDrawer'));
