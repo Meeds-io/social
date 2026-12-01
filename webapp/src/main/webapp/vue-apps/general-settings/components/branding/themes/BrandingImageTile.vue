@@ -80,9 +80,9 @@ export default {
       default: null,
     },
     // the image of the dark version: shown on the default dark app background, the light one on the default light
-    // one, whatever the page's display mode, hence the skin's literals (platform-ui displayModes.less
-    // --allPagesBaseBackground #1E2328 in dark, #FFFFFF in light): no variable keeps one version's value in the other
-    // mode
+    // one, whatever the page's display mode. The skin has no dark scope, so the dark frame takes its literal
+    // (platform-ui displayModes.less --allPagesBaseBackground #1E2328); the light frame could take a light scope, and
+    // takes the light default (#FFFFFF) as a literal beside it
     dark: {
       type: Boolean,
       default: false,

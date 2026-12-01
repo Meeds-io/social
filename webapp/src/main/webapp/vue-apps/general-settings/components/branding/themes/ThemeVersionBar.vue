@@ -48,7 +48,7 @@
       </v-btn>
     </div>
     <div v-if="session.version === 'dark'" class="themeVersionHelp text-subtitle mt-2">
-      {{ $t('generalSettings.version.dark.calculated') }}
+      {{ $t('generalSettings.version.dark.calculatedHelp') }}
     </div>
     <div v-if="!offered" class="themeVersionNotOffered text-subtitle mt-2">
       <v-icon size="14" class="me-1">fa-info-circle</v-icon>
@@ -77,13 +77,15 @@ export default {
         this.$emit('change', version);
       }
     },
-    // each tab shows its version whatever the page's display mode, with the skin's literals, as no variable keeps
-    // one version's value in the other mode: the dark one on the dark app background (platform-ui displayModes.less
-    // --allPagesBaseBackground #1E2328) with the dark body text (--allPagesBaseColorDark #E6E9EB), the light one on
-    // the light app background (#FFFFFF) with the light body text (variables.less @textColorDefault #20282C) and the
-    // grey border (@greyColorDefault #E1E8EE), the dark one a border of its own background so that both tabs keep the
-    // same width. The selected one is underlined with the secondary colour, the colour
-    // of a selected tab, as a border: a depressed v-btn's box-shadow is none !important
+    // each tab shows its version whatever the page's display mode, with literals: the dark one on the dark app
+    // background (platform-ui displayModes.less --allPagesBaseBackground #1E2328) with the dark body text
+    // (--allPagesBaseColorDark #E6E9EB), as the skin has no dark scope to give them inside a light page; the light one
+    // on the light app background (#FFFFFF), which a light scope would give too, with the light body text
+    // (variables.less @textColorDefault #20282C) and the grey border (@greyColorDefault #E1E8EE), the skin's defaults
+    // rather than the active theme's light values a light scope gives for those two (portal BrandingServiceImpl writes
+    // them there). The dark one has a border of its own background so that both tabs keep the same width. The selected
+    // one is underlined with the secondary colour, the colour of a selected tab, as a border: a depressed v-btn's
+    // box-shadow is none !important
     tabStyle(version) {
       const style = version === 'dark' ? {
         backgroundColor: '#1E2328',
