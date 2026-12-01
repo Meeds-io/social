@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
@@ -32,11 +33,13 @@ import java.util.List;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.MockedStatic;
 
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.api.settings.SettingValue;
 import org.exoplatform.commons.api.settings.data.Context;
 import org.exoplatform.commons.api.settings.data.Scope;
+import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.organization.OrganizationService;
 import org.exoplatform.services.organization.UserHandler;
@@ -75,8 +78,12 @@ public class EntityBuilderHiddenProfilePropertyTest {
 
   private Profile                profile;
 
+  // the profile link reads the account kind through ExoContainerContext: no container here, every lookup answers null
+  private MockedStatic<ExoContainerContext> containerContext;
+
   @Before
   public void setUp() throws Exception {
+    containerContext = mockStatic(ExoContainerContext.class);
     profilePropertyService = mock(ProfilePropertyService.class);
     settingService = mock(SettingService.class);
     userACL = mock(UserACL.class);
@@ -107,6 +114,7 @@ public class EntityBuilderHiddenProfilePropertyTest {
     setStaticField("userACL", null);
     setStaticField("organizationService", null);
     ConversationState.setCurrent(null);
+    containerContext.close();
   }
 
   @Test
