@@ -1245,6 +1245,16 @@
       <name>layout-content-editable</name>
       <value>true</value>
     </init-param>
+    <!-- showHiddenSubspaces lets the widget list hidden sub-spaces to its
+         viewers, so it is stored by the app only, under the parent space
+         management right SubspacesListPortlet checks: the layout API neither
+         writes it nor returns it, but on a copy: a duplicated section or live
+         site keeps it, and a widget made from a template gets its default,
+         hidden sub-spaces not listed. Comma-separated names. -->
+    <init-param>
+      <name>layout-protected-preferences</name>
+      <value>showHiddenSubspaces</value>
+    </init-param>
     <supports>
       <mime-type>text/html</mime-type>
     </supports>
