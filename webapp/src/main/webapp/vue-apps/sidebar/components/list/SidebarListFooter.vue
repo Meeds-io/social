@@ -33,7 +33,7 @@
           <template #activator="{ on }">
             <a
               :href="productLink"
-              :aria-label="$t('menu.productName.seeProduct')"
+              :aria-label="$t('menu.productName.seeProductOf', {0: productName})"
               target="_blank"
               class="text-body font-weight-bold my-auto"
               v-on="on">
