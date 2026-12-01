@@ -205,8 +205,35 @@ Vue.prototype.$updateApplicationVisibility = function(visible, element) {
     } else if (!applicationElement?.matches?.(LAYOUT_EDITOR_APPLICATION_SELECTOR)) {
       applicationElement?.classList?.add?.('hidden');
     }
+    updateSectionVisibility(applicationElement);
   }
 };
+
+/**
+ * Hides the page section of an application once every application it holds is
+ * hidden, so that the section's own margins leave no empty band behind, and
+ * shows it again as soon as one of them is shown. Only the section is hidden,
+ * never a cell: the cells of a section are placed on its grid, and hiding one
+ * would move the next ones. A section hidden for another reason is left as is.
+ *
+ * @param {object} applicationElement the element of an application of the section
+ * @returns {void}
+ */
+function updateSectionVisibility(applicationElement) {
+  const section = applicationElement?.closest?.('.layout-section');
+  if (!section) {
+    return;
+  }
+  const applications = Array.from(section.querySelectorAll('.layout-application'));
+  const allHidden = applications.length && applications.every(application => application.classList.contains('hidden'));
+  if (allHidden && !section.classList.contains('hidden')) {
+    section.classList.add('hidden');
+    section.dataset.hiddenWithApplications = 'true';
+  } else if (!allHidden && section.dataset.hiddenWithApplications) {
+    section.classList.remove('hidden');
+    delete section.dataset.hiddenWithApplications;
+  }
+}
 
 Vue.createApp = function(params, el, appName) {
   const element = typeof el === 'string' ?
