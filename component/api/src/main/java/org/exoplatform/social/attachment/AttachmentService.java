@@ -338,6 +338,26 @@ public interface AttachmentService {
   Map<String, AttachmentPlugin> getAttachmentPlugins();
 
   /**
+   * Tells whether the files attached to an object are public, as its
+   * {@link AttachmentPlugin#isPublic(String)} declares it. No user is
+   * involved: the access of the one asking is checked apart.
+   *
+   * @param  objectType object type
+   * @param  objectId   object technical id
+   * @return            true when a cache shared between users may keep the
+   *                    object's attached files, false when its plugin does
+   *                    not say so, is missing or fails
+   */
+  default boolean isPublic(String objectType, String objectId) {
+    AttachmentPlugin attachmentPlugin = getAttachmentPlugins().get(objectType);
+    try {
+      return attachmentPlugin != null && attachmentPlugin.isPublic(objectId);
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  /**
    * Moves attachments from a specified source object type to a specified destination object type.
    * Initials attachments are deleted from the source object after the move.
    *
