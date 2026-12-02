@@ -25,6 +25,7 @@
     </div>
     <v-img
       :src="src"
+      :class="src && src.startsWith('data:') && 'brandingImageTilePictureUploaded'"
       :style="{ backgroundColor: dark ? '#1E2328' : '#FFFFFF' }"
       :width="square ? 50 : 120"
       :height="square ? 50 : 70"
