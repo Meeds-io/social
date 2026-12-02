@@ -26,6 +26,10 @@
  * rather than HTML ones, no rendering on page load, and bounded sources. A
  * caller sets its own theme, fonts and layouts with initialize(): any other
  * setting it passes is dropped, and the safe settings always win.
+ * It changes nothing of the page's own: the UMD libraries Mermaid bundles
+ * never see RequireJS's define (the vendored build names no global define,
+ * see the lib's README), so whatever loads while Mermaid loads or draws
+ * defines its modules as usual (EXO-93777).
  */
 var mermaidLoader = (function() {
   var MERMAID_VERSION = '11.17.2';
@@ -51,70 +55,6 @@ var mermaidLoader = (function() {
   var CALLER_SETTINGS = ['theme', 'themeVariables', 'fontFamily', 'altFontFamily', 'darkMode', 'look', 'flowchart',
     'sequence', 'gantt', 'timeline', 'mindmap', 'state', 'class', 'er', 'journey', 'pie'];
   var loading = null;
-  /** How many loads or drawings are running behind the define guard. */
-  var guarded = 0;
-  /** RequireJS's define, while the guard hides it from module code. */
-  var amdDefine = null;
-
-  /**
-   * Runs a Mermaid call with the page's AMD define hidden from ES-module
-   * code: Mermaid bundles UMD libraries (fastdom, dayjs plugins, layouts)
-   * that register with a global define when they see one instead of
-   * exporting themselves, which RequireJS provides on every page. While
-   * the call runs, define answers RequireJS's own to a classic script (one
-   * RequireJS injects runs with document.currentScript set) and nothing to
-   * a module, then is restored. Where define is not a configurable
-   * property of the window (a top-level var), it is unset for the call
-   * instead, a classic script run meanwhile not seeing it either.
-   *
-   * @param {Function} call returns the call's promise
-   * @returns {Promise} the call's result
-   */
-  function withoutAmdDefine(call) {
-    var descriptor = Object.getOwnPropertyDescriptor(window, 'define');
-    if (guarded === 0 && descriptor && typeof window.define === 'function') {
-      amdDefine = window.define;
-      if (descriptor.configurable) {
-        Object.defineProperty(window, 'define', {
-          configurable: true,
-          get: function() {
-            return document.currentScript ? amdDefine : undefined;
-          },
-          set: function(value) {
-            amdDefine = value;
-          },
-        });
-      } else {
-        window.define = undefined;
-      }
-    }
-    if (amdDefine) {
-      guarded++;
-    }
-    var release = function() {
-      if (amdDefine && --guarded === 0) {
-        if (Object.getOwnPropertyDescriptor(window, 'define').configurable) {
-          Object.defineProperty(window, 'define', {configurable: true, writable: true, enumerable: true, value: amdDefine});
-        } else {
-          window.define = amdDefine;
-        }
-        amdDefine = null;
-      }
-    };
-    var result;
-    try {
-      result = Promise.resolve(call());
-    } catch (error) {
-      result = Promise.reject(error);
-    }
-    return result.then(function(value) {
-      release();
-      return value;
-    }, function(error) {
-      release();
-      throw error;
-    });
-  }
 
   /**
    * @param {Object} settings a caller's settings
@@ -152,7 +92,7 @@ var mermaidLoader = (function() {
        * @returns {Promise} resolved when it parses, rejected otherwise
        */
       parse: function(text) {
-        return withoutAmdDefine(function() {
+        return Promise.resolve().then(function() {
           return mermaid.parse(text);
         });
       },
@@ -163,7 +103,7 @@ var mermaidLoader = (function() {
        * @returns {Promise<{svg: string}>} the drawn SVG
        */
       render: function(id, text, container) {
-        return withoutAmdDefine(function() {
+        return Promise.resolve().then(function() {
           return mermaid.render(id, text, container);
         });
       },
@@ -179,9 +119,7 @@ var mermaidLoader = (function() {
      */
     load: function() {
       if (!loading) {
-        loading = withoutAmdDefine(function() {
-          return import(/* webpackIgnore: true */ MERMAID_URL);
-        })
+        loading = import(/* webpackIgnore: true */ MERMAID_URL)
           .then(function(module) {
             return wrap(module.default);
           })
