@@ -228,13 +228,16 @@ public interface AttachmentService {
    *                                   {@link IdentityRegistry}
    * @return                         {@link ObjectAttachmentDetail}
    *                                 corresponding to a given object, else null
+   *                                 when the object lists no such file
    * @throws IllegalAccessException  when user identified by its
    *                                   {@link org.exoplatform.social.core.identity.model.Identity}
    *                                   id doesn't have "read" permission of
    *                                   selected object
    * @throws ObjectNotFoundException when the object identified by its id in
    *                                   {@link FileAttachmentResourceList}
-   *                                   doesn't exists
+   *                                   doesn't exists, or when the file is
+   *                                   listed on the object but its stored
+   *                                   file no longer exists
    */
   ObjectAttachmentDetail getAttachment(String objectType,
                                        String objectId,
