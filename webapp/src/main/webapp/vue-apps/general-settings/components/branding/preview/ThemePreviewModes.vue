@@ -28,6 +28,7 @@
       v-for="mode in modes"
       :key="mode.value"
       :aria-label="$t(mode.label)"
+      :aria-pressed="String(mode.value === value)"
       :title="$t(mode.label)"
       :class="mode.cssClass"
       :value="mode.value"

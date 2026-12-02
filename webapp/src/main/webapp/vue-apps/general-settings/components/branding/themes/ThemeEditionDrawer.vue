@@ -37,7 +37,9 @@
           <div class="text-header mb-2">
             {{ $t('generalSettings.theme.name.label') }}
           </div>
-          <div :title="isDefault ? $t('generalSettings.theme.default.rename.tooltip') : null">
+          <div
+            :title="isDefault ? $t('generalSettings.theme.default.rename.tooltip') : null"
+            class="themeEditionNameTooltip">
             <v-text-field
               id="themeEditionName"
               v-model="name"

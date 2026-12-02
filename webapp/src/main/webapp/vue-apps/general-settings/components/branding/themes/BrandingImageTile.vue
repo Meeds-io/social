@@ -36,6 +36,7 @@
     <div class="d-flex mt-2">
       <v-btn
         :loading="sending"
+        :aria-busy="String(sending)"
         class="brandingImageTileUpload btn"
         small
         @click="$refs.fileInput.click()">

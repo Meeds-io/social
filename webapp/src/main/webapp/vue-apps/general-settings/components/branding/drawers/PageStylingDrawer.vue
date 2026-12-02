@@ -20,6 +20,7 @@
 -->
 <template>
   <exo-drawer
+    id="themePageStylingDrawer"
     ref="drawer"
     v-model="drawer"
     right>
@@ -181,12 +182,12 @@
     <template #footer>
       <div class="d-flex justify-end">
         <v-btn
-          class="btn ms-2"
+          class="themeAreaCancelButton btn ms-2"
           @click="close">
           {{ $t('generalSettings.button.cancel') }}
         </v-btn>
         <v-btn
-          class="btn btn-primary ms-2"
+          class="themeAreaSaveButton btn btn-primary ms-2"
           :disabled="!pageWidthValid || saveButtonDisabled && !draftChanged"
           @click="updatePageStylingProperties">
           {{ $t('generalSettings.button.save') }}
