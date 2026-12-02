@@ -24,6 +24,7 @@
       id="themeEditionDrawer"
       ref="drawer"
       v-model="drawer"
+      :aria-busy="String(resolving)"
       allow-expand
       right>
       <template #title>
@@ -37,24 +38,25 @@
           <div class="text-header mb-2">
             {{ $t('generalSettings.theme.name.label') }}
           </div>
-          <v-tooltip :disabled="!isDefault" bottom>
-            <template #activator="{ on }">
-              <div v-on="on">
-                <v-text-field
-                  id="themeEditionName"
-                  v-model="name"
-                  :disabled="isDefault"
-                  :placeholder="$t('generalSettings.theme.name.placeholder')"
-                  :error-messages="nameError"
-                  class="border-box-sizing pt-0"
-                  type="text"
-                  aria-required="true"
-                  outlined
-                  dense />
-              </div>
-            </template>
-            {{ $t('generalSettings.theme.default.rename.tooltip') }}
-          </v-tooltip>
+          <div
+            :title="isDefault ? $t('generalSettings.theme.default.rename.tooltip') : null"
+            class="themeEditionNameTooltip">
+            <v-text-field
+              id="themeEditionName"
+              v-model="name"
+              :disabled="isDefault"
+              :placeholder="$t('generalSettings.theme.name.placeholder')"
+              :error-messages="nameError"
+              class="border-box-sizing pt-0"
+              type="text"
+              aria-required="true"
+              outlined
+              dense>
+              <template #message="{ message }">
+                <span class="themeNameError">{{ message }}</span>
+              </template>
+            </v-text-field>
+          </div>
           <portal-general-settings-branding-options />
         </v-card>
       </template>

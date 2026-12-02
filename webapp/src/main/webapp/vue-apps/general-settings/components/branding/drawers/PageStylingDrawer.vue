@@ -20,6 +20,7 @@
 -->
 <template>
   <exo-drawer
+    id="themePageStylingDrawer"
     ref="drawer"
     v-model="drawer"
     right>
@@ -43,7 +44,6 @@
           <span class="text-header mt-2">
             {{ $t('generalSettings.page.width.label') }}
           </span>
-          <portal-general-settings-theme-shared-marker />
           <v-list-item
             class="pa-0"
             dense>
@@ -80,7 +80,6 @@
                 editable />
             </v-list-item-action>
           </v-list-item>
-          <portal-general-settings-theme-shared-marker class="mt-2" />
           <styling-section-margin-input
             v-if="initialized"
             v-model="pageMargins"
@@ -112,21 +111,18 @@
           <p class="text-subtitle mt-1 mb-0">
             {{ $t('generalSettings.application.styling.help') }}
           </p>
-          <portal-general-settings-theme-shared-marker class="mt-4" />
           <styling-margin-input
             v-if="initialized"
             v-model="applicationStyling.container"
             :min="0"
             :max="80"
             class="mt-4" />
-          <portal-general-settings-theme-shared-marker class="mt-4" />
           <styling-border-input
             v-if="initialized"
             v-model="applicationStyling.container"
             :restore-label="restoreLabel('appBorderColor', applicationStyling.container.borderColor)"
             class="mt-4"
             @restore="restoreColor('appBorderColor')" />
-          <portal-general-settings-theme-shared-marker class="mt-4" />
           <styling-border-radius-input
             v-if="initialized"
             v-model="applicationStyling.container"
@@ -186,12 +182,12 @@
     <template #footer>
       <div class="d-flex justify-end">
         <v-btn
-          class="btn ms-2"
+          class="themeAreaCancelButton btn ms-2"
           @click="close">
           {{ $t('generalSettings.button.cancel') }}
         </v-btn>
         <v-btn
-          class="btn btn-primary ms-2"
+          class="themeAreaSaveButton btn btn-primary ms-2"
           :disabled="!pageWidthValid || saveButtonDisabled && !draftChanged"
           @click="updatePageStylingProperties">
           {{ $t('generalSettings.button.save') }}

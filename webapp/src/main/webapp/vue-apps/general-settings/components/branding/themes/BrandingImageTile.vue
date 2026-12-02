@@ -19,25 +19,24 @@
 
 -->
 <template>
-  <div class="brandingImageTile d-flex flex-column align-center">
+  <div class="brandingImageTile d-flex flex-column align-start">
     <div class="text-subtitle mb-2">
       {{ label }}
     </div>
     <v-img
       :src="src"
+      :style="{ backgroundColor: dark ? '#1E2328' : '#FFFFFF' }"
+      :width="square ? 50 : 120"
+      :height="square ? 50 : 70"
       role="presentation"
       transition="none"
-      class="brandingImageTilePicture border-color border-radius light-grey-background"
-      width="120"
-      height="70"
+      class="brandingImageTilePicture border-color border-radius"
       contain
       eager />
-    <div v-if="help" class="text-subtitle text-center mt-1">
-      {{ help }}
-    </div>
     <div class="d-flex mt-2">
       <v-btn
         :loading="sending"
+        :aria-busy="String(sending)"
         class="brandingImageTileUpload btn"
         small
         @click="$refs.fileInput.click()">
@@ -81,9 +80,18 @@ export default {
       type: String,
       default: null,
     },
-    help: {
-      type: String,
-      default: null,
+    // the image of the dark version: shown on the default dark app background, the light one on the default light
+    // one, whatever the page's display mode. The skin has no dark scope, so the dark frame takes its literal
+    // (platform-ui displayModes.less --allPagesBaseBackground #1E2328); the light frame could take a light scope, and
+    // takes the light default (#FFFFFF) as a literal beside it
+    dark: {
+      type: Boolean,
+      default: false,
+    },
+    // a favicon: a square frame, about 0.7 of the logo frame's height as in the design
+    square: {
+      type: Boolean,
+      default: false,
     },
     accept: {
       type: String,
