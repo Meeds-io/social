@@ -53,7 +53,7 @@
           class="font-weight-bold menu-text-color text-truncate ms-4">
           <v-card
             :title="$t('menu.companyNameTooltip',{0: companyName})"
-            class="text-truncate transparent"
+            class="sidebarCompanyName text-truncate transparent"
             min-width="50"
             flat>
             {{ companyName }}

@@ -19,7 +19,7 @@
 
 -->
 <template>
-  <div class="option-item mt-2">
+  <div :class="`themeOption-${option?.name}`" class="option-item mt-2">
     <v-list-item
       dense
       class="pa-0">

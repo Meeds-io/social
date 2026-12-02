@@ -92,6 +92,7 @@
     <v-row class="mx-0 white">
       <v-col class="center">
         <v-btn
+          class="color-picker-cancel"
           text
           color="primary"
           @click="cancel">
@@ -100,6 +101,7 @@
       </v-col>
       <v-col class="center">
         <v-btn
+          class="color-picker-ok"
           text
           color="primary"
           @click="save">
