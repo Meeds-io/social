@@ -20,7 +20,7 @@
 
 -->
 <template>
-  <v-app class="d-flex align-center">
+  <v-app>
     <widget-wrapper
       :title="$t('social.admins.label')"
       ref="admins"
