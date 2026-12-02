@@ -1,7 +1,7 @@
 /**
  * This file is part of the Meeds project (https://meeds.io/).
  *
- * Copyright (C) 2020 - 2026 Meeds Association contact@meeds.io
+ * Copyright (C) 2026 Meeds Association contact@meeds.io
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -232,6 +232,18 @@ public class AttachmentRestRangeTest {
 
     assertEquals(304, open.getStatus());
     assertFalse(cacheControl(open).isPrivate());
+    verify(attachmentService, never()).getAttachmentInputStream(any(), any(), any(), any(), any());
+  }
+
+  @Test
+  public void aFailedPreconditionOfAPublicFileIsNotCached() throws Exception {
+    when(request.evaluatePreconditions(new EntityTag(TAG))).thenAnswer(invocation -> Response.status(412));
+    lenient().when(attachmentService.isPublic(TYPE, OBJECT)).thenReturn(true);
+
+    Response response = get(null, null);
+
+    assertEquals(412, response.getStatus());
+    assertNoCache(response);
     verify(attachmentService, never()).getAttachmentInputStream(any(), any(), any(), any(), any());
   }
 

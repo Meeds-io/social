@@ -48,7 +48,7 @@ import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.attachment.AttachmentService;
 import org.exoplatform.social.attachment.model.*;
-import org.exoplatform.social.core.attachment.storage.FileAttachmentStorage;
+import org.exoplatform.social.common.Utils;
 import org.exoplatform.social.rest.api.RestUtils;
 import org.exoplatform.social.service.rest.api.VersionResources;
 
@@ -278,7 +278,13 @@ public class AttachmentRest implements ResourceContainer {
       Long lastUpdated = attachmentDetail.getUpdated();
       EntityTag eTag = new EntityTag(lastUpdated.hashCode() + "-" + size);
       Response.ResponseBuilder builder = request.evaluatePreconditions(eTag);
-      if (builder == null) {
+      if (builder != null) {
+        Response preconditionResponse = builder.build();
+        if (preconditionResponse.getStatus() != Status.NOT_MODIFIED.getStatusCode()) {
+          return Response.fromResponse(preconditionResponse).cacheControl(NO_CACHE_CONTROL).build();
+        }
+        builder = Response.fromResponse(preconditionResponse);
+      } else {
         ByteRange byteRange = getByteRange(attachmentDetail, size, range, ifRange, eTag);
         if (byteRange != null && !byteRange.satisfiable()) {
           return Response.status(RANGE_NOT_SATISFIABLE)
@@ -433,7 +439,7 @@ public class AttachmentRest implements ResourceContainer {
                                 BYTES_UNIT + " " + byteRange.start() + "-" + byteRange.end() + "/" + attachmentDetail.getSize())
                         .header("Content-Length", byteRange.length());
     }
-    if (FileAttachmentStorage.isOriginalAsked(attachmentDetail.getMimetype(), size)) {
+    if (Utils.isOriginalFileAsked(attachmentDetail.getMimetype(), size)) {
       builder.header(ACCEPT_RANGES_HEADER, BYTES_UNIT);
     }
     return builder.type(mimeType);
@@ -450,7 +456,7 @@ public class AttachmentRest implements ResourceContainer {
                                  String range,
                                  String ifRange,
                                  EntityTag eTag) {
-    if (!FileAttachmentStorage.isOriginalAsked(attachmentDetail.getMimetype(), size)
+    if (!Utils.isOriginalFileAsked(attachmentDetail.getMimetype(), size)
         || !ByteRangeUtils.matches(ifRange, eTag.getValue())) {
       return null;
     }

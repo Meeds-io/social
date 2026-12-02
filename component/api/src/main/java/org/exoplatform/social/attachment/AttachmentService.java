@@ -349,12 +349,7 @@ public interface AttachmentService {
    *                    not say so, is missing or fails
    */
   default boolean isPublic(String objectType, String objectId) {
-    AttachmentPlugin attachmentPlugin = getAttachmentPlugins().get(objectType);
-    try {
-      return attachmentPlugin != null && attachmentPlugin.isPublic(objectId);
-    } catch (RuntimeException e) {
-      return false;
-    }
+    return false;
   }
 
   /**

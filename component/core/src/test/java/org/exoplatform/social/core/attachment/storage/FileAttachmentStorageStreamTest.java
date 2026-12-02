@@ -1,7 +1,7 @@
 /**
  * This file is part of the Meeds project (https://meeds.io/).
  *
- * Copyright (C) 2020 - 2026 Meeds Association contact@meeds.io
+ * Copyright (C) 2026 Meeds Association contact@meeds.io
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -47,6 +47,7 @@ import org.exoplatform.commons.file.services.FileNotReadyException;
 import org.exoplatform.commons.file.services.FileService;
 import org.exoplatform.services.thumbnail.ImageThumbnailService;
 import org.exoplatform.social.attachment.model.ObjectAttachmentId;
+import org.exoplatform.social.common.Utils;
 
 import io.meeds.social.image.plugin.FileThumbnailPlugin;
 
@@ -153,12 +154,12 @@ public class FileAttachmentStorageStreamTest {
 
   @Test
   public void theFileAsStoredIsAskedUnlessAnImageIsResized() {
-    assertTrue(FileAttachmentStorage.isOriginalAsked("video/mp4", "100x100"));
-    assertTrue(FileAttachmentStorage.isOriginalAsked(null, "100x100"));
-    assertTrue(FileAttachmentStorage.isOriginalAsked("image/png", null));
-    assertTrue(FileAttachmentStorage.isOriginalAsked("image/png", "0x0"));
-    assertTrue(FileAttachmentStorage.isOriginalAsked("image/png", "0x100"));
-    assertFalse(FileAttachmentStorage.isOriginalAsked("image/png", "100x100"));
+    assertTrue(Utils.isOriginalFileAsked("video/mp4", "100x100"));
+    assertTrue(Utils.isOriginalFileAsked(null, "100x100"));
+    assertTrue(Utils.isOriginalFileAsked("image/png", null));
+    assertTrue(Utils.isOriginalFileAsked("image/png", "0x0"));
+    assertTrue(Utils.isOriginalFileAsked("image/png", "0x100"));
+    assertFalse(Utils.isOriginalFileAsked("image/png", "100x100"));
   }
 
   private void stored(String mimeType) throws Exception {

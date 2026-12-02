@@ -23,7 +23,6 @@ import java.io.InputStream;
 import java.nio.file.NoSuchFileException;
 import java.util.Date;
 
-import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
@@ -76,7 +75,6 @@ public class FileAttachmentStorage {
     }
 
   }
-
 
   public String uploadAttachment(Long attachmentId,
                                  String objectType,
@@ -139,7 +137,7 @@ public class FileAttachmentStorage {
     if (fileInfo == null) {
       throw new NoSuchFileException("Attached file with id " + attachmentId + " wasn't found");
     }
-    if (isOriginalAsked(fileInfo.getMimetype(), imageDimensions)) {
+    if (Utils.isOriginalFileAsked(fileInfo.getMimetype(), imageDimensions)) {
       return getOriginalInputStream(fileId);
     }
     int[] dimension = Utils.parseDimension(imageDimensions);
@@ -158,21 +156,6 @@ public class FileAttachmentStorage {
                e);
     }
     return getOriginalInputStream(fileId);
-  }
-
-  /**
-   * @param  mimeType        type of the attached file
-   * @param  imageDimensions size asked, as widthxheight
-   * @return                 true when the file as stored answers the request:
-   *                         no size is asked, one of its dimensions is zero or
-   *                         the file is no image
-   */
-  public static boolean isOriginalAsked(String mimeType, String imageDimensions) {
-    if (!StringUtils.contains(mimeType, "image/") || StringUtils.isBlank(imageDimensions)) {
-      return true;
-    }
-    int[] dimension = Utils.parseDimension(imageDimensions);
-    return dimension[0] == 0 || dimension[1] == 0;
   }
 
   private InputStream getOriginalInputStream(long fileId) throws IOException {

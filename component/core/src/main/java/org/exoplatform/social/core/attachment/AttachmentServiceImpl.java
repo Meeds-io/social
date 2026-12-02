@@ -105,6 +105,20 @@ public class AttachmentServiceImpl implements AttachmentService {
   }
 
   @Override
+  public boolean isPublic(String objectType, String objectId) {
+    AttachmentPlugin attachmentPlugin = getAttachmentPlugins().get(objectType);
+    try {
+      return attachmentPlugin != null && attachmentPlugin.isPublic(objectId);
+    } catch (RuntimeException e) {
+      LOG.warn("Attachment plugin of object type {} failed to tell whether object {} is public, its files are served as private",
+               objectType,
+               objectId,
+               e);
+      return false;
+    }
+  }
+
+  @Override
   public Map<String, AttachmentPlugin> getAttachmentPlugins() {
     return this.attachmentPlugins;
   }
