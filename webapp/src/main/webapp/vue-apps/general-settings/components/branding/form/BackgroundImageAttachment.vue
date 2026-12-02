@@ -23,36 +23,29 @@
   <div class="d-flex">
     <slot name="title"></slot>
     <v-spacer />
-    <v-tooltip :disabled="disableTooltip" bottom>
-      <template #activator="{on, attrs}">
-        <div
-          v-on="on"
-          v-bind="attrs">
-          <v-btn
-            v-if="hasFile"
-            id="deleteImageFileInput"
-            :aria-label="$t('generalSettings.deleteBackgroundImageTitle')"
-            icon
-            dense
-            @click="reset">
-            <v-icon color="error" dense>fa-trash</v-icon>
-          </v-btn>
-          <v-file-input
-            v-else
-            id="pageBackgroundImageFileInput"
-            :loading="sendingImage"
-            ref="uploadInput"
-            accept="image/*"
-            prepend-icon="fas fa-camera z-index-two rounded-circle primary-border-color white py-1 ms-3"
-            class="file-selector pa-0 ma-0"
-            rounded
-            clearable
-            dense
-            @change="uploadFile" />
-        </div>
-      </template>
-      <span>{{ value && $t('generalSettings.deleteBackgroundImageTitle') || $t('generalSettings.uploadBackgroundImageTitle') }}</span>
-    </v-tooltip>
+    <div :title="hasFile ? $t('generalSettings.deleteBackgroundImageTitle') : $t('generalSettings.uploadBackgroundImageTitle')">
+      <v-btn
+        v-if="hasFile"
+        id="deleteImageFileInput"
+        :aria-label="$t('generalSettings.deleteBackgroundImageTitle')"
+        icon
+        dense
+        @click="reset">
+        <v-icon color="error" dense>fa-trash</v-icon>
+      </v-btn>
+      <v-file-input
+        v-else
+        id="pageBackgroundImageFileInput"
+        :loading="sendingImage"
+        ref="uploadInput"
+        accept="image/*"
+        prepend-icon="fas fa-camera z-index-two rounded-circle primary-border-color white py-1 ms-3"
+        class="file-selector pa-0 ma-0"
+        rounded
+        clearable
+        dense
+        @change="uploadFile" />
+    </div>
   </div>
 </template>
 <script>
@@ -70,16 +63,11 @@ export default {
   data: () => ({
     changed: false,
     sendingImage: false,
-    disableTooltip: false,
     uploadId: null,
   }),
   watch: {
     uploadId() {
       this.$emit('input', this.uploadId);
-    },
-    hasFile() {
-      this.disableTooltip = true;
-      window.setTimeout(() => this.disableTooltip = false, 50);
     },
   },
   methods: {

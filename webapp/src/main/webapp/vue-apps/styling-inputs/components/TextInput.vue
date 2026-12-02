@@ -35,7 +35,7 @@
     <v-list-item
       v-if="rowsShown && customTitle"
       :class="contrastBackground && 'flex-wrap'"
-      class="pa-0"
+      class="textColorRow textColorRow-title pa-0"
       dense>
       <v-list-item-content
         :style="contrastBackground && 'flex: 1 0 auto'"
@@ -98,7 +98,7 @@
     <v-list-item
       v-if="rowsShown && customHeader"
       :class="contrastBackground && 'flex-wrap'"
-      class="pa-0"
+      class="textColorRow textColorRow-header pa-0"
       dense>
       <v-list-item-content
         :style="contrastBackground && 'flex: 1 0 auto'"
@@ -160,7 +160,7 @@
     <v-list-item
       v-if="rowsShown && customText"
       :class="contrastBackground && 'flex-wrap'"
-      class="pa-0"
+      class="textColorRow textColorRow-body pa-0"
       dense>
       <v-list-item-content
         :style="contrastBackground && 'flex: 1 0 auto'"
@@ -213,7 +213,7 @@
     <v-list-item
       v-if="rowsShown && customSubTitle"
       :class="contrastBackground && 'flex-wrap'"
-      class="pa-0"
+      class="textColorRow textColorRow-subtitle pa-0"
       dense>
       <v-list-item-content
         :style="contrastBackground && 'flex: 1 0 auto'"
@@ -266,7 +266,7 @@
     <v-list-item
       v-if="rowsShown && customIcon"
       :class="contrastBackground && 'flex-wrap'"
-      class="pa-0"
+      class="textColorRow textColorRow-icon pa-0"
       dense>
       <v-list-item-content
         :style="contrastBackground && 'flex: 1 0 auto'"

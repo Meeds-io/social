@@ -25,48 +25,32 @@
       :label="theme.name"
       :class="`themeRadio ${isDefault && 'defaultTheme' || 'customTheme'}`"
       class="flex-grow-1 my-1" />
-    <v-tooltip bottom>
-      <template #activator="{ on, attrs }">
-        <v-btn
-          v-bind="attrs"
-          v-on="on"
-          :aria-label="$t('generalSettings.edit.button.tooltip')"
-          class="themeEditButton"
-          icon
-          @click="$emit('edit')">
-          <v-icon size="18" class="icon-default-color">fa-edit</v-icon>
-        </v-btn>
-      </template>
-      {{ $t('generalSettings.edit.button.tooltip') }}
-    </v-tooltip>
-    <v-tooltip v-if="deletable" bottom>
-      <template #activator="{ on, attrs }">
-        <v-btn
-          v-bind="attrs"
-          v-on="on"
-          :aria-label="$t('generalSettings.theme.delete.tooltip')"
-          class="themeDeleteButton"
-          icon
-          @click="$emit('delete')">
-          <v-icon size="18" color="error">fa-trash</v-icon>
-        </v-btn>
-      </template>
-      {{ $t('generalSettings.theme.delete.tooltip') }}
-    </v-tooltip>
-    <v-tooltip v-else bottom>
-      <template #activator="{ on, attrs }">
-        <v-btn
-          v-bind="attrs"
-          v-on="on"
-          :aria-label="$t('generalSettings.restore.button.tooltip')"
-          class="themeRestoreButton"
-          icon
-          @click="$emit('restore')">
-          <v-icon size="18" class="icon-default-color">fa-undo</v-icon>
-        </v-btn>
-      </template>
-      {{ $t('generalSettings.restore.button.tooltip') }}
-    </v-tooltip>
+    <v-btn
+      :aria-label="$t('generalSettings.edit.button.tooltip')"
+      :title="$t('generalSettings.edit.button.tooltip')"
+      class="themeEditButton"
+      icon
+      @click="$emit('edit')">
+      <v-icon size="18" class="icon-default-color">fa-edit</v-icon>
+    </v-btn>
+    <v-btn
+      v-if="deletable"
+      :aria-label="$t('generalSettings.theme.delete.tooltip')"
+      :title="$t('generalSettings.theme.delete.tooltip')"
+      class="themeDeleteButton"
+      icon
+      @click="$emit('delete')">
+      <v-icon size="18" color="error">fa-trash</v-icon>
+    </v-btn>
+    <v-btn
+      v-else
+      :aria-label="$t('generalSettings.restore.button.tooltip')"
+      :title="$t('generalSettings.restore.button.tooltip')"
+      class="themeRestoreButton"
+      icon
+      @click="$emit('restore')">
+      <v-icon size="18" class="icon-default-color">fa-redo</v-icon>
+    </v-btn>
   </div>
 </template>
 <script>
