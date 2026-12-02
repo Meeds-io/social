@@ -25,20 +25,14 @@
         {{ $t('generalSettings.branding.title') }}
       </div>
       <v-spacer />
-      <v-tooltip bottom>
-        <template #activator="{ on, attrs }">
-          <v-btn
-            v-bind="attrs"
-            v-on="on"
-            :aria-label="$t('generalSettings.edit.button.tooltip')"
-            class="brandingEditButton"
-            icon
-            @click="$emit('edit')">
-            <v-icon size="18" class="icon-default-color">fa-edit</v-icon>
-          </v-btn>
-        </template>
-        {{ $t('generalSettings.edit.button.tooltip') }}
-      </v-tooltip>
+      <v-btn
+        :aria-label="$t('generalSettings.edit.button.tooltip')"
+        :title="$t('generalSettings.edit.button.tooltip')"
+        class="brandingEditButton"
+        icon
+        @click="$emit('edit')">
+        <v-icon size="18" class="icon-default-color">fa-edit</v-icon>
+      </v-btn>
     </div>
   </div>
 </template>

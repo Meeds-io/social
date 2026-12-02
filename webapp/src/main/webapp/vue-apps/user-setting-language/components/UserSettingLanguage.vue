@@ -3,7 +3,7 @@
     <!-- the portlet draws no card of its own: Display Mode and Language are two cards, apart as two applications -->
     <div class="application-body">
       <user-setting-display-mode />
-      <v-list two-line class="application-layout-style">
+      <v-list two-line class="userSettingLanguage application-layout-style">
         <v-list-item>
           <v-list-item-content>
             <v-list-item-title class="text-title">
@@ -15,6 +15,7 @@
           </v-list-item-content>
           <v-list-item-action>
             <v-btn
+              id="userSettingLanguageEditButton"
               small
               icon
               @click="openDrawer">
