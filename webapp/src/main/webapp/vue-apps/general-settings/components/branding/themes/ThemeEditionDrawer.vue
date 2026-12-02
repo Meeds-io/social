@@ -50,7 +50,11 @@
               type="text"
               aria-required="true"
               outlined
-              dense />
+              dense>
+              <template #message="{ message }">
+                <span class="themeNameError">{{ message }}</span>
+              </template>
+            </v-text-field>
           </div>
           <portal-general-settings-branding-options />
         </v-card>
