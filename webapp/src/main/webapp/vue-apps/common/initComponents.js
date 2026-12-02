@@ -223,6 +223,15 @@ Vue.prototype.$updateApplicationVisibility = function(visible, element) {
  * would drop a class added here, while it leaves the style property and the
  * attribute it doesn't render.
  *
+ * Next to the applications hidden here, an application the page editor hides
+ * on mobile or on desktop (its hidden-sm-and-down or hidden-md-and-up class)
+ * counts as hidden at the widths where it is not displayed, so whether the
+ * section is shown depends on the width: it is evaluated again on a resize,
+ * see updateSectionsVisibility. A section none of whose applications is hidden
+ * here is left as the page layout renders it: the layout hides a Flex section
+ * whose applications are all hidden on mobile (DynamicSection), and leaves a
+ * Grid section as it is.
+ *
  * @param {object} applicationElement the element of an application of the section
  * @returns {void}
  */
@@ -232,7 +241,9 @@ function updateSectionVisibility(applicationElement) {
     return;
   }
   const applications = Array.from(section.querySelectorAll('.layout-application'));
-  const allHidden = applications.length && applications.every(application => application.classList.contains('hidden'));
+  const allHidden = applications.some(application => application.classList.contains('hidden'))
+    && applications.every(application => application.classList.contains('hidden')
+      || window.getComputedStyle(application).display === 'none');
   if (allHidden && !section.dataset.hiddenWithApplications) {
     section.style.setProperty('display', 'none', 'important');
     section.dataset.hiddenWithApplications = 'true';
@@ -241,6 +252,28 @@ function updateSectionVisibility(applicationElement) {
     delete section.dataset.hiddenWithApplications;
   }
 }
+
+/**
+ * Evaluates again, once a resize settles, every section that holds an
+ * application hidden here or that was hidden with its applications: an
+ * application hidden on mobile or on desktop is displayed or not depending on
+ * the width, and a breakpoint crossed (a tablet rotated, a window resized)
+ * changes whether the section has anything left to show.
+ *
+ * @returns {void}
+ */
+function updateSectionsVisibility() {
+  const sections = new Set(document.querySelectorAll('.layout-section[data-hidden-with-applications]'));
+  document.querySelectorAll('.layout-section .layout-application.hidden')
+    .forEach(application => sections.add(application.closest('.layout-section')));
+  sections.forEach(section => updateSectionVisibility(section.querySelector('.layout-application')));
+}
+
+let sectionsVisibilityTimeout;
+window.addEventListener('resize', () => {
+  window.clearTimeout(sectionsVisibilityTimeout);
+  sectionsVisibilityTimeout = window.setTimeout(updateSectionsVisibility, 200);
+});
 
 Vue.createApp = function(params, el, appName) {
   const element = typeof el === 'string' ?
