@@ -71,6 +71,8 @@ export default {
       return this.$hiddenApplicationService.hide(this.type, this.name)
         .then(() => {
           this.$emit('hidden');
+          // Tells where the hidden application can be shown again
+          this.$root.$emit('alert-message', this.$t('hiddenApplication.hiddenSuccess'), 'success');
           return this.$nextTick();
         })
         .then(() => nextFocusable?.focus?.())
