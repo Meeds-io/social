@@ -141,6 +141,7 @@
     <component
       v-else-if="space.isInvited"
       :is="$root.isMobile && 'v-bottom-sheet' || 'v-menu'"
+      :role="!$root.isMobile && 'none' || null"
       ref="actionMenu"
       v-model="menu"
       :attach="$root.isMobile && '#vuetify-apps' || attachMenu"
@@ -151,6 +152,7 @@
       offset-y>
       <template #activator="{attrs}">
         <space-card-button
+          ref="menuActivator"
           v-bind="attrs"
           :extension="{
             icon: 'fa fa-question warning--text',
@@ -159,12 +161,17 @@
             click: () => menu = !menu,
           }"
           :space="space"
-          class="mx-2" />
+          class="mx-2"
+          @keydown.native.esc="menu && closeMenuToActivator($event)" />
       </template>
       <v-list
+        ref="menuList"
         :max-width="!$root.isMobile && 300 || 'auto'"
+        :aria-label="$t('spacesList.button.answerInvitation')"
+        role="menu"
         class="transparent"
-        dense>
+        dense
+        @keydown.native="onMenuEntriesKeydown($event); onMenuEntryChosen($event)">
         <space-card-menu-item
           label="spacesList.button.acceptToJoin"
           icon="fa-check"
