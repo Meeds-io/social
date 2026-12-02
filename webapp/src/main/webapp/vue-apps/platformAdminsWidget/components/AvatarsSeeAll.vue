@@ -41,10 +41,12 @@
       {{ $t('activity.reactions.seeMore') }}
     </span>
     <!-- The avatars only show who: the button is the one action, so nothing
-         inside it takes the keyboard focus or the pointer -->
+         inside it takes the keyboard focus or the pointer. The pointer goes
+         through them to the button (pointer-events: none), or the browser
+         drops the hover and the click that land on their inert links -->
     <div
       v-else
-      class="pe-none"
+      class="not-clickable-link"
       aria-hidden="true"
       inert>
       <exo-user-avatars-list
