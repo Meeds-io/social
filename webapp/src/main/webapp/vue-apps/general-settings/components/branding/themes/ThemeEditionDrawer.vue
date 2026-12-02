@@ -24,6 +24,7 @@
       id="themeEditionDrawer"
       ref="drawer"
       v-model="drawer"
+      :aria-busy="String(resolving)"
       allow-expand
       right>
       <template #title>
