@@ -98,14 +98,16 @@ export default {
       this.hovered = true;
     },
     // The drawer gives the focus back to this button when it closes. A focus
-    // the browser does not mark :focus-visible is dropped, as Vuetify's v-btn
-    // drops its focus after a click, so neither the label nor the focus
-    // background stays; a :focus-visible one keeps the label and the skin's
-    // focus outline.
+    // the browser does not mark :focus-visible, away from the pointer, is
+    // dropped, as Vuetify's v-btn drops its focus after a click, so neither
+    // the label nor the focus background stays; a :focus-visible one keeps
+    // the label and the skin's focus outline. The focus a mouse press gives
+    // is kept: dropping it would hide the label under the pointer, and the
+    // browser fires no click once the pressed element left the page.
     onFocus(event) {
       if (this.isKeyboardFocus(event?.target || this.$el)) {
         this.showSeeAll();
-      } else {
+      } else if (!this.hovered) {
         this.$el?.blur?.();
       }
     },
