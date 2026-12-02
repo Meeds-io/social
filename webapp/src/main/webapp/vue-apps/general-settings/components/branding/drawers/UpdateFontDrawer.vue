@@ -41,6 +41,7 @@
           <v-radio
             v-for="family in fontFamilies"
             :key="family"
+            class="themeFontOption"
             :label="family"
             :value="family"
             :style="{ fontFamily: family }" />
