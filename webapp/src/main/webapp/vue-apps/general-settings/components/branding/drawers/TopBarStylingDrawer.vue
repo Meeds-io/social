@@ -20,6 +20,7 @@
 -->
 <template>
   <exo-drawer
+    id="themeTopBarStylingDrawer"
     ref="drawer"
     v-model="drawer"
     right>
@@ -57,7 +58,6 @@
           <span class="text-title">
             {{ $t('generalSettings.text.label') }}
           </span>
-          <portal-general-settings-theme-shared-marker class="ms-2 my-auto" />
         </div>
         <p class="themeContrastHelp text-subtitle mt-1 mb-0">
           {{ $t('generalSettings.contrast.help') }}
@@ -84,12 +84,12 @@
     <template #footer>
       <div class="d-flex justify-end">
         <v-btn
-          class="btn ms-2"
+          class="themeAreaCancelButton btn ms-2"
           @click="close">
           {{ $t('generalSettings.button.cancel') }}
         </v-btn>
         <v-btn
-          class="btn btn-primary ms-2"
+          class="themeAreaSaveButton btn btn-primary ms-2"
           :disabled="saveButtonDisabled && !draftChanged"
           @click="updatePageStylingProperties">
           {{ $t('generalSettings.button.save') }}

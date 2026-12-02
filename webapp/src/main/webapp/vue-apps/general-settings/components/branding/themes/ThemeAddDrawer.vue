@@ -46,7 +46,11 @@
           aria-required="true"
           autofocus
           outlined
-          dense />
+          dense>
+          <template #message="{ message }">
+            <span class="themeNameError">{{ message }}</span>
+          </template>
+        </v-text-field>
         <div class="text-header mt-4 mb-2">
           {{ $t('generalSettings.theme.startFrom.label') }}
         </div>
@@ -59,7 +63,11 @@
           class="border-box-sizing pt-0"
           hide-details
           outlined
-          dense />
+          dense>
+          <template #selection="{ item }">
+            <span class="themeStartFromSelection v-select__selection v-select__selection--comma">{{ item.name }}</span>
+          </template>
+        </v-select>
         <div class="text-subtitle mt-2">
           {{ $t('generalSettings.theme.startFrom.help') }}
         </div>
@@ -72,19 +80,16 @@
           @click="close">
           {{ $t('generalSettings.button.cancel') }}
         </v-btn>
-        <v-tooltip :disabled="!!trimmedName" top>
-          <template #activator="{ on }">
-            <span v-on="on">
-              <v-btn
-                :disabled="!valid"
-                class="themeAddNextButton btn btn-primary ms-2"
-                @click="next">
-                {{ $t('generalSettings.theme.next') }}
-              </v-btn>
-            </span>
-          </template>
-          {{ $t('generalSettings.theme.next.tooltip') }}
-        </v-tooltip>
+        <span
+          :title="trimmedName ? null : $t('generalSettings.theme.next.tooltip')"
+          class="themeAddNextTooltip">
+          <v-btn
+            :disabled="!valid"
+            class="themeAddNextButton btn btn-primary ms-2"
+            @click="next">
+            {{ $t('generalSettings.theme.next') }}
+          </v-btn>
+        </span>
       </div>
     </template>
   </exo-drawer>

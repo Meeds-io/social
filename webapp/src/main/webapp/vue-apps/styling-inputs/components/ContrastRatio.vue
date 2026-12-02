@@ -23,7 +23,10 @@
     v-if="shown"
     :style="warningOnly && 'flex: 0 0 100%'"
     class="contrastRatio text-subtitle font-weight-regular">
-    <div v-if="!warningOnly" :class="lowContrast && 'error--text' || 'success--text'">
+    <div
+      v-if="!warningOnly"
+      :class="lowContrast && 'error--text' || 'success--text'"
+      class="contrastRatioValue">
       {{ ratio.toFixed(1) }}:1
     </div>
     <div v-if="lowContrast && warning" class="contrastWarning error--text text-wrap">
