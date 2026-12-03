@@ -242,8 +242,9 @@ Vue.prototype.$updateApplicationVisibility = function(visible, element) {
  * application the layout hides later for want of content leaves the band until
  * then, the layout signalling nothing when it does. A section holding no marked
  * application is left as the page layout renders it, by its own rules (for a
- * Flex section on mobile, DynamicSection isHiddenOnMobile). The page editor's
- * sections are never evaluated.
+ * Flex section on mobile, DynamicSection isHiddenOnMobile; a Grid section,
+ * FixedSection, has no such rule). The page editor's sections are never
+ * evaluated.
  *
  * @param {object} applicationElement the element of an application of the section
  * @returns {void}
