@@ -209,7 +209,9 @@ export function init(isExternalFeatureEnabled) {
           this.itemMenuExtensions = extensionRegistry.loadExtensions('spaces-administration', 'menu-action') || [];
           this.mainExtensions = extensionRegistry.loadExtensions('spaces-administration', 'main') || [];
           // {rank, name, titleKey, header, componentName, headerComponentName, sortBy, customSort, export}:
-          // header is the Vuetify header (value, align, sortable, class, width); componentName renders the
+          // header is the Vuetify header (value, align, sortable, class, width), its width in px (a number or
+          // 'NNNpx') with the px-1 padding of the screen's own columns: the list counts both to keep room for
+          // the name column (SpacesAdministrationList.vue); componentName renders the
           // cell with the space as a prop; headerComponentName, optional, renders after the header label with
           // the header as a prop; sortBy and customSort contribute a sort; export is read by SpaceExportService.
           // customSort({offset, limit, expand, sortDesc, currentSpaces, templateId, currentSpacesSize}) returns the
