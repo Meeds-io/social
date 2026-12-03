@@ -235,7 +235,11 @@ Vue.prototype.$updateApplicationVisibility = function(visible, element) {
  * such as one the page editor hides on mobile or on desktop (its
  * hidden-sm-and-down or hidden-md-and-up class), so whether the section is
  * shown depends on the width: it is evaluated again on a resize, see
- * updateSectionsVisibility. A section holding no marked application is left as
+ * updateSectionsVisibility. A section is evaluated only when one of its
+ * applications calls $updateApplicationVisibility and after a resize: an
+ * application the layout hides later for want of content leaves the band until
+ * then, the layout signalling nothing when it does. A section holding no marked
+ * application is left as
  * the page layout renders it: on mobile only, the layout hides a Flex section
  * whose every cell's first application is hidden on mobile (DynamicSection),
  * and it leaves a Grid section, or a section whose applications are all hidden
