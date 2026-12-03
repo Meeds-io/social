@@ -189,6 +189,7 @@ public class ContentLinkServiceGetLinkTest {
     ContentLink link = new ContentLink(viewable);
     when(userAcl.hasAccessPermission(OBJECT_TYPE, CONTENT_ID, USER)).thenReturn(true);
     when(contentLinkStorage.getLinkIdentifiers(CONTENT)).thenReturn(List.of(failing, refused, viewable));
+    when(contentLinkPluginService.hasPlugin(OBJECT_TYPE)).thenReturn(true);
     when(userAcl.hasAccessPermission(OBJECT_TYPE, "31", USER)).thenThrow(new IllegalStateException("No ACL plugin"));
     when(userAcl.hasAccessPermission(OBJECT_TYPE, "32", USER)).thenReturn(false);
     when(userAcl.hasAccessPermission(OBJECT_TYPE, "33", USER)).thenReturn(true);
