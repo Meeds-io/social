@@ -131,6 +131,10 @@ public class ProfileIndexingServiceConnectorTest extends AbstractCoreTest {
     try {
       document = profileIndexingServiceConnector.update(userIdentity.getId());
       assertFalse(document.getFields().containsKey("position"));
+
+      profilePropertyService.showPropertySetting(Long.parseLong(userIdentity.getId()), positionId);
+      document = profileIndexingServiceConnector.update(userIdentity.getId());
+      assertEquals("Ingenieur", document.getFields().get("position"));
     } finally {
       profilePropertyService.showPropertySetting(Long.parseLong(userIdentity.getId()), positionId);
     }
