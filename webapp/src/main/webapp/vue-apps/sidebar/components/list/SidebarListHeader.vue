@@ -24,10 +24,13 @@
     class="no-border-radius d-flex"
     min-height="57"
     flat>
+    <!-- a null role keeps the link's own: without a role of its own, the item takes one from its container,
+         menuitem inside the sticky menu, listitem inside the list -->
     <v-list-item
       :href="defaultUserPath"
       :target="defaultUserPathTarget"
       :aria-label="$t('menu.userHomeLink')"
+      :role="null"
       class="fill-height flex-grow-1 min-width-0">
       <v-list-item-avatar
         height="36"
