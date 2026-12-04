@@ -260,11 +260,11 @@ export default {
         .filter(extension => extension.headerComponentName && extension.header?.value);
     },
     selectionLabel() {
-      if (this.$root.allSpacesSelected) {
+      if (this.$root.allSpacesSelected && !this.$root.unselectedSpaceIds.size) {
         return this.$t('social.spaces.administration.manageSpaces.allSpacesSelected', {
           0: `<strong>${this.$root.spacesSize}</strong>`,
         });
-      } else if (this.$root.selectedSpaces.length === this.$root.spaces.length && this.$root.spaces.length < this.$root.spacesSize) {
+      } else if (!this.$root.allSpacesSelected && this.$root.selectedSpaces.length === this.$root.spaces.length && this.$root.spaces.length < this.$root.spacesSize) {
         return this.$t('social.spaces.administration.manageSpaces.allDisplayedSpacesSelected', {
           0: `<strong>${this.$root.selectedSpaces.length}</strong>`,
           1: `<a class="${this.$root.isBusy ? 'text-disabled-color' : 'primary--text'} font-weight-bold" aria-disabled="${!!this.$root.isBusy}" onclick="window.dispatchEvent(new CustomEvent('select-all-spaces'))">`,
@@ -273,7 +273,7 @@ export default {
         });
       } else {
         return this.$t('social.spaces.administration.manageSpaces.selectedSpacesCount', {
-          0: `<strong>${this.$root.selectedSpaces.length}</strong>`,
+          0: `<strong>${this.$root.selectedSpacesCount}</strong>`,
         });
       }
     },
