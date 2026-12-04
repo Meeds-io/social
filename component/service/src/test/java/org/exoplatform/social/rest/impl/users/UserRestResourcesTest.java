@@ -3903,6 +3903,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       ContainerResponse shown = service("GET", getURLResource("users/email/" + johnAddress), "", null, null);
       assertEquals(200, shown.getStatus());
       assertTrue(String.valueOf(shown.getEntity()).contains("\"remoteId\":\"john\""));
+      assertNotStored(shown);
 
       String johnDomain = johnAddress.substring(johnAddress.indexOf('@'));
       assertSameAnswer(unknown, service("GET", getURLResource("users/email/*" + johnDomain), "", null, null));
@@ -3940,6 +3941,14 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   private void assertSameAnswer(ContainerResponse expected, ContainerResponse actual) {
     assertEquals(expected.getStatus(), actual.getStatus());
     assertEquals(String.valueOf(expected.getEntity()), String.valueOf(actual.getEntity()));
+    assertNotStored(expected);
+    assertNotStored(actual);
+  }
+
+  private void assertNotStored(ContainerResponse response) {
+    String cacheControl = String.valueOf(response.getHttpHeaders().getFirst("Cache-Control"));
+    assertTrue(cacheControl, cacheControl.contains("no-store"));
+    assertTrue(cacheControl, cacheControl.contains("private"));
   }
 
   private void setEditable(ProfilePropertySetting setting, boolean editable) {
