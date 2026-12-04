@@ -241,6 +241,8 @@ public class UserRest implements ResourceContainer, Startable {
 
   private static final CacheControl       CACHE_CONTROL               = new CacheControl();
 
+  private static final CacheControl       NO_STORE_CACHE_CONTROL      = new CacheControl();
+
   private static final Date               DEFAULT_IMAGES_LAST_MODIFED = new Date();
 
   private static final long               DEFAULT_IMAGES_HASH         = DEFAULT_IMAGES_LAST_MODIFED.getTime();
@@ -359,6 +361,8 @@ public class UserRest implements ResourceContainer, Startable {
     this.settingService = settingService;
 
     CACHE_CONTROL.setMaxAge(CACHE_IN_SECONDS);
+    NO_STORE_CACHE_CONTROL.setNoStore(true);
+    NO_STORE_CACHE_CONTROL.setPrivate(true);
   }
 
   @Override
@@ -1021,7 +1025,7 @@ public class UserRest implements ResourceContainer, Startable {
     User user = getUserByEmail(email);
     Identity identity = user == null ? null : identityManager.getOrCreateUserIdentity(user.getUserName());
     if (identity == null || !isEmailShown(identity)) {
-      return Response.ok().entity("{\"id\":\"" + null + "\"}").build();
+      return Response.ok().entity("{\"id\":\"" + null + "\"}").cacheControl(NO_STORE_CACHE_CONTROL).build();
     }
 
     JSONObject jsonProfile = new JSONObject();
@@ -1034,7 +1038,7 @@ public class UserRest implements ResourceContainer, Startable {
     jsonObject.put("providerId", identity.getProviderId());
     jsonObject.put("remoteId", identity.getRemoteId());
 
-    return Response.ok(jsonObject.toString()).build();
+    return Response.ok(jsonObject.toString()).cacheControl(NO_STORE_CACHE_CONTROL).build();
 
   }
 
