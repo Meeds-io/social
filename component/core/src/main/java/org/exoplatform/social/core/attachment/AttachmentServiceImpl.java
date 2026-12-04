@@ -105,6 +105,20 @@ public class AttachmentServiceImpl implements AttachmentService {
   }
 
   @Override
+  public boolean isPublic(String objectType, String objectId) {
+    AttachmentPlugin attachmentPlugin = getAttachmentPlugins().get(objectType);
+    try {
+      return attachmentPlugin != null && attachmentPlugin.isPublic(objectId);
+    } catch (RuntimeException e) {
+      LOG.warn("Attachment plugin of object type {} failed to tell whether object {} is public, its files are served as private",
+               objectType,
+               objectId,
+               e);
+      return false;
+    }
+  }
+
+  @Override
   public Map<String, AttachmentPlugin> getAttachmentPlugins() {
     return this.attachmentPlugins;
   }
@@ -349,7 +363,12 @@ public class AttachmentServiceImpl implements AttachmentService {
                                               String fileId,
                                               Identity userAclIdentity) throws ObjectNotFoundException, IllegalAccessException {
     checkAccessPermission(objectType, objectId, fileId, userAclIdentity);
-    return getAttachment(objectType, objectId, fileId);
+    ObjectAttachmentDetail attachmentDetail = getAttachment(objectType, objectId, fileId);
+    if (attachmentDetail == null && getAttachmentFileIds(objectType, objectId).contains(fileId)) {
+      throw new ObjectNotFoundException("The stored file " + fileId + " attached to " + objectType + "/" + objectId
+          + " no longer exists");
+    }
+    return attachmentDetail;
   }
 
   @Override
@@ -359,7 +378,9 @@ public class AttachmentServiceImpl implements AttachmentService {
       ObjectAttachmentDetail attachmentDetail = attachmentStorage.getAttachment(new ObjectAttachmentId(fileId,
                                                                                                        objectType,
                                                                                                        objectId));
-      enrichAttachmentWithMetadata(attachmentDetail, objectType, objectId);
+      if (attachmentDetail != null) {
+        enrichAttachmentWithMetadata(attachmentDetail, objectType, objectId);
+      }
       return attachmentDetail;
     } else {
       return null;

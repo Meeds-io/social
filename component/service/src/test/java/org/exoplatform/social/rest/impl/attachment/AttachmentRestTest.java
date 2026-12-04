@@ -178,7 +178,7 @@ public class AttachmentRestTest {
     when(request.evaluatePreconditions(any(EntityTag.class))).thenAnswer(invocation -> Response.notModified(invocation.getArgument(0,
                                                                                                                                       EntityTag.class)));
 
-    Response response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", false);
+    Response response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", false, null, null);
 
     assertEquals(304, response.getStatus());
     assertNoSniff(response);
@@ -187,17 +187,17 @@ public class AttachmentRestTest {
 
   @Test
   public void testRefusalsAreNotSniffed() throws Exception {
-    assertNoSniff(attachmentRest.getAttachment(uriInfo, request, " ", OBJECT_ID, FILE_ID, null, "0x0", false), 400);
-    assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, " ", FILE_ID, null, "0x0", false), 400);
+    assertNoSniff(attachmentRest.getAttachment(uriInfo, request, " ", OBJECT_ID, FILE_ID, null, "0x0", false, null, null), 400);
+    assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, " ", FILE_ID, null, "0x0", false, null, null), 400);
 
     when(attachmentService.getAttachment(anyString(), anyString(), anyString(), any(Identity.class))).thenReturn(null);
-    assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", false), 404);
+    assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", false, null, null), 404);
 
     when(attachmentService.getAttachment(anyString(), anyString(), anyString(), any(Identity.class))).thenThrow(new IllegalAccessException());
-    assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", false), 401);
+    assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", false, null, null), 401);
 
     when(attachmentService.getAttachment(anyString(), anyString(), anyString(), any(Identity.class))).thenThrow(new ObjectNotFoundException("none"));
-    assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", false), 404);
+    assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", false, null, null), 404);
   }
 
   @Test
@@ -205,7 +205,7 @@ public class AttachmentRestTest {
     stubAttachment("image/png", "pic.png");
 
     for (String fileId : new String[] { null, "", " " }) {
-      assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, fileId, null, "0x0", false), 400);
+      assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, fileId, null, "0x0", false, null, null), 400);
     }
 
     verify(attachmentService, never()).getAttachment(anyString(), anyString(), nullable(String.class), any(Identity.class));
@@ -221,7 +221,7 @@ public class AttachmentRestTest {
     stubAttachment("image/png", "pic.png");
     when(attachmentService.getAttachmentInputStream(anyString(), anyString(), anyString(), anyString(), any(Identity.class))).thenThrow(new IOException("unreadable"));
 
-    assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", false), 500);
+    assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", false, null, null), 500);
   }
 
   @Test
@@ -245,7 +245,7 @@ public class AttachmentRestTest {
     when(request.evaluatePreconditions(any(EntityTag.class))).thenAnswer(invocation -> Response.notModified(invocation.getArgument(0,
                                                                                                                                       EntityTag.class)));
 
-    Response response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, "1700000000000", "0x0", false);
+    Response response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, "1700000000000", "0x0", false, null, null);
 
     assertEquals(304, response.getStatus());
     assertPrivateAndRevalidated(response);
@@ -257,11 +257,11 @@ public class AttachmentRestTest {
                                                                                                                                       EntityTag.class)));
 
     when(attachmentService.getAttachment(anyString(), anyString(), anyString(), any(Identity.class))).thenThrow(new IllegalAccessException());
-    Response response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, "1700000000000", "0x0", false);
+    Response response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, "1700000000000", "0x0", false, null, null);
     assertEquals(401, response.getStatus());
 
     when(attachmentService.getAttachment(anyString(), anyString(), anyString(), any(Identity.class))).thenThrow(new ObjectNotFoundException("none"));
-    response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, "1700000000000", "0x0", false);
+    response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, "1700000000000", "0x0", false, null, null);
     assertEquals(404, response.getStatus());
 
     verify(request, never()).evaluatePreconditions(nullable(EntityTag.class));
@@ -273,7 +273,7 @@ public class AttachmentRestTest {
 
   private Response serve(String mimeType, String fileName, boolean download, String lastModified) throws Exception {
     stubAttachment(mimeType, fileName);
-    return attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, lastModified, "0x0", download);
+    return attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, lastModified, "0x0", download, null, null);
   }
 
   private void stubAttachment(String mimeType, String fileName) throws Exception {
