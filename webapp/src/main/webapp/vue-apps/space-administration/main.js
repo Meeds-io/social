@@ -55,6 +55,9 @@ export function init(isExternalFeatureEnabled) {
           numeric: true,
           sensitivity: 'base'
         }),
+        // With allSpacesSelected, every space matching the current filter is
+        // selected but the listed ones unchecked one by one: selectedSpaces
+        // then holds the listed spaces still checked
         allSpacesSelected: false,
         selectedSpaces: [],
         selectedTemplateId: '0',
@@ -131,6 +134,20 @@ export function init(isExternalFeatureEnabled) {
             && this.tableColumnExtensions?.find(e => e.sortBy === this.sortBy)?.customSort
             || null;
         },
+        unselectedSpaceIds() {
+          // With every matching space selected, the listed spaces unchecked
+          // one by one are the only ones left out of the selection
+          if (!this.allSpacesSelected) {
+            return new Set();
+          }
+          const selectedIds = new Set(this.selectedSpaces.map(space => space.id));
+          return new Set(this.spaces.filter(space => !selectedIds.has(space.id)).map(space => space.id));
+        },
+        selectedSpacesCount() {
+          return this.allSpacesSelected
+            ? Math.max(this.spacesSize - this.unselectedSpaceIds.size, 0)
+            : this.selectedSpaces.length;
+        },
       },
       watch: {
         keyword() {
@@ -143,7 +160,9 @@ export function init(isExternalFeatureEnabled) {
           }
         },
         selectedSpaces() {
-          if (!this.isBulkProcessing) {
+          // Checking or unchecking a space keeps every other space selected:
+          // the selection ends only once no listed space is checked
+          if (!this.isBulkProcessing && !this.selectedSpaces.length) {
             this.allSpacesSelected = false;
           }
         },
@@ -345,7 +364,11 @@ export function init(isExternalFeatureEnabled) {
                 currentSpaces: this.spaces,
                 currentSpacesSize: this.spacesSize,
               });
-              this.spaces = offset ? this.uniqueSpaces(spaces) : spaces;
+              if (offset) {
+                this.displayNextPage(spaces);
+              } else {
+                this.spaces = spaces;
+              }
               this.spacesSize = data?.size || 0;
               this.$emit('loaded', this.spacesSize);
             } else {
@@ -365,7 +388,7 @@ export function init(isExternalFeatureEnabled) {
                 sortDirection: this.sortDesc ? 'desc' : 'asc',
               });
               if (offset) {
-                this.spaces = this.uniqueSpaces([...this.spaces, ...(data?.spaces || [])]);
+                this.displayNextPage([...this.spaces, ...(data?.spaces || [])]);
               } else {
                 this.spaces = data?.spaces || [];
               }
@@ -383,6 +406,21 @@ export function init(isExternalFeatureEnabled) {
             this.loadingSpaces = false;
             this.loadingDisplay = false;
             this.initialized = true;
+          }
+        },
+        /**
+         * Lists the spaces once a page is loaded. With every matching space
+         * selected, the spaces the page adds are selected too: only the
+         * listed spaces unchecked before stay out of the selection.
+         *
+         * @param {Array} spaces the spaces listed before the page, then the page's
+         * @returns {void}
+         */
+        displayNextPage(spaces) {
+          const unselectedSpaceIds = this.unselectedSpaceIds;
+          this.spaces = this.uniqueSpaces(spaces);
+          if (this.allSpacesSelected) {
+            this.selectedSpaces = this.spaces.filter(space => !unselectedSpaceIds.has(space.id));
           }
         },
         uniqueSpaces(spaces) {
@@ -403,22 +441,20 @@ export function init(isExternalFeatureEnabled) {
             // selection is kept on the spaces still listed
             const allSpacesSelected = this.allSpacesSelected;
             const selectedIds = new Set(this.selectedSpaces.map(space => space.id));
+            const unselectedSpaceIds = this.unselectedSpaceIds;
             // A failed reload keeps the rows displayed, and so the selection
             await this.searchSpaces(true, false, true);
+            this.allSpacesSelected = allSpacesSelected;
             this.selectedSpaces = allSpacesSelected
-              ? this.spaces
+              ? this.spaces.filter(space => !unselectedSpaceIds.has(space.id))
               : this.spaces.filter(space => selectedIds.has(space.id));
-            if (allSpacesSelected) {
-              // After the flush: the selectedSpaces watcher resets allSpacesSelected
-              await this.$nextTick();
-              this.allSpacesSelected = true;
-            }
           }
         },
         /**
          * Applies callback on each selected space, in display order, while
          * the page is held in progress; with allSpacesSelected, the next
-         * pages are loaded until every matching space is processed.
+         * pages are loaded until every matching space is processed, but the
+         * listed spaces unchecked.
          *
          * Each run has its own identity: a run that has been cancelled and
          * superseded by another one writes no shared state any more.
@@ -455,10 +491,16 @@ export function init(isExternalFeatureEnabled) {
               let index = 0;
               do {
                 while (index < this.spaces.length && isActive()) {
-                  // eslint-disable-next-line no-await-in-loop
-                  await this.applyOperationOnSpace(this.spaces[index++], params, callback, context);
+                  const space = this.spaces[index++];
+                  // A space unchecked in the list stays out of the operation
+                  if (!this.unselectedSpaceIds.has(space.id)) {
+                    // eslint-disable-next-line no-await-in-loop
+                    await this.applyOperationOnSpace(space, params, callback, context);
+                  }
                 }
                 if (index >= this.spaces.length && isActive()) {
+                  // The page loaded is selected with the spaces listed before
+                  // it (displayNextPage)
                   // eslint-disable-next-line no-await-in-loop
                   const pageStatus = await this.loadNextBulkPage(isCurrent);
                   if (pageStatus !== 'loaded') {
@@ -466,9 +508,6 @@ export function init(isExternalFeatureEnabled) {
                       status = 'failed';
                     }
                     break;
-                  }
-                  if (isActive()) {
-                    this.selectedSpaces = this.spaces;
                   }
                 }
               } while (index < this.spaces.length && isActive());
