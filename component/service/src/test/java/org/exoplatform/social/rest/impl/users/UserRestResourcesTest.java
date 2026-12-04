@@ -22,6 +22,7 @@ import io.meeds.portal.plugin.AclPlugin;
 import io.meeds.social.core.identity.model.UserImportResult;
 import io.meeds.social.organizationalunit.plugin.GroupAclPlugin;
 import io.meeds.social.core.identity.plugin.TestAccountKindPlugin;
+import io.meeds.social.core.identity.model.UserExportFilter;
 import io.meeds.social.core.identity.service.UserExportService;
 import io.meeds.social.core.identity.service.AccountKindService;
 import io.meeds.social.core.identity.service.UserImportService;
@@ -90,6 +91,7 @@ import org.exoplatform.social.core.profile.ProfileListener;
 import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.jpa.search.ProfileSearchConnector;
+import org.exoplatform.social.core.profile.ProfileFilter;
 import org.exoplatform.social.core.jpa.storage.RDBMSIdentityStorageImpl;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.manager.RelationshipManager;
@@ -125,9 +127,11 @@ import org.exoplatform.services.organization.UserProfile;
 import java.util.Locale;
 import org.exoplatform.services.organization.UserHandler;
 import org.exoplatform.services.organization.idm.UserImpl;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.exoplatform.services.organization.idm.cache.CacheableUserHandlerImpl;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.exoplatform.social.rest.api.EntityBuilder;
 import org.exoplatform.social.rest.entity.OnboardingEmailEntity;
 import org.exoplatform.portal.Constants;
@@ -3994,6 +3998,78 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       displayUserEmail(emailSetting, storedActive, storedVisible);
       endSession();
     }
+  }
+
+  /**
+   * The index holds the e-mail addresses their owners hid too, so a search on
+   * the e-mail address is requested from the index for administrators only,
+   * whichever way the search is asked
+   */
+  public void testEmailIsSearchedForAdministratorsOnly() throws Exception {
+    ProfileSearchConnector profileSearchConnector = mock(ProfileSearchConnector.class);
+    RDBMSIdentityStorageImpl rdbmsIdentityStorage = getContainer().getComponentInstanceOfType(RDBMSIdentityStorageImpl.class);
+    // read without creating the connector, which the getter does when none is set
+    ProfileSearchConnector previousProfileSearchConnector =
+                                                          (ProfileSearchConnector) ReflectionTestUtils.getField(rdbmsIdentityStorage,
+                                                                                                                "profileSearchConnector");
+    rdbmsIdentityStorage.setProfileSearchConnector(profileSearchConnector);
+    try {
+      for (boolean administrator : new boolean[] { false, true }) {
+        String viewer = administrator ? "root" : "mary";
+
+        assertEquals(List.of(administrator),
+                     getSearchEmailOfProfileSearches(profileSearchConnector,
+                                                     viewer,
+                                                     administrator,
+                                                     () -> service("GET",
+                                                                   getURLResource("users?q=jo&searchEmail=true&limit=10&offset=0"),
+                                                                   "",
+                                                                   null,
+                                                                   null,
+                                                                   viewer)));
+        assertEquals(List.of(false),
+                     getSearchEmailOfProfileSearches(profileSearchConnector,
+                                                     viewer,
+                                                     administrator,
+                                                     () -> service("GET",
+                                                                   getURLResource("users?q=jo&limit=10&offset=0"),
+                                                                   "",
+                                                                   null,
+                                                                   null,
+                                                                   viewer)));
+        assertEquals(List.of(administrator),
+                     getSearchEmailOfProfileSearches(profileSearchConnector,
+                                                     viewer,
+                                                     administrator,
+                                                     () -> getResponseAs("POST",
+                                                                         getURLResource("users/advancedfilter?q=jo&filterType=all&limit=10&offset=0"),
+                                                                         "{\"email\":\"jo\"}",
+                                                                         viewer)));
+
+        clearInvocations(userExportService);
+        startSessionAs(viewer, administrator);
+        assertEquals(200,
+                     service("GET", getURLResource("users?q=jo&searchEmail=true&export=true"), "", null, null, viewer).getStatus());
+        ArgumentCaptor<UserExportFilter> exportFilter = ArgumentCaptor.forClass(UserExportFilter.class);
+        verify(userExportService).exportUsers(exportFilter.capture(), eq(viewer));
+        assertEquals(administrator, exportFilter.getValue().isSearchEmail());
+      }
+    } finally {
+      rdbmsIdentityStorage.setProfileSearchConnector(previousProfileSearchConnector);
+      endSession();
+    }
+  }
+
+  private List<Boolean> getSearchEmailOfProfileSearches(ProfileSearchConnector profileSearchConnector,
+                                                        String viewer,
+                                                        boolean administrator,
+                                                        Callable<ContainerResponse> request) throws Exception {
+    clearInvocations(profileSearchConnector);
+    startSessionAs(viewer, administrator);
+    assertEquals(200, request.call().getStatus());
+    ArgumentCaptor<ProfileFilter> filter = ArgumentCaptor.forClass(ProfileFilter.class);
+    verify(profileSearchConnector, atLeastOnce()).search(any(), filter.capture(), any(), anyLong(), anyLong());
+    return filter.getAllValues().stream().map(ProfileFilter::isSearchEmail).distinct().toList();
   }
 
   private Object getEmailOfJohn(String viewer, boolean administrator) throws Exception {

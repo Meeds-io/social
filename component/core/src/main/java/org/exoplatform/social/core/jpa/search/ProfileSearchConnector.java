@@ -562,7 +562,8 @@ public class ProfileSearchConnector {
         // separates terms on tabs and line breaks too, which would leave a
         // word with no field, searched on every field
         String[] splittedValues = StringUtils.split(settings.get(key));
-        if (ArrayUtils.isNotEmpty(splittedValues)) {
+        if (ArrayUtils.isNotEmpty(splittedValues)
+            && (filter.isSearchEmail() || !isEmailProfileProperty(property.getPropertyName()))) {
           if (index > 0) {
             query.append(",");
           }

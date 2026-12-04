@@ -1000,6 +1000,56 @@ public class ProfileSearchConnectorTest {
                             getQueryStrings(searchAndParse(filter)));
     }
 
+    /**
+     * The e-mail criterion of the advanced filter is part of the request only
+     * for a filter that enables e-mail search: the REST layer enables it for
+     * administrators only, since the index holds the hidden addresses too.
+     * The criterion is recognised on the property the name resolves to, not on
+     * the name the caller sent.
+     */
+    @Test
+    public void testSearchWithEmailProfileSettingOnlyWhenEmailSearchIsEnabled() {
+        ProfilePropertySetting emailSetting = mock(ProfilePropertySetting.class);
+        when(emailSetting.getPropertyName()).thenReturn("email");
+        when(profilePropertyService.getProfileSettingByName("email")).thenReturn(emailSetting);
+        when(profilePropertyService.getProfileSettingByName("Email")).thenReturn(emailSetting);
+
+        for (String key : List.of("email", "Email")) {
+            for (String value : List.of("a", "a b")) {
+                ProfileFilter filter = new ProfileFilter();
+                filter.setProfileSettings(Collections.singletonMap(key, value));
+                Assert.assertEquals(Collections.emptyList(), getQueryStrings(searchAndParse(filter)));
+            }
+        }
+
+        ProfileFilter filter = new ProfileFilter();
+        filter.setSearchEmail(true);
+        filter.setProfileSettings(Collections.singletonMap("email", "a"));
+        Assert.assertEquals(Collections.singletonList("email:*a*"), getQueryStrings(searchAndParse(filter)));
+
+        filter = new ProfileFilter();
+        filter.setSearchEmail(true);
+        filter.setProfileSettings(Collections.singletonMap("email", "a b"));
+        Assert.assertEquals(Collections.singletonList(" email:*a* AND  email:*b*"), getQueryStrings(searchAndParse(filter)));
+    }
+
+    @Test
+    public void testSearchWithEmailProfileSettingKeepsTheOtherProfileSettings() {
+        ProfilePropertySetting emailSetting = mock(ProfilePropertySetting.class);
+        when(emailSetting.getPropertyName()).thenReturn("email");
+        when(profilePropertyService.getProfileSettingByName("email")).thenReturn(emailSetting);
+        ProfilePropertySetting otherSetting = mock(ProfilePropertySetting.class);
+        when(otherSetting.getPropertyName()).thenReturn("otherProperty");
+        when(profilePropertyService.getProfileSettingByName("otherProperty")).thenReturn(otherSetting);
+
+        Map<String, String> profileSettings = new LinkedHashMap<>();
+        profileSettings.put("email", "a");
+        profileSettings.put("otherProperty", "b");
+        ProfileFilter filter = new ProfileFilter();
+        filter.setProfileSettings(profileSettings);
+        Assert.assertEquals(Collections.singletonList("otherProperty.whitespace:*b*"), getQueryStrings(searchAndParse(filter)));
+    }
+
     private List<String> getQueryStrings(JsonNode request) {
         return request.findValues("query_string").stream().map(queryString -> queryString.path("query").asString()).toList();
     }

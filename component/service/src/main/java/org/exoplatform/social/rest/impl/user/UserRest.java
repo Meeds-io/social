@@ -510,7 +510,7 @@ public class UserRest implements ResourceContainer, Startable {
     } else if (exportFile) {
       UserExportFilter userExportFilter = new UserExportFilter(q,
                                                                includeUsers,
-                                                               searchEmail,
+                                                               searchEmail && isAdministrator,
                                                                searchUsername,
                                                                status,
                                                                userType,
@@ -556,7 +556,7 @@ public class UserRest implements ResourceContainer, Startable {
       Identity target = identityManager.getOrCreateUserIdentity(username);
       ProfileFilter filter = new ProfileFilter();
       filter.setName(q == null || q.isEmpty() ? "" : q);
-      filter.setSearchEmail(searchEmail);
+      filter.setSearchEmail(searchEmail && isAdministrator);
       filter.setSearchUserName(searchUsername);
       filter.setEnabled(!isDisabled);
       Set<String> allGroupIds = new LinkedHashSet<>();
@@ -672,7 +672,8 @@ public class UserRest implements ResourceContainer, Startable {
         throw new WebApplicationException(Response.Status.BAD_REQUEST);
       }
 
-      if (!userACL.getSuperUser().equals(userId) && !RestUtils.isMemberOfAdminGroup()
+      boolean isAdministrator = userACL.getSuperUser().equals(userId) || RestUtils.isMemberOfAdminGroup();
+      if (!isAdministrator
           && userType != null
           && !userType.equals(INTERNAL)) {
         throw new WebApplicationException(Response.Status.FORBIDDEN);
@@ -684,6 +685,7 @@ public class UserRest implements ResourceContainer, Startable {
       int totalSize = 0;
       ProfileFilter filter = new ProfileFilter();
       filter.setName(q == null || q.isEmpty() ? "" : q);
+      filter.setSearchEmail(isAdministrator);
       if (filterType.equals("all")) {
         filter.setEnabled(!isDisabled);
         if (!isDisabled) {
