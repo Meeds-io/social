@@ -37,6 +37,7 @@ import java.util.Random;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.commons.file.services.FileService;
 import org.exoplatform.services.listener.Event;
 import org.exoplatform.services.listener.Listener;
 import org.exoplatform.services.listener.ListenerService;
@@ -76,6 +77,10 @@ public class AttachmentServiceTest extends AbstractCoreTest {
   private static final String   PUBLIC_OBJECT_TYPE   = "public";
 
   private static final String   DEST_OBJECT_TYPE     = "destinationObjectType";
+
+  private static final String   OPEN_OBJECT_TYPE     = "openObjectType";
+
+  private static final String   FAILING_OBJECT_TYPE  = "failingObjectType";
 
   private static final Random   RANDOM               = new Random();
 
@@ -129,6 +134,68 @@ public class AttachmentServiceTest extends AbstractCoreTest {
 
       attachmentService.addPlugin(attachmentPlugin);
       attachmentService.addPlugin(publicAttachmentPlugin);
+      attachmentService.addPlugin(new AttachmentPlugin() {
+        @Override
+        public boolean hasEditPermission(Identity userIdentity, String entityId) {
+          return false;
+        }
+
+        @Override
+        public boolean hasAccessPermission(Identity userIdentity, String entityId) {
+          return true;
+        }
+
+        @Override
+        public long getSpaceId(String objectId) {
+          return 0;
+        }
+
+        @Override
+        public String getObjectType() {
+          return OPEN_OBJECT_TYPE;
+        }
+
+        @Override
+        public long getAudienceId(String objectId) {
+          return 0;
+        }
+
+        @Override
+        public boolean isPublic(String objectId) {
+          return objectId.startsWith("open");
+        }
+      });
+      attachmentService.addPlugin(new AttachmentPlugin() {
+        @Override
+        public boolean hasEditPermission(Identity userIdentity, String entityId) {
+          return false;
+        }
+
+        @Override
+        public boolean hasAccessPermission(Identity userIdentity, String entityId) {
+          return true;
+        }
+
+        @Override
+        public long getSpaceId(String objectId) {
+          return 0;
+        }
+
+        @Override
+        public String getObjectType() {
+          return FAILING_OBJECT_TYPE;
+        }
+
+        @Override
+        public long getAudienceId(String objectId) {
+          return 0;
+        }
+
+        @Override
+        public boolean isPublic(String objectId) {
+          throw new IllegalStateException("Object " + objectId + " can't be read");
+        }
+      });
     } else {
       eventCounts.clear();
     }
@@ -481,6 +548,25 @@ public class AttachmentServiceTest extends AbstractCoreTest {
     assertEquals(MIME_TYPE, attachmentDetail.getMimetype());
     assertEquals(fileId, attachmentDetail.getId());
     assertTrue(attachmentDetail.getUpdated() > 0);
+  }
+
+  public void testGetAttachmentWhoseStoredFileIsGone() throws Exception { // NOSONAR
+    String fileId = createAttachment(USERNAME);
+    Identity userAcl = startSessionAndRegisterAs(USERNAME);
+    hasViewPermission.set(true);
+    FileService fileService = getContainer().getComponentInstanceOfType(FileService.class);
+    fileService.deleteFile(Long.parseLong(fileId));
+
+    assertThrows(ObjectNotFoundException.class, () -> attachmentService.getAttachment(OBJECT_TYPE, objectId, fileId, userAcl));
+    assertNull(attachmentService.getAttachment(OBJECT_TYPE, objectId, "0", userAcl));
+  }
+
+  public void testIsPublic() {
+    assertTrue(attachmentService.isPublic(OPEN_OBJECT_TYPE, "openObject"));
+    assertFalse(attachmentService.isPublic(OPEN_OBJECT_TYPE, "closedObject"));
+    assertFalse(attachmentService.isPublic(OBJECT_TYPE, "openObject"));
+    assertFalse(attachmentService.isPublic(FAILING_OBJECT_TYPE, "openObject"));
+    assertFalse(attachmentService.isPublic("unknownObjectType", "openObject"));
   }
 
   public void testGetAttachmentInputStream() throws Exception { // NOSONAR
