@@ -33,6 +33,7 @@ import org.exoplatform.commons.testing.BaseExoContainerTestSuite;
 import org.exoplatform.commons.testing.ConfigTestCase;
 import org.exoplatform.social.rest.impl.activity.ActivityRestResourcesTest;
 import org.exoplatform.social.rest.impl.favorite.FavoriteRestTest;
+import org.exoplatform.social.rest.impl.attachment.AttachmentRestEngineTest;
 import org.exoplatform.social.rest.impl.identity.IdentityRestResourcesTest;
 import org.exoplatform.social.rest.impl.relationship.RelationshipsRestResourcesTest;
 import org.exoplatform.social.rest.impl.site.SiteRestTest;
@@ -71,6 +72,7 @@ import org.exoplatform.social.websocket.listener.SpaceWebNotificationWebSocketSe
   NotificationsRestServiceTest.class,
   ActivityRestResourcesTest.class,
   IdentityRestResourcesTest.class,
+  AttachmentRestEngineTest.class,
   RelationshipsRestResourcesTest.class,
   SpaceRestResourcesTest.class,
   SpaceMembershipRestResourcesTest.class,
