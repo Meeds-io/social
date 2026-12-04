@@ -86,4 +86,18 @@ public abstract class AttachmentPlugin extends BaseComponentPlugin {
   public boolean canUpdateAttachmentList() {
     return true;
   }
+
+  /**
+   * Tells whether the files attached to an object are public: an anonymous
+   * visitor may read them, so a cache shared between users may keep them.
+   * Asked once the access of the current user is granted, and never a
+   * substitute for {@link #hasAccessPermission(Identity, String)}.
+   *
+   * @param  objectId Object Identifier
+   * @return          true when an anonymous visitor may read the object's
+   *                  attached files, false by default
+   */
+  public boolean isPublic(String objectId) {
+    return false;
+  }
 }
