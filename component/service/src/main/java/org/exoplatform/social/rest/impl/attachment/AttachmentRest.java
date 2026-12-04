@@ -65,6 +65,8 @@ public class AttachmentRest implements ResourceContainer {
 
   private static final String       ATTACHMENT_OBJECT_TYPE_REQUIRED_MESSAGE = "attachment.objectTypeRequired";
 
+  private static final String       ATTACHMENT_FILE_ID_REQUIRED_MESSAGE     = "attachment.fileIdRequired";
+
   private static final String       ATTACHMENT_UNAUTHORIZED_ACCESS_MESSAGE  = "attachment.unauthorizedAccess";
 
   private static final String       ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE     = "attachment.objectNotFound";
@@ -239,6 +241,9 @@ public class AttachmentRest implements ResourceContainer {
     }
     if (StringUtils.isBlank(objectId)) {
       return rejection(Status.BAD_REQUEST, ATTACHMENT_OBJECT_ID_REQUIRED_MESSAGE);
+    }
+    if (StringUtils.isBlank(fileId)) {
+      return rejection(Status.BAD_REQUEST, ATTACHMENT_FILE_ID_REQUIRED_MESSAGE);
     }
     Identity authenticatedUserIdentity = ConversationState.getCurrent().getIdentity();
 

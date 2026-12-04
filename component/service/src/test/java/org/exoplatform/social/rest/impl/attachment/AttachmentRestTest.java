@@ -22,6 +22,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
@@ -189,6 +192,22 @@ public class AttachmentRestTest {
 
     when(attachmentService.getAttachment(anyString(), anyString(), anyString(), any(Identity.class))).thenThrow(new ObjectNotFoundException("none"));
     assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", false), 404);
+  }
+
+  @Test
+  public void testBlankFileIdIsRefusedBeforeAnyLookup() throws Exception {
+    stubAttachment("image/png", "pic.png");
+
+    for (String fileId : new String[] { null, "", " " }) {
+      assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, fileId, null, "0x0", false), 400);
+    }
+
+    verify(attachmentService, never()).getAttachment(anyString(), anyString(), nullable(String.class), any(Identity.class));
+    verify(attachmentService, never()).getAttachmentInputStream(anyString(),
+                                                                anyString(),
+                                                                nullable(String.class),
+                                                                anyString(),
+                                                                any(Identity.class));
   }
 
   @Test
