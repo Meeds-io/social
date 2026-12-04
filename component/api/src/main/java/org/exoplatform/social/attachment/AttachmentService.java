@@ -232,13 +232,16 @@ public interface AttachmentService {
    *                                   {@link org.exoplatform.services.security.IdentityRegistry}
    * @return                         {@link ObjectAttachmentDetail}
    *                                 corresponding to a given object, else null
+   *                                 when the object lists no such file
    * @throws IllegalAccessException  when user identified by its
    *                                   {@link org.exoplatform.social.core.identity.model.Identity}
    *                                   id doesn't have "read" permission of
    *                                   selected object
    * @throws ObjectNotFoundException when the object identified by its id in
    *                                   {@link FileAttachmentResourceList}
-   *                                   doesn't exists
+   *                                   doesn't exists, or when the file is
+   *                                   listed on the object but its stored
+   *                                   file no longer exists
    */
   ObjectAttachmentDetail getAttachment(String objectType,
                                        String objectId,
@@ -340,6 +343,21 @@ public interface AttachmentService {
    * @return the {@link Map} of supported Attachment plugin
    */
   Map<String, AttachmentPlugin> getAttachmentPlugins();
+
+  /**
+   * Tells whether the files attached to an object are public, as its
+   * {@link AttachmentPlugin#isPublic(String)} declares it. No user is
+   * involved: the access of the one asking is checked apart.
+   *
+   * @param  objectType object type
+   * @param  objectId   object technical id
+   * @return            true when a cache shared between users may keep the
+   *                    object's attached files, false when its plugin does
+   *                    not say so, is missing or fails
+   */
+  default boolean isPublic(String objectType, String objectId) {
+    return false;
+  }
 
   /**
    * Moves attachments from a specified source object type to a specified destination object type.

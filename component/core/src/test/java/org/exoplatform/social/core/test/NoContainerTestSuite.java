@@ -43,6 +43,7 @@ import org.exoplatform.social.core.space.spi.SpaceServiceMockTest;
 import io.meeds.social.core.profileproperty.service.ProfileFormFieldServiceTest;
 import io.meeds.social.core.profileproperty.service.ProfileFormFieldServiceWiringTest;
 import io.meeds.social.core.profileproperty.storage.CachedProfileSettingStorageClusterTest;
+import org.exoplatform.social.core.attachment.storage.FileAttachmentStorageStreamTest;
 import org.junit.runner.RunWith;
 import org.junit.runners.Suite;
 import org.junit.runners.Suite.SuiteClasses;
@@ -223,7 +224,8 @@ import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKeyTest;
     CachedProfileSettingStorageClusterTest.class,
     ProfileFormFieldServiceTest.class,
     ProfileFormFieldServiceWiringTest.class,
-    SpaceFilterKeyTest.class
+    SpaceFilterKeyTest.class,
+    FileAttachmentStorageStreamTest.class,
 })
 public class NoContainerTestSuite {
 
