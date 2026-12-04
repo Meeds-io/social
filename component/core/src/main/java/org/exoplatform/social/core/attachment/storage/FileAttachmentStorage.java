@@ -20,9 +20,9 @@ package org.exoplatform.social.core.attachment.storage;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.NoSuchFileException;
 import java.util.Date;
 
-import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
@@ -76,7 +76,6 @@ public class FileAttachmentStorage {
 
   }
 
-
   public String uploadAttachment(Long attachmentId,
                                  String objectType,
                                  String objectId,
@@ -121,37 +120,50 @@ public class FileAttachmentStorage {
     return null;
   }
 
+  /**
+   * Opens the content of an attached file: its thumbnail when a size is asked
+   * of an image, else the file as stored, read from its stored stream and
+   * never loaded whole in memory.
+   *
+   * @throws NoSuchFileException when the file or its stored content no longer
+   *           exists
+   * @throws IOException when the content cannot be read, a
+   *           {@link org.exoplatform.commons.file.services.FileNotReadyException}
+   *           when it cannot be read yet
+   */
   public InputStream getAttachmentInputStream(ObjectAttachmentId attachmentId, String imageDimensions) throws IOException {
     long fileId = Long.parseLong(attachmentId.getFileId());
     FileInfo fileInfo = fileService.getFileInfo(fileId);
     if (fileInfo == null) {
-      throw new IOException("Attached file with id " + attachmentId + " wasn't found");
+      throw new NoSuchFileException("Attached file with id " + attachmentId + " wasn't found");
     }
-    FileItem fileItem;
+    if (Utils.isOriginalFileAsked(fileInfo.getMimetype(), imageDimensions)) {
+      return getOriginalInputStream(fileId);
+    }
+    int[] dimension = Utils.parseDimension(imageDimensions);
     try {
-      fileItem = fileService.getFile(fileId);
-    } catch (FileStorageException e) {
-      throw new IOException("Error reading file with id " + fileId, e);
-    }
-    if (StringUtils.contains(fileInfo.getMimetype(), "image/") && StringUtils.isNotBlank(imageDimensions)) {
-      int[] dimension = Utils.parseDimension(imageDimensions);
-      if (dimension[0] == 0 || dimension[1] == 0) return fileItem.getAsStream();
-      try {
-        FileItem imageFileItem = imageThumbnailService.getOrCreateThumbnail(FileThumbnailPlugin.FILE_TYPE,
-                Long.toString(fileId),
-                fileInfo.getUpdater(),
-                                                                            dimension[0],
-                                                                            dimension[1]);
-        return imageFileItem != null ? imageFileItem.getAsStream() : fileItem.getAsStream();
-      } catch (Exception e) {
-        LOG.warn("Error while resizing attachment with Id {}, original Image will be returned",
-                 fileId,
-                 e);
-        return fileItem.getAsStream();
+      FileItem imageFileItem = imageThumbnailService.getOrCreateThumbnail(FileThumbnailPlugin.FILE_TYPE,
+                                                                          Long.toString(fileId),
+                                                                          fileInfo.getUpdater(),
+                                                                          dimension[0],
+                                                                          dimension[1]);
+      if (imageFileItem != null) {
+        return imageFileItem.getAsStream();
       }
-    } else {
-      return fileItem.getAsStream();
+    } catch (Exception e) {
+      LOG.warn("Error while resizing attachment with Id {}, original Image will be returned",
+               fileId,
+               e);
     }
+    return getOriginalInputStream(fileId);
+  }
+
+  private InputStream getOriginalInputStream(long fileId) throws IOException {
+    InputStream inputStream = fileService.getFileInputStream(fileId);
+    if (inputStream == null) {
+      throw new NoSuchFileException("The stored content of attached file " + fileId + " wasn't found");
+    }
+    return inputStream;
   }
 
   public void deleteAttachment(ObjectAttachmentId objectAttachmentId) throws IOException {
