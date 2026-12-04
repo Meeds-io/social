@@ -49,6 +49,7 @@
           <v-checkbox
             v-on="on"
             v-bind="props"
+            :input-value="props.value"
             :disabled="$root.isBusy"
             on-icon="fas fa-check-square fa-lg primary--text"
             indeterminate-icon="fas fa-minus-square fa-lg"
