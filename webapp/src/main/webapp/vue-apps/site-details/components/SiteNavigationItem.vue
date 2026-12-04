@@ -75,6 +75,8 @@
       <v-btn
         :title="$t('menu.spaces.makeAsHomePage')"
         :aria-label="$t('menu.spaces.makeAsHomePage')"
+        :aria-pressed="isHomeLink ? 'true' : 'false'"
+        class="siteNavigationHomeButton"
         height="36"
         min-width="36"
         icon
