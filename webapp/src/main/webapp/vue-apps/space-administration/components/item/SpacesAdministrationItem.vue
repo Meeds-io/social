@@ -63,7 +63,7 @@
       </v-tooltip>
       <v-checkbox
         v-else
-        :value="selected || $root.allSpacesSelected"
+        :input-value="selected"
         :disabled="bulkOperationStatus === 'disabled'"
         on-icon="fas fa-check-square fa-lg primary--text"
         off-icon="far fa-square fa-lg"
