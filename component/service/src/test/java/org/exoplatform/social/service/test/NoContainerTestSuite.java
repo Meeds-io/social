@@ -24,6 +24,8 @@ import java.lang.reflect.Field;
 
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
+import org.exoplatform.social.rest.impl.attachment.AttachmentRestRangeTest;
+import io.meeds.social.attachment.rest.util.ByteRangeUtilsTest;
 import org.junit.runner.RunWith;
 import org.junit.runners.Suite;
 import org.junit.runners.Suite.SuiteClasses;
@@ -61,6 +63,8 @@ import io.meeds.social.report.rest.ActivityReportRestTest;
   PeopleRestServiceViewerTest.class,
   ComplementaryFilterRestTest.class,
   AttachmentRestTest.class,
+  AttachmentRestRangeTest.class,
+  ByteRangeUtilsTest.class,
   })
 public class NoContainerTestSuite {
 
