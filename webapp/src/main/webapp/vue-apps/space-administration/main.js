@@ -161,8 +161,9 @@ export function init(isExternalFeatureEnabled) {
         },
         selectedSpaces() {
           // Checking or unchecking a space keeps every other space selected:
-          // the selection ends only once no listed space is checked
-          if (!this.isBulkProcessing && !this.selectedSpaces.length) {
+          // the selection ends once no space is left in it, or by the header
+          // checkbox (SpacesAdministrationList toggleSelectAll)
+          if (!this.isBulkProcessing && !this.selectedSpacesCount) {
             this.allSpacesSelected = false;
           }
         },

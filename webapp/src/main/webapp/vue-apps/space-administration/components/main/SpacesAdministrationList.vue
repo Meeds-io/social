@@ -44,7 +44,8 @@
         :show-select="!$root.isMobile"
         class="spacesAdministrationTable px-0"
         disable-pagination
-        hide-default-footer>
+        hide-default-footer
+        @toggle-select-all="toggleSelectAll">
         <template slot="header.data-table-select" slot-scope="{on, props}">
           <v-checkbox
             v-on="on"
@@ -70,7 +71,7 @@
               :header="header" />
           </span>
         </template>
-        <template v-if="$root.selectedSpaces.length && !$root.isBulkProcessing" slot="body.prepend">
+        <template v-if="$root.selectedSpacesCount && !$root.isBulkProcessing" slot="body.prepend">
           <tr>
             <td :colspan="headers.length + 1" class="px-0">
               <v-alert
@@ -411,6 +412,13 @@ export default {
       // Disabled while the page is busy, as the select-all checkbox
       if (!this.$root.isBusy) {
         this.$root.allSpacesSelected = true;
+      }
+    },
+    toggleSelectAll({value}) {
+      // Unchecking the header checkbox clears the whole selection, the spaces
+      // not listed yet included
+      if (!value) {
+        this.$root.allSpacesSelected = false;
       }
     },
   }
