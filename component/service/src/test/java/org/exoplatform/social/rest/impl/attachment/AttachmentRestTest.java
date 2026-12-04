@@ -251,6 +251,22 @@ public class AttachmentRestTest {
     assertPrivateAndRevalidated(response);
   }
 
+  @Test
+  public void testRefusedReaderIsNeverAnsweredNotModified() throws Exception {
+    when(request.evaluatePreconditions(any(EntityTag.class))).thenAnswer(invocation -> Response.notModified(invocation.getArgument(0,
+                                                                                                                                      EntityTag.class)));
+
+    when(attachmentService.getAttachment(anyString(), anyString(), anyString(), any(Identity.class))).thenThrow(new IllegalAccessException());
+    Response response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, "1700000000000", "0x0", false);
+    assertEquals(401, response.getStatus());
+
+    when(attachmentService.getAttachment(anyString(), anyString(), anyString(), any(Identity.class))).thenThrow(new ObjectNotFoundException("none"));
+    response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, "1700000000000", "0x0", false);
+    assertEquals(404, response.getStatus());
+
+    verify(request, never()).evaluatePreconditions(nullable(EntityTag.class));
+  }
+
   private Response serve(String mimeType, String fileName, boolean download) throws Exception {
     return serve(mimeType, fileName, download, null);
   }
