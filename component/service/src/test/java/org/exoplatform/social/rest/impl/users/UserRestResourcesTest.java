@@ -1868,6 +1868,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                                         profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(johnIdentity.getId()));
     assertNotNull(hiddenProfilePropertyIds);
     assertTrue(hiddenProfilePropertyIds.contains(emailSetting.getId()));
+    profilePropertyService.showPropertySetting(Long.parseLong(johnIdentity.getId()), emailSetting.getId());
   }
 
   public void testHideUserPropertiesAsAdmin() throws Exception {
@@ -3930,6 +3931,88 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       displayUserEmail(emailSetting, storedActive, storedVisible);
       endSession();
     }
+  }
+
+  /**
+   * An address its owner hid is sent to the owner and to the administrators
+   * only, in the user's profile and in the users list
+   */
+  public void testHiddenEmailIsSentToItsOwnerAndAdministratorsOnly() throws Exception {
+    ProfilePropertySetting emailSetting = profilePropertyService.getProfileSettingByName(Profile.EMAIL);
+    boolean storedActive = emailSetting.isActive();
+    boolean storedVisible = emailSetting.isVisible();
+    long johnId = Long.parseLong(johnIdentity.getId());
+    try {
+      displayUserEmail(emailSetting, true, true);
+      String johnAddress = (String) getEmailOfJohn("root", true);
+      assertNotNull(johnAddress);
+      assertEquals(johnAddress, getEmailOfJohn("mary", false));
+      assertEquals(johnAddress, getEmailOfJohnInTheUsersList("mary", false));
+
+      profilePropertyService.hidePropertySetting(johnId, emailSetting.getId());
+      assertNull(getEmailOfJohn("mary", false));
+      assertNull(getEmailOfJohnInTheUsersList("mary", false));
+      assertEquals(johnAddress, getEmailOfJohn("john", false));
+      assertEquals(johnAddress, getEmailOfJohnInTheUsersList("john", false));
+      assertEquals(johnAddress, getEmailOfJohn("root", true));
+      assertEquals(johnAddress, getEmailOfJohnInTheUsersList("root", true));
+
+      profilePropertyService.showPropertySetting(johnId, emailSetting.getId());
+      assertEquals(johnAddress, getEmailOfJohn("mary", false));
+      assertEquals(johnAddress, getEmailOfJohnInTheUsersList("mary", false));
+    } finally {
+      profilePropertyService.showPropertySetting(johnId, emailSetting.getId());
+      displayUserEmail(emailSetting, storedActive, storedVisible);
+      endSession();
+    }
+  }
+
+  /**
+   * While the platform displays no e-mail address, because the property is not
+   * active or not visible, an address is sent to its owner and to the
+   * administrators only
+   */
+  public void testEmailIsSentToItsOwnerAndAdministratorsOnlyWhileThePlatformDisplaysEmailAddresses() throws Exception {
+    ProfilePropertySetting emailSetting = profilePropertyService.getProfileSettingByName(Profile.EMAIL);
+    boolean storedActive = emailSetting.isActive();
+    boolean storedVisible = emailSetting.isVisible();
+    try {
+      displayUserEmail(emailSetting, true, true);
+      String johnAddress = (String) getEmailOfJohn("root", true);
+      assertNotNull(johnAddress);
+      for (boolean[] notDisplayed : new boolean[][] { { false, true }, { true, false } }) {
+        displayUserEmail(emailSetting, notDisplayed[0], notDisplayed[1]);
+        assertNull(getEmailOfJohn("mary", false));
+        assertNull(getEmailOfJohnInTheUsersList("mary", false));
+        assertEquals(johnAddress, getEmailOfJohn("john", false));
+        assertEquals(johnAddress, getEmailOfJohn("root", true));
+        assertEquals(johnAddress, getEmailOfJohnInTheUsersList("root", true));
+      }
+      displayUserEmail(emailSetting, true, true);
+      assertEquals(johnAddress, getEmailOfJohn("mary", false));
+    } finally {
+      displayUserEmail(emailSetting, storedActive, storedVisible);
+      endSession();
+    }
+  }
+
+  private Object getEmailOfJohn(String viewer, boolean administrator) throws Exception {
+    startSessionAs(viewer, administrator);
+    ContainerResponse response = service("GET", getURLResource("users/john"), "", null, null, viewer);
+    assertEquals(200, response.getStatus());
+    return ((DataEntity) response.getEntity()).get("email");
+  }
+
+  private Object getEmailOfJohnInTheUsersList(String viewer, boolean administrator) throws Exception {
+    startSessionAs(viewer, administrator);
+    ContainerResponse response = service("GET", getURLResource("users?limit=10&offset=0"), "", null, null, viewer);
+    assertEquals(200, response.getStatus());
+    return ((CollectionEntity) response.getEntity()).getEntities()
+                                                     .stream()
+                                                     .filter(user -> "john".equals(user.get("username")))
+                                                     .findFirst()
+                                                     .orElseThrow()
+                                                     .get("email");
   }
 
   private void displayUserEmail(ProfilePropertySetting emailSetting, boolean active, boolean visible) {

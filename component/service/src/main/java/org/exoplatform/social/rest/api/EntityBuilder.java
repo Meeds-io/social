@@ -372,7 +372,7 @@ public class EntityBuilder {
         || (isProfilePropertyVisible(Profile.POSITION) && !isHiddenByOwner(Profile.POSITION, hiddenPropertyIds))) {
       userEntity.setPosition(getProfilePropertyValue(profile, Profile.POSITION));
     }
-    if (canViewProperties || isProfilePropertyVisible(Profile.EMAIL)) {
+    if (canViewProperties || isEmailShown(hiddenPropertyIds)) {
       userEntity.setEmail(profile.getEmail());
     }
 
@@ -612,6 +612,26 @@ public class EntityBuilder {
     }
     ProfilePropertySetting propertySetting = getProfilePropertyService().getProfileSettingByName(propertyName);
     return propertySetting != null && hiddenPropertyIds.contains(propertySetting.getId());
+  }
+
+  /**
+   * The rule a viewer who is neither the owner nor an administrator is held to
+   * for an e-mail address: the platform displays e-mail addresses (the e-mail
+   * property is active and visible) and the user did not hide theirs.
+   *
+   * @param ownerIdentityId identity id of the user owning the address
+   * @return true when that address may be given to such a viewer
+   */
+  public static boolean isEmailShown(long ownerIdentityId) {
+    return isEmailShown(getProfilePropertyService().getHiddenProfilePropertyIds(ownerIdentityId));
+  }
+
+  private static boolean isEmailShown(List<Long> hiddenPropertyIds) {
+    ProfilePropertySetting emailSetting = getProfilePropertyService().getProfileSettingByName(Profile.EMAIL);
+    return emailSetting != null
+           && emailSetting.isActive()
+           && emailSetting.isVisible()
+           && !isHiddenByOwner(Profile.EMAIL, hiddenPropertyIds);
   }
 
   static String getProfilePropertyValue(Profile profile, String propertyName) {
