@@ -3904,6 +3904,15 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       assertEquals(200, shown.getStatus());
       assertTrue(String.valueOf(shown.getEntity()).contains("\"remoteId\":\"john\""));
 
+      String johnDomain = johnAddress.substring(johnAddress.indexOf('@'));
+      assertSameAnswer(unknown, service("GET", getURLResource("users/email/*" + johnDomain), "", null, null));
+      assertSameAnswer(unknown,
+                       service("GET",
+                               getURLResource("users/email/" + johnAddress.substring(0, 1) + "*" + johnDomain),
+                               "",
+                               null,
+                               null));
+
       displayUserEmail(emailSetting, false, true);
       assertSameAnswer(unknown, service("GET", getURLResource("users/email/" + johnAddress), "", null, null));
       displayUserEmail(emailSetting, true, false);

@@ -2345,19 +2345,18 @@ public class UserRest implements ResourceContainer, Startable {
   }
 
   /**
-   * Checks if input email is existing already or not.
-   *
-   * @param email Input email to check.
-   * @return true if email is existing in system.
+   * @param email e-mail address to look up
+   * @return the enabled user whose address is exactly the given one, ignoring
+   *         case; null when none has it or when the address holds a wildcard
    */
   private User getUserByEmail(String email) {
-    if (email == null)
+    if (email == null || email.contains("*"))
       return null;
     try {
       Query query = new Query();
       query.setEmail(email);
       User[] users = organizationService.getUserHandler().findUsersByQuery(query).load(0, 10);
-      return users[0];
+      return users[0] != null && email.equalsIgnoreCase(users[0].getEmail()) ? users[0] : null;
     } catch (Exception e) {
       return null;
     }
