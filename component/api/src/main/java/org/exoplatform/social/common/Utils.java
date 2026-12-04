@@ -114,6 +114,21 @@ public class Utils {
     return cleanedStr.toString().toLowerCase();
   }
 
+  /**
+   * @param  mimeType        type of the attached file
+   * @param  imageDimensions size asked, as widthxheight
+   * @return                 true when the file as stored answers the request:
+   *                         no size is asked, one of its dimensions is zero or
+   *                         the file is no image
+   */
+  public static boolean isOriginalFileAsked(String mimeType, String imageDimensions) {
+    if (!StringUtils.contains(mimeType, "image/") || StringUtils.isBlank(imageDimensions)) {
+      return true;
+    }
+    int[] dimension = parseDimension(imageDimensions);
+    return dimension[0] == 0 || dimension[1] == 0;
+  }
+
   public static int[] parseDimension(String size) {
     int[] dimension = new int[2];
     if (size.contains(SIZE_SPLIT_CHAR) && !size.startsWith(SIZE_SPLIT_CHAR)) {
