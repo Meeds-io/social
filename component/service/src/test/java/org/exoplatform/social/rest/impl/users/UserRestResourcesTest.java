@@ -3729,6 +3729,10 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
       assertMaryNames("Marie Claire", "Smith-O'Neil", "Marie Claire", "Smith-O'Neil");
 
+      response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"Anna\",\"lastname\":\"\"}", "mary");
+      assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+      assertMaryNames("Anna", "Smith-O'Neil", "Anna", "Smith-O'Neil");
+
       // names stored outside the rule, as an account created before it holds them
       storeMaryNames("R2D2 stored", "L4 stored");
       response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"R2D2 stored\",\"lastname\":\"Jones\"}", "mary");
