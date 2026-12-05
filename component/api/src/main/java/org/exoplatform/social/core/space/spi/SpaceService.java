@@ -1286,6 +1286,23 @@ public interface SpaceService {
   }
 
   /**
+   * Retrieves the enabled members who joined the space as members on or after
+   * a date, the most recent first: each one's date is the one
+   * {@link #getSpaceMembershipDate(long, String)} answers. No permission is
+   * checked: a caller that shows these dates checks first that its user may
+   * manage the space, as the space settings do.
+   *
+   * @param spaceId {@link Space} technical id
+   * @param since the earliest join date kept
+   * @param offset the index of the first member returned
+   * @param limit the most members returned
+   * @return each member's user name and join date, the most recent first
+   */
+  default Map<String, Instant> getSpaceMembersJoinedSince(long spaceId, Instant since, int offset, int limit) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
    * Saves the space public site characteristics
    * 
    * @param spaceId
