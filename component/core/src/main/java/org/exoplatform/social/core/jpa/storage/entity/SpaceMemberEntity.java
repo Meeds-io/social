@@ -54,15 +54,14 @@ import lombok.Setter;
                 """)
 @NamedQuery(
             name = "SpaceMember.getSpaceMembersJoinedSince",
-            query = """
-                    SELECT spaceMember.userId, spaceMember.createdDate FROM SocSpaceMember AS spaceMember
-                    INNER JOIN SocIdentityEntity AS identity ON spaceMember.userId = identity.remoteId
-                    WHERE spaceMember.space.id = :spaceId
-                    AND spaceMember.status = :status
-                    AND spaceMember.createdDate >= :since
-                    AND identity.enabled = true
-                    ORDER BY spaceMember.createdDate DESC, spaceMember.userId ASC
-                """)
+            query = "SELECT spaceMember.userId, spaceMember.createdDate FROM SocSpaceMember AS spaceMember"
+                + " INNER JOIN SocIdentityEntity AS identity ON spaceMember.userId = identity.remoteId"
+                + " WHERE spaceMember.space.id = :spaceId"
+                + " AND spaceMember.status = :status"
+                + " AND spaceMember.createdDate >= :since"
+                + " AND identity.providerId = '" + OrganizationIdentityProvider.NAME + "'"
+                + " AND identity.enabled = true"
+                + " ORDER BY spaceMember.createdDate DESC, spaceMember.userId ASC")
 @NamedQuery(name = "SpaceMember.deleteBySpace", query = "DELETE FROM SocSpaceMember mem WHERE mem.space.id = :spaceId")
 @NamedQuery(name = "SpaceMember.getSpaceIdentitiesIdByMemberId",
         query = "SELECT DISTINCT identity.id FROM SocIdentityEntity AS identity WHERE "

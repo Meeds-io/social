@@ -150,10 +150,11 @@ public class SpaceStorageTest extends AbstractCoreTest {
    * on or after it, the most recent first, then by name: a member who joined
    * before it, a disabled member, and a user whose only rows since it are a
    * manager role and an ignored invitation are left out; offset and limit
-   * page through them.
+   * page through them. A space whose pretty name is a disabled member's user
+   * name does not bring that member back, nor list one twice.
    * Mutants: the date bound dropped or made strict; the status condition
-   * dropped; the enabled condition dropped; the order reversed; the offset or
-   * the limit ignored.
+   * dropped; the enabled condition dropped; the user provider condition
+   * dropped; the order reversed; the offset or the limit ignored.
    */
   public void testGetSpaceMembersJoinedSinceKeepsTheEnabledMembersWhoJoinedSinceTheDate() throws Exception {
     SpaceDAO spaceDAO = getService(SpaceDAO.class);
@@ -170,6 +171,8 @@ public class SpaceStorageTest extends AbstractCoreTest {
     Identity disabled = createUserAndIdentity("gonemember");
     disabled.setEnable(false);
     identityStorage.saveIdentity(disabled);
+    Identity namesake = new Identity(SpaceIdentityProvider.NAME, "gonemember");
+    identityStorage.saveIdentity(namesake);
     SpaceEntity space = new SpaceEntity();
     space.setAvatarLastUpdated(new Date());
     space.setBannerLastUpdated(new Date());
@@ -201,6 +204,7 @@ public class SpaceStorageTest extends AbstractCoreTest {
       assertTrue(spaceStorage.getSpaceMembersJoinedSince(spaceId + 1000, since, 0, 10).isEmpty());
     } finally {
       spaceDAO.delete(spaceDAO.find(space.getId()));
+      identityStorage.hardDeleteIdentity(namesake);
       createIdentity("gonemember");
       restartTransaction();
     }
