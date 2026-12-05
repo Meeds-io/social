@@ -20,6 +20,7 @@
 -->
 <template>
   <v-list-item
+    class="saveAsTemplateMenuItem"
     dense
     @click="saveAsTemplate">
     <v-card
