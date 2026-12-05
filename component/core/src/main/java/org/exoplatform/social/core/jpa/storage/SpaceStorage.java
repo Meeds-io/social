@@ -414,8 +414,8 @@ public class SpaceStorage {
    *
    * @param spaceId the space technical id
    * @param since the earliest join date kept
-   * @param offset the index of the first member returned
-   * @param limit the most members returned
+   * @param offset the index of the first member returned, 0 or less for the first
+   * @param limit the most members returned, 0 or less for every member
    * @return each member's user name and join date, in that order
    */
   public Map<String, Instant> getSpaceMembersJoinedSince(long spaceId, Instant since, int offset, int limit) {
