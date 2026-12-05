@@ -241,6 +241,8 @@ public class UserRest implements ResourceContainer, Startable {
 
   private static final CacheControl       CACHE_CONTROL               = new CacheControl();
 
+  private static final CacheControl       NO_STORE_CACHE_CONTROL      = new CacheControl();
+
   private static final Date               DEFAULT_IMAGES_LAST_MODIFED = new Date();
 
   private static final long               DEFAULT_IMAGES_HASH         = DEFAULT_IMAGES_LAST_MODIFED.getTime();
@@ -359,6 +361,8 @@ public class UserRest implements ResourceContainer, Startable {
     this.settingService = settingService;
 
     CACHE_CONTROL.setMaxAge(CACHE_IN_SECONDS);
+    NO_STORE_CACHE_CONTROL.setNoStore(true);
+    NO_STORE_CACHE_CONTROL.setPrivate(true);
   }
 
   @Override
@@ -1019,10 +1023,10 @@ public class UserRest implements ResourceContainer, Startable {
                                  @PathParam("email")
                                  String email) throws JSONException {
     User user = getUserByEmail(email);
-    if (user == null) {
-      return Response.ok().entity("{\"id\":\"" + null + "\"}").build();
+    Identity identity = user == null ? null : identityManager.getOrCreateUserIdentity(user.getUserName());
+    if (identity == null || !isEmailShown(identity)) {
+      return Response.ok().entity("{\"id\":\"" + null + "\"}").cacheControl(NO_STORE_CACHE_CONTROL).build();
     }
-    Identity identity = identityManager.getOrCreateUserIdentity(user.getUserName());
 
     JSONObject jsonProfile = new JSONObject();
     jsonProfile.put("avatarUrl", identity.getProfile().getAvatarUrl());
@@ -1034,7 +1038,7 @@ public class UserRest implements ResourceContainer, Startable {
     jsonObject.put("providerId", identity.getProviderId());
     jsonObject.put("remoteId", identity.getRemoteId());
 
-    return Response.ok(jsonObject.toString()).build();
+    return Response.ok(jsonObject.toString()).cacheControl(NO_STORE_CACHE_CONTROL).build();
 
   }
 
@@ -2345,22 +2349,35 @@ public class UserRest implements ResourceContainer, Startable {
   }
 
   /**
-   * Checks if input email is existing already or not.
-   *
-   * @param email Input email to check.
-   * @return true if email is existing in system.
+   * @param email e-mail address to look up
+   * @return the enabled user whose address is exactly the given one, ignoring
+   *         case; null when none has it or when the address holds a wildcard
    */
   private User getUserByEmail(String email) {
-    if (email == null)
+    if (email == null || email.contains("*"))
       return null;
     try {
       Query query = new Query();
       query.setEmail(email);
       User[] users = organizationService.getUserHandler().findUsersByQuery(query).load(0, 10);
-      return users[0];
+      return users[0] != null && email.equalsIgnoreCase(users[0].getEmail()) ? users[0] : null;
     } catch (Exception e) {
       return null;
     }
+  }
+
+  /**
+   * @param identity user identity owning an e-mail address
+   * @return true when the platform displays e-mail addresses and the user did
+   *         not hide theirs
+   */
+  private boolean isEmailShown(Identity identity) {
+    ProfilePropertySetting emailSetting = profilePropertyService.getProfileSettingByName(Profile.EMAIL);
+    return emailSetting != null
+        && emailSetting.isActive()
+        && emailSetting.isVisible()
+        && !profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(identity.getId()))
+                                  .contains(emailSetting.getId());
   }
 
   private Response.ResponseBuilder getDefaultAvatarBuilder() throws IOException {
