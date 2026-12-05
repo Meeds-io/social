@@ -1788,16 +1788,17 @@ public class UserRest implements ResourceContainer, Startable {
       return Response.status(Status.UNAUTHORIZED).build();
     }
 
-    // The names written are those fillUserFromModel stores: a name it ignores,
-    // null or empty, is not checked
+    // The names checked are those fillUserFromModel changes: a name it ignores,
+    // null or empty, and a name sent back as stored are not checked, so that an
+    // account whose name predates the rule stays editable until that name changes
     Locale locale = request == null ? Locale.ENGLISH : request.getLocale();
-    if (StringUtils.isNotEmpty(model.getFirstname())) {
+    if (StringUtils.isNotEmpty(model.getFirstname()) && !model.getFirstname().equals(user.getFirstName())) {
       String errorMessage = FIRSTNAME_VALIDATOR.validate(locale, model.getFirstname());
       if (StringUtils.isNotBlank(errorMessage)) {
         return Response.status(Response.Status.BAD_REQUEST).entity(FIRSTNAME_MSG_PREFIX + errorMessage).build();
       }
     }
-    if (StringUtils.isNotEmpty(model.getLastname())) {
+    if (StringUtils.isNotEmpty(model.getLastname()) && !model.getLastname().equals(user.getLastName())) {
       String errorMessage = LASTNAME_VALIDATOR.validate(locale, model.getLastname());
       if (StringUtils.isNotBlank(errorMessage)) {
         return Response.status(Response.Status.BAD_REQUEST).entity(LASTNAME_MSG_PREFIX + errorMessage).build();
