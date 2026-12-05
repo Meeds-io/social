@@ -29,8 +29,10 @@ import org.exoplatform.commons.api.notification.model.MessageInfo;
 import org.exoplatform.commons.api.notification.model.NotificationInfo;
 import org.exoplatform.commons.api.notification.model.PluginKey;
 import org.exoplatform.commons.api.notification.plugin.BaseNotificationPlugin;
+import org.exoplatform.commons.api.notification.service.template.TemplateContext;
 import org.exoplatform.commons.notification.channel.MailChannel;
 import org.exoplatform.commons.notification.impl.NotificationContextImpl;
+import org.exoplatform.commons.notification.template.TemplateUtils;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.notification.AbstractPluginTest;
 import org.exoplatform.social.notification.plugin.LikeCommentPlugin;
@@ -84,4 +86,31 @@ public class LikeCommentMailBuilderTest extends AbstractPluginTest {
     assertBody(info, "New like on your activity stream");
   }
   
+
+  /**
+   * A raw value a plugin puts in the context, which the template escapes when
+   * it writes it ({@code _ctx.escapeHTML}), reaches the mail escaped once: the
+   * mail is not decoded after the template rendered it.
+   */
+  public void testTemplateEscapeOfARawContextValueReachesTheMail() {
+    TemplateContext templateContext = new TemplateContext(LikeCommentPlugin.ID, "en");
+    templateContext.put("FIRSTNAME", "<b>Mary</b> & \"Jane\"");
+    templateContext.put("USER", "<i>demo</i>");
+    templateContext.put("PROFILE_URL", "https://mail.test/profile");
+    templateContext.put("ACTIVITY", "an activity");
+    templateContext.put("OPEN_URL", "https://mail.test/open");
+    templateContext.put("REPLY_ACTION_URL", "https://mail.test/reply");
+    templateContext.put("VIEW_FULL_DISCUSSION_ACTION_URL", "https://mail.test/view");
+    templateContext.put("FOOTER_LINK", "https://mail.test/settings");
+
+    TemplateUtils.processSubject(templateContext);
+    String body = TemplateUtils.processGroovy(templateContext);
+
+    assertTrue(body, body.contains("Hi &lt;b&gt;Mary&lt;/b&gt; &amp; &quot;Jane&quot;,"));
+    assertTrue(body, body.contains("&lt;i&gt;demo&lt;/i&gt;"));
+    assertFalse(body, body.contains("<b>Mary</b>"));
+    assertFalse(body, body.contains("<i>demo</i>"));
+    assertFalse(body, body.contains("&amp;lt;"));
+  }
+
 }

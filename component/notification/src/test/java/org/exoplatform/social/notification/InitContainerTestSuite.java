@@ -22,6 +22,7 @@ import io.meeds.social.notification.digest.SocialDigestLinePluginTest;
 import io.meeds.social.notification.job.SpaceWebNotificationCleanupJobTest;
 import io.meeds.social.notification.listener.SpaceMembershipNotificationListenerTest;
 import io.meeds.social.notification.rest.utils.WebNotificationRestEntityBuilderTest;
+import io.meeds.social.notification.service.MailTemplateContentTransformerServiceTest;
 import io.meeds.social.notification.service.SocialSendAllRecipientProviderTest;
 import io.meeds.social.notification.plugin.JoinedSpaceByInvitationLinkPluginTest;
 import org.junit.AfterClass;
@@ -86,6 +87,7 @@ import io.meeds.social.security.plugin.UserAccountEmailOtpPluginTest;
   UtilsTestCase.class,
   EmailOtpPluginTest.class,
   SocialSendAllRecipientProviderTest.class,
+  MailTemplateContentTransformerServiceTest.class,
   AccountDeactivationEmailOtpPluginTest.class,
   UserAccountEmailOtpPluginTest.class,
   EmailChangeEmailOtpPluginTest.class,
