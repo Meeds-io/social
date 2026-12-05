@@ -23,6 +23,8 @@ import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.Locale;
+import java.util.Set;
 
 import javax.annotation.security.RolesAllowed;
 import javax.ws.rs.*;
@@ -63,9 +65,34 @@ public class AttachmentRest implements ResourceContainer {
 
   private static final String       ATTACHMENT_OBJECT_TYPE_REQUIRED_MESSAGE = "attachment.objectTypeRequired";
 
+  private static final String       ATTACHMENT_FILE_ID_REQUIRED_MESSAGE     = "attachment.fileIdRequired";
+
   private static final String       ATTACHMENT_UNAUTHORIZED_ACCESS_MESSAGE  = "attachment.unauthorizedAccess";
 
   private static final String       ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE     = "attachment.objectNotFound";
+
+  private static final String       CONTENT_TYPE_OPTIONS_HEADER             = "X-Content-Type-Options";
+
+  private static final String       NO_SNIFF                                = "nosniff";
+
+  /**
+   * Types a browser can open inline without running the file's content: raster
+   * images (SVG excluded), PDF and plain text. Audio and video types are
+   * accepted by their top-level type.
+   */
+  private static final Set<String>  INLINE_TYPES                            = Set.of("image/png",
+                                                                                     "image/apng",
+                                                                                     "image/jpeg",
+                                                                                     "image/jpg",
+                                                                                     "image/pjpeg",
+                                                                                     "image/gif",
+                                                                                     "image/webp",
+                                                                                     "image/avif",
+                                                                                     "image/bmp",
+                                                                                     "image/x-icon",
+                                                                                     "image/vnd.microsoft.icon",
+                                                                                     "application/pdf",
+                                                                                     "text/plain");
 
   private static final CacheControl CACHE_CONTROL                           = new CacheControl();
 
@@ -210,10 +237,13 @@ public class AttachmentRest implements ResourceContainer {
                                 @QueryParam("download")
                                 boolean download) {
     if (StringUtils.isBlank(objectType)) {
-      return Response.status(Status.BAD_REQUEST).entity(ATTACHMENT_OBJECT_TYPE_REQUIRED_MESSAGE).build();
+      return rejection(Status.BAD_REQUEST, ATTACHMENT_OBJECT_TYPE_REQUIRED_MESSAGE);
     }
     if (StringUtils.isBlank(objectId)) {
-      return Response.status(Status.BAD_REQUEST).entity(ATTACHMENT_OBJECT_ID_REQUIRED_MESSAGE).build();
+      return rejection(Status.BAD_REQUEST, ATTACHMENT_OBJECT_ID_REQUIRED_MESSAGE);
+    }
+    if (StringUtils.isBlank(fileId)) {
+      return rejection(Status.BAD_REQUEST, ATTACHMENT_FILE_ID_REQUIRED_MESSAGE);
     }
     Identity authenticatedUserIdentity = ConversationState.getCurrent().getIdentity();
 
@@ -221,12 +251,12 @@ public class AttachmentRest implements ResourceContainer {
     try {
       attachmentDetail = attachmentService.getAttachment(objectType, objectId, fileId, authenticatedUserIdentity);
       if (attachmentDetail == null) {
-        return Response.status(Status.NOT_FOUND).entity("attachment.attachmentNotFound").build();
+        return rejection(Status.NOT_FOUND, "attachment.attachmentNotFound");
       }
     } catch (IllegalAccessException e) {
-      return Response.status(Status.UNAUTHORIZED).build();
+      return rejection(Status.UNAUTHORIZED, null);
     } catch (ObjectNotFoundException e) {
-      return Response.status(Status.NOT_FOUND).entity(ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE).build();
+      return rejection(Status.NOT_FOUND, ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE);
     }
 
     try {
@@ -245,7 +275,8 @@ public class AttachmentRest implements ResourceContainer {
       }
 
       String fileName = URLEncoder.encode(attachmentDetail.getName(), StandardCharsets.UTF_8).replace("+", "%20");
-      if (download) {
+      builder.header(CONTENT_TYPE_OPTIONS_HEADER, NO_SNIFF);
+      if (download || !isInlineType(attachmentDetail.getMimetype())) {
         builder.header("Content-Disposition", "attachment; filename=\"" + fileName + "\"; filename*=UTF-8''" + fileName);
       } else {
         builder.header("Content-Disposition", "filename=\"" + fileName + "\"; filename*=UTF-8''" + fileName);
@@ -260,11 +291,11 @@ public class AttachmentRest implements ResourceContainer {
       }
       return builder.build();
     } catch (IllegalAccessException e) {
-      return Response.status(Status.UNAUTHORIZED).build();
+      return rejection(Status.UNAUTHORIZED, null);
     } catch (ObjectNotFoundException e) {
-      return Response.status(Status.NOT_FOUND).entity(ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE).build();
+      return rejection(Status.NOT_FOUND, ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE);
     } catch (IOException e) {
-      return Response.status(Status.INTERNAL_SERVER_ERROR).entity("attachment.fileReadingError").build();
+      return rejection(Status.INTERNAL_SERVER_ERROR, "attachment.fileReadingError");
     }
   }
 
@@ -338,6 +369,19 @@ public class AttachmentRest implements ResourceContainer {
       LOG.error("Error while deleting attachment", e);
       return Response.status(Status.INTERNAL_SERVER_ERROR).build();
     }
+  }
+
+  private static boolean isInlineType(String mimeType) {
+    String type = StringUtils.substringBefore(StringUtils.defaultString(mimeType), ";").trim().toLowerCase(Locale.ROOT);
+    return INLINE_TYPES.contains(type) || type.startsWith("audio/") || type.startsWith("video/");
+  }
+
+  private static Response rejection(Status status, String entity) {
+    Response.ResponseBuilder builder = Response.status(status).header(CONTENT_TYPE_OPTIONS_HEADER, NO_SNIFF);
+    if (entity != null) {
+      builder.entity(entity);
+    }
+    return builder.build();
   }
 
   private Response.ResponseBuilder buildAttachmentResponse(String objectType, // NOSONAR
