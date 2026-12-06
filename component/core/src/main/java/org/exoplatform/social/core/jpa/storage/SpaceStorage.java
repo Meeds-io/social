@@ -408,6 +408,20 @@ public class SpaceStorage {
     return spaceMemberDAO.getSpaceMembershipDate(spaceId, username, status);
   }
 
+  /**
+   * Retrieves the enabled members who joined the space as members on or after
+   * a date, the most recent first.
+   *
+   * @param spaceId the space technical id
+   * @param since the earliest join date kept
+   * @param offset the index of the first member returned, 0 or less for the first
+   * @param limit the most members returned, 0 or less for every member
+   * @return each member's user name and join date, in that order
+   */
+  public Map<String, Instant> getSpaceMembersJoinedSince(long spaceId, Instant since, int offset, int limit) {
+    return spaceMemberDAO.getSpaceMembersJoinedSince(spaceId, since, offset, limit);
+  }
+
   public void renameSpace(Space space) throws SpaceStorageException {
     SpaceEntity entity = spaceDAO.find(Long.parseLong(space.getId()));
     // Retrieve identity before saving
