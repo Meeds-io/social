@@ -21,6 +21,7 @@ package org.exoplatform.social.core.jpa.storage.dao;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 import org.exoplatform.commons.api.persistence.GenericDAO;
 import org.exoplatform.social.core.identity.model.Identity;
@@ -201,5 +202,20 @@ public interface SpaceMemberDAO extends GenericDAO<SpaceMemberEntity, Long> {
    * @return the given users who are enabled and hold one of the statuses
    */
   List<String> getMembersAmong(long spaceId, Collection<String> userIds, Collection<SpaceMembershipStatus> statuses);
+
+    /**
+     * Retrieves the enabled members who joined the space as members on or
+     * after a date, the most recent first: the date of each one's MEMBER
+     * membership, never of a later role nor of a pending or ignored request
+     *
+     * @param spaceId {@link Space} technical id
+     * @param since the earliest join date kept
+     * @param offset the index of the first member returned, 0 or less for the first
+     * @param limit the most members returned, 0 or less for every member
+     * @return each member's user name and join date, in that order
+     */
+    default Map<String, Instant> getSpaceMembersJoinedSince(long spaceId, Instant since, int offset, int limit) {
+      throw new UnsupportedOperationException();
+    }
 
 }
