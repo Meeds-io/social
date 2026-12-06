@@ -27,8 +27,12 @@ import java.util.Set;
 import org.exoplatform.commons.ObjectAlreadyExistsException;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.services.security.Identity;
-import org.exoplatform.services.security.IdentityRegistry;
-import org.exoplatform.social.attachment.model.*;
+import org.exoplatform.social.attachment.model.FileAttachmentObject;
+import org.exoplatform.social.attachment.model.FileAttachmentResourceList;
+import org.exoplatform.social.attachment.model.ObjectAttachmentDetail;
+import org.exoplatform.social.attachment.model.ObjectAttachmentList;
+import org.exoplatform.social.attachment.model.ObjectAttachmentOperationReport;
+import org.exoplatform.social.attachment.model.UploadedAttachmentDetail;
 import org.exoplatform.social.metadata.model.MetadataType;
 
 public interface AttachmentService {
@@ -117,7 +121,7 @@ public interface AttachmentService {
    *          notes...
    * @param objectId object technical unique identifier
    * @param userAclIdentity user ACL identity retrieved used
-   *          {@link IdentityRegistry}
+   *          {@link org.exoplatform.services.security.IdentityRegistry}
    * @return {@link ObjectAttachmentList} with the list of attached files. If no
    *         attached files, it will return an object containing empty list
    * @throws IllegalAccessException when user identified by its
@@ -198,7 +202,7 @@ public interface AttachmentService {
    *          notes...
    * @param objectId object technical unique identifier
    * @param userAclIdentity user ACL identity retrieved used
-   *          {@link IdentityRegistry}
+   *          {@link org.exoplatform.services.security.IdentityRegistry}
    * @return {@link List} of attached {@link org.exoplatform.commons.file.model.FileInfo} id
    * @throws IllegalAccessException  when user identified by its
    *                                   {@link org.exoplatform.social.core.identity.model.Identity}
@@ -225,7 +229,7 @@ public interface AttachmentService {
    * @param  objectId                object technical unique identifier
    * @param  fileId                  attachment file identifier
    * @param  userAclIdentity         user ACL identity retrieved used
-   *                                   {@link IdentityRegistry}
+   *                                   {@link org.exoplatform.services.security.IdentityRegistry}
    * @return                         {@link ObjectAttachmentDetail}
    *                                 corresponding to a given object, else null
    * @throws IllegalAccessException  when user identified by its
@@ -268,7 +272,7 @@ public interface AttachmentService {
    * @param  imageDimensions         applied only when mime type is of type
    *                                   image/*
    * @param  userAclIdentity         user ACL identity retrieved used
-   *                                   {@link IdentityRegistry}
+   *                                   {@link org.exoplatform.services.security.IdentityRegistry}
    * @return                         {@link InputStream} of an attached file
    * @throws IllegalAccessException  when user identified by its
    *                                   {@link org.exoplatform.social.core.identity.model.Identity}
@@ -292,7 +296,7 @@ public interface AttachmentService {
    * by its id
    *
    * @param  userAclIdentity         user ACL identity retrieved used
-   *                                   {@link IdentityRegistry}
+   *                                   {@link org.exoplatform.services.security.IdentityRegistry}
    * @param  objectType              object type, can be of any type: activity,
    *                                   comment, notes...
    * @param  objectId                object technical unique identifier
@@ -308,7 +312,7 @@ public interface AttachmentService {
    * by its id
    *
    * @param  userAclIdentity         user ACL identity retrieved used
-   *                                   {@link IdentityRegistry}
+   *                                   {@link org.exoplatform.services.security.IdentityRegistry}
    * @param  objectType              object type, can be of any type: activity,
    *                                   comment, notes...
    * @param  objectId                object technical unique identifier
