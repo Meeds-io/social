@@ -34,7 +34,7 @@
       v-model="hover"
       v-if="displaySpacesList">
       <div
-        class="position-relative"
+        class="hamburgerMenuEntry position-relative"
         @focusin="focused = true"
         @focusout="onFocusOut">
         <v-list-item
@@ -104,7 +104,7 @@
     :is="$root.displaySequentially ? 'v-hover' : 'div'"
     v-model="hover">
     <div
-      class="position-relative"
+      class="hamburgerMenuEntry position-relative"
       @focusin="focused = true"
       @focusout="onFocusOut">
       <v-list-item
@@ -189,6 +189,7 @@
           v-show="homeButtonShown"
           :title="$t('menu.spaces.makeAsHomePage')"
           :aria-label="$t('menu.spaces.makeAsHomePage')"
+          :aria-pressed="isHome ? 'true' : 'false'"
           class="hamburgerMenuHomeButton ms-2"
           icon
           @click.stop.prevent="$root.$emit('update-home-link-page', item, homeUri)">
