@@ -28,12 +28,14 @@ import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import io.meeds.social.space.invitation.model.SpaceInvitationLink;
@@ -594,6 +596,20 @@ public class SpaceServiceTest extends AbstractCoreTest {
     assertNotNull(spaceService.getSpaceMembershipDate(Long.parseLong(space.getId()), ROOT_NAME));
     assertNotNull(spaceService.getSpaceMembershipDate(Long.parseLong(space.getId()), JOHN_NAME));
     assertNull(spaceService.getSpaceMembershipDate(Long.parseLong(space.getId()), "notExistingUser"));
+  }
+
+  /**
+   * The service lists the members who joined since a date with the dates the
+   * single lookup answers, and none after the latest of them.
+   */
+  public void testGetSpaceMembersJoinedSince() {
+    Space space = populateData();
+    long spaceId = Long.parseLong(space.getId());
+    Map<String, Instant> joined = spaceService.getSpaceMembersJoinedSince(spaceId, Instant.EPOCH, 0, 0);
+    assertTrue(joined.containsKey(JOHN_NAME));
+    assertEquals(spaceService.getSpaceMembershipDate(spaceId, JOHN_NAME), joined.get(JOHN_NAME));
+    Instant latest = joined.values().stream().max(Instant::compareTo).orElseThrow();
+    assertTrue(spaceService.getSpaceMembersJoinedSince(spaceId, latest.plusSeconds(1), 0, 0).isEmpty());
   }
 
   public void testGetSpaceByPrettyName() {

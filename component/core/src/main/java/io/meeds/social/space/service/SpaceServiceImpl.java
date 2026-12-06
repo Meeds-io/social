@@ -213,6 +213,14 @@ public class SpaceServiceImpl implements SpaceService {
     return spaceStorage.getSpaceMembershipDate(spaceId, username, status);
   }
 
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public Map<String, Instant> getSpaceMembersJoinedSince(long spaceId, Instant since, int offset, int limit) {
+    return spaceStorage.getSpaceMembersJoinedSince(spaceId, since, offset, limit);
+  }
+
   @Override
   public Space getSpaceByGroupId(String groupId) {
     return spaceStorage.getSpaceByGroupId(groupId);
