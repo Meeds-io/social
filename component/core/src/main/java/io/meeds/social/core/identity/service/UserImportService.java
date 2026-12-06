@@ -127,6 +127,11 @@ public class UserImportService {
   private static final String                   CREATION_SOURCE_CSV               = "fileImportation";
 
   /**
+   * The error of a line whose email is held by another account
+   */
+  private static final String                   EMAIL_ALREADY_EXISTS_ERROR        = "EMAIL:ALREADY_EXISTS";
+
+  /**
    * The error of a line that gives another email to an account synchronized
    * from a directory, whose email is changed in the directory only
    */
@@ -368,11 +373,17 @@ public class UserImportService {
       return userName;
     }
     boolean emailChanged = existingUser != null && !StringUtils.equals(existingUser.getEmail(), user.getEmail());
-    if (emailChanged && !existingUser.isInternalStore()) {
-      // The directory's email would overwrite this one at the next
-      // synchronization: nothing of the line is written
-      userImportResult.addErrorMessage(userName, EMAIL_EXTERNAL_STORE_ERROR);
-      return userName;
+    if (emailChanged) {
+      if (!existingUser.isInternalStore()) {
+        // The directory's email would overwrite this one at the next
+        // synchronization: nothing of the line is written
+        userImportResult.addErrorMessage(userName, EMAIL_EXTERNAL_STORE_ERROR);
+        return userName;
+      } else if (isEmailAlreadyExists(userName, user.getEmail())) {
+        // The email of another account: nothing of the line is written
+        userImportResult.addErrorMessage(userName, EMAIL_ALREADY_EXISTS_ERROR);
+        return userName;
+      }
     }
     boolean onboardUser = userObject.has(ONBOARD_USER_FIELD) && userObject.getString(ONBOARD_USER_FIELD).equals("true");
     boolean userStatus = userObject.has(ENABLED_FIELD) && ("true".equalsIgnoreCase(userObject.getString(ENABLED_FIELD))
@@ -411,7 +422,7 @@ public class UserImportService {
           && existingUser.isEnabled()
           && (existingUser.getLastLoginTime().getTime() == existingUser.getCreatedDate().getTime());
       } else if (isEmailAlreadyExists(user.getUserName(), user.getEmail())) {
-        userImportResult.addErrorMessage(userName, "EMAIL:ALREADY_EXISTS");
+        userImportResult.addErrorMessage(userName, EMAIL_ALREADY_EXISTS_ERROR);
         return userName;
       } else {
         try {
