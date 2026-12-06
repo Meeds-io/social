@@ -36,16 +36,19 @@ export const TEXT_PREVIEW_MAX_BYTES = 1024 * 1024;
 export const TEXT_PREVIEW_FILE_EXTENSIONS = ['.txt', '.log', '.csv', '.tsv', '.json', '.xml', '.yml', '.yaml'];
 
 /**
- * The encodings a text file is read with, in order: UTF-8 when the bytes are
- * valid UTF-8, else Windows-1252, the usual encoding of a text file written
- * on Windows in a Western language, which decodes any byte.
+ * The encodings a text file with no UTF-16 byte order mark is read with, in
+ * order: UTF-8 when the bytes are valid UTF-8, else Windows-1252, the usual
+ * encoding of a text file written on Windows in a Western language, which
+ * decodes any byte.
  */
 const TEXT_ENCODINGS = ['utf-8', 'windows-1252'];
 
 /**
  * Reads the beginning of a text file with the viewer's own session and
- * decodes it as UTF-8, or as Windows-1252 when it is not valid UTF-8. A file
- * longer than the limit is cut at its last line break.
+ * decodes it as UTF-16 when it starts with a UTF-16 byte order mark (as
+ * Notepad's « Unicode » and Windows PowerShell's redirections write), else as
+ * UTF-8, or as Windows-1252 when it is not valid UTF-8. A file longer than
+ * the limit is cut at its last line break.
  *
  * @param {string} url the file's download address
  * @param {number} [limit] the most bytes read, TEXT_PREVIEW_MAX_BYTES by default
@@ -54,5 +57,22 @@ const TEXT_ENCODINGS = ['utf-8', 'windows-1252'];
  */
 export async function readTextBeginning(url, limit = TEXT_PREVIEW_MAX_BYTES) {
   const {bytes, truncated} = await readBeginningBytes(url, limit);
-  return {text: decodeBeginning(bytes, truncated, TEXT_ENCODINGS), truncated};
+  return {text: decodeBeginning(bytes, truncated, encodingsOf(bytes)), truncated};
+}
+
+/**
+ * Chooses the encodings to read a text file with from its first bytes: the
+ * UTF-16 encoding its byte order mark names, which the decoder then drops,
+ * else the UTF-8 then Windows-1252 chain.
+ *
+ * @param {Uint8Array} bytes the bytes read from the beginning of the file
+ * @returns {string[]} the encodings to try, in order
+ */
+function encodingsOf(bytes) {
+  if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+    return ['utf-16le'];
+  } else if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+    return ['utf-16be'];
+  }
+  return TEXT_ENCODINGS;
 }
