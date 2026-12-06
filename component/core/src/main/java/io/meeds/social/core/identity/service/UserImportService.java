@@ -379,8 +379,10 @@ public class UserImportService {
         // synchronization: nothing of the line is written
         userImportResult.addErrorMessage(userName, EMAIL_EXTERNAL_STORE_ERROR);
         return userName;
-      } else if (isEmailAlreadyExists(userName, user.getEmail())) {
-        // The email of another account: nothing of the line is written
+      } else if (isEmailAlreadyExists(existingUser.getUserName(), user.getEmail())) {
+        // The email of another account, the stored login being the one of the
+        // account itself whatever its spelling in the line: nothing of the
+        // line is written
         userImportResult.addErrorMessage(userName, EMAIL_ALREADY_EXISTS_ERROR);
         return userName;
       }

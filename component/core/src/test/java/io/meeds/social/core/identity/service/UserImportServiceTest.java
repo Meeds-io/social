@@ -565,6 +565,28 @@ public class UserImportServiceTest {
   }
 
   /**
+   * The store finds an account whatever the case of the login asked, and the
+   * accounts found by an email carry their stored login, which may hold
+   * capitals that the login rules refuse in a line: a line spelling the login
+   * otherwise than the stored one, and the email in another case, is not
+   * given the email of another account
+   */
+  @Test
+  public void testImportUsersAcceptsAnEmailOnlyTheAccountItselfHoldsWhateverTheCaseOfItsLogin() throws Exception {
+    File f = csv("emailLoginCase.csv", HEADER_LINE_1, "john,Secret123,true,John@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail("John");
+    User stored = storedAccount("John", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertNull(r.getErrorMessages());
+    verify(userHandler).saveUser(argThat(u -> "John@ex.com".equals(u.getEmail())), eq(true));
+    verify(cookieTokenService, times(3)).deleteTokensByUsernameAndType(eq("John"), anyString());
+  }
+
+  /**
    * The token service is the remember-me one: the services extending it are
    * beans of the same type, and the kernel names its beans after their key
    */
