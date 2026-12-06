@@ -39,11 +39,13 @@
         :show-select="!$root.isMobile"
         class="spacesAdministrationTable full-width px-0"
         disable-pagination
-        hide-default-footer>
+        hide-default-footer
+        @toggle-select-all="toggleSelectAll">
         <template slot="header.data-table-select" slot-scope="{on, props}">
           <v-checkbox
             v-on="on"
             v-bind="props"
+            :input-value="props.value"
             :disabled="$root.isBusy"
             on-icon="fas fa-check-square fa-lg primary--text"
             indeterminate-icon="fas fa-minus-square fa-lg"
@@ -64,7 +66,7 @@
               :header="header" />
           </span>
         </template>
-        <template v-if="$root.selectedSpaces.length && !$root.isBulkProcessing" slot="body.prepend">
+        <template v-if="$root.selectedSpacesCount && !$root.isBulkProcessing" slot="body.prepend">
           <tr>
             <td :colspan="headers.length + 1" class="px-0">
               <v-alert
@@ -260,11 +262,11 @@ export default {
         .filter(extension => extension.headerComponentName && extension.header?.value);
     },
     selectionLabel() {
-      if (this.$root.allSpacesSelected) {
+      if (this.$root.allSpacesSelected && !this.$root.unselectedSpaceIds.size) {
         return this.$t('social.spaces.administration.manageSpaces.allSpacesSelected', {
           0: `<strong>${this.$root.spacesSize}</strong>`,
         });
-      } else if (this.$root.selectedSpaces.length === this.$root.spaces.length && this.$root.spaces.length < this.$root.spacesSize) {
+      } else if (!this.$root.allSpacesSelected && this.$root.selectedSpaces.length === this.$root.spaces.length && this.$root.spaces.length < this.$root.spacesSize) {
         return this.$t('social.spaces.administration.manageSpaces.allDisplayedSpacesSelected', {
           0: `<strong>${this.$root.selectedSpaces.length}</strong>`,
           1: `<a class="${this.$root.isBusy ? 'text-disabled-color' : 'primary--text'} font-weight-bold" aria-disabled="${!!this.$root.isBusy}" onclick="window.dispatchEvent(new CustomEvent('select-all-spaces'))">`,
@@ -273,7 +275,7 @@ export default {
         });
       } else {
         return this.$t('social.spaces.administration.manageSpaces.selectedSpacesCount', {
-          0: `<strong>${this.$root.selectedSpaces.length}</strong>`,
+          0: `<strong>${this.$root.selectedSpacesCount}</strong>`,
         });
       }
     },
@@ -339,6 +341,13 @@ export default {
       // Disabled while the page is busy, as the select-all checkbox
       if (!this.$root.isBusy) {
         this.$root.allSpacesSelected = true;
+      }
+    },
+    toggleSelectAll({value}) {
+      // Unchecking the header checkbox clears the whole selection, the spaces
+      // not listed yet included
+      if (!value) {
+        this.$root.allSpacesSelected = false;
       }
     },
   }
