@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import io.meeds.social.space.constant.SpaceMembershipStatus;
@@ -140,6 +141,71 @@ public class SpaceStorageTest extends AbstractCoreTest {
       assertNull(spaceStorage.getSpaceMembershipDate(spaceId, managerOnly, SpaceMembershipStatus.MEMBER));
     } finally {
       spaceDAO.delete(spaceDAO.find(space.getId()));
+      restartTransaction();
+    }
+  }
+
+  /**
+   * The members joined since a date are the enabled users whose MEMBER row is
+   * on or after it, the most recent first, then by name: a member who joined
+   * before it, a disabled member, and a user whose only rows since it are a
+   * manager role and an ignored invitation are left out; offset and limit
+   * page through them. A space whose pretty name is a disabled member's user
+   * name does not bring that member back, nor list one twice.
+   * Mutants: the date bound dropped or made strict; the status condition
+   * dropped; the enabled condition dropped; the user provider condition
+   * dropped; the order reversed; the offset or the limit ignored.
+   */
+  public void testGetSpaceMembersJoinedSinceKeepsTheEnabledMembersWhoJoinedSinceTheDate() throws Exception {
+    SpaceDAO spaceDAO = getService(SpaceDAO.class);
+    Instant since = Instant.parse("2026-11-30T00:00:00Z");
+    Instant before = Instant.parse("2026-11-29T23:59:59Z");
+    Instant first = since;
+    Instant second = Instant.parse("2026-12-02T09:00:00Z");
+    Instant third = Instant.parse("2026-12-04T09:00:00Z");
+    createUserAndIdentity("newcomera");
+    createUserAndIdentity("newcomerb");
+    createUserAndIdentity("newcomerc");
+    createUserAndIdentity("oldmember");
+    createUserAndIdentity("roleonly");
+    Identity disabled = createUserAndIdentity("gonemember");
+    disabled.setEnable(false);
+    identityStorage.saveIdentity(disabled);
+    Identity namesake = new Identity(SpaceIdentityProvider.NAME, "gonemember");
+    identityStorage.saveIdentity(namesake);
+    SpaceEntity space = new SpaceEntity();
+    space.setAvatarLastUpdated(new Date());
+    space.setBannerLastUpdated(new Date());
+    space.setDescription("members joined since");
+    space.setDisplayName("joinedsincespace");
+    space.setPrettyName("joinedsincespace");
+    space.setGroupId("/spaces/joinedsincespace");
+    space.setRegistration(SpaceRegistration.OPEN);
+    space.setUrl("joinedsincespace");
+    space.setVisibility(SpaceVisibility.PRIVATE);
+    space.getMembers().add(new SpaceMemberEntity(space, "newcomera", SpaceMembershipStatus.MEMBER, first));
+    space.getMembers().add(new SpaceMemberEntity(space, "newcomerb", SpaceMembershipStatus.MEMBER, third));
+    space.getMembers().add(new SpaceMemberEntity(space, "newcomerc", SpaceMembershipStatus.MEMBER, second));
+    space.getMembers().add(new SpaceMemberEntity(space, "oldmember", SpaceMembershipStatus.MEMBER, before));
+    space.getMembers().add(new SpaceMemberEntity(space, "oldmember", SpaceMembershipStatus.MANAGER, third));
+    space.getMembers().add(new SpaceMemberEntity(space, "roleonly", SpaceMembershipStatus.MANAGER, third));
+    space.getMembers().add(new SpaceMemberEntity(space, "roleonly", SpaceMembershipStatus.IGNORED, second));
+    space.getMembers().add(new SpaceMemberEntity(space, "gonemember", SpaceMembershipStatus.MEMBER, third));
+    space = spaceDAO.create(space);
+    restartTransaction();
+    try {
+      long spaceId = space.getId();
+      Map<String, Instant> joined = spaceStorage.getSpaceMembersJoinedSince(spaceId, since, 0, 10);
+      assertEquals(List.of("newcomerb", "newcomerc", "newcomera"), new ArrayList<>(joined.keySet()));
+      assertEquals(third.getEpochSecond(), joined.get("newcomerb").getEpochSecond());
+      assertEquals(first.getEpochSecond(), joined.get("newcomera").getEpochSecond());
+      assertEquals(List.of("newcomerc"), new ArrayList<>(spaceStorage.getSpaceMembersJoinedSince(spaceId, since, 1, 1).keySet()));
+      assertTrue(spaceStorage.getSpaceMembersJoinedSince(spaceId, Instant.parse("2026-12-05T00:00:00Z"), 0, 10).isEmpty());
+      assertTrue(spaceStorage.getSpaceMembersJoinedSince(spaceId + 1000, since, 0, 10).isEmpty());
+    } finally {
+      spaceDAO.delete(spaceDAO.find(space.getId()));
+      identityStorage.hardDeleteIdentity(namesake);
+      createIdentity("gonemember");
       restartTransaction();
     }
   }
