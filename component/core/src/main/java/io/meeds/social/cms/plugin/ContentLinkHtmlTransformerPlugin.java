@@ -129,6 +129,9 @@ public class ContentLinkHtmlTransformerPlugin implements HtmlTransformerPlugin {
    * Replaces each content-link tag with its chip: the object's icon and title,
    * linking to it, when the reader may view it, else the chip of a link the
    * reader cannot follow.
+   * <p>
+   * A system context has no reader: no title is read for it, whatever the
+   * object, and every link is the chip of a link the reader cannot follow.
    *
    * @param html the HTML being transformed
    * @param context the transformation context: the reader and the locale
@@ -145,10 +148,15 @@ public class ContentLinkHtmlTransformerPlugin implements HtmlTransformerPlugin {
       ContentLinkIdentifier contentLinkIdentifier = getContentLinkIdentifier(contentLinkTag, context.getLocale());
       if (contentLinkIdentifier == null) {
         html = html.replace(contentLinkTag, "");
+      } else if (context.isSystem()) {
+        html = getContentNotFoundHtml(html,
+                                      contentLinkTag,
+                                      contentLinkIdentifier,
+                                      ObjectUtils.firstNonNull(context.getLocale(), ResourceBundleService.DEFAULT_CROWDIN_LOCALE),
+                                      true);
       } else {
         try {
-          ContentLink contentLink = context.isSystem() ? contentLinkService.getLink(contentLinkIdentifier) :
-                                                       contentLinkService.getLink(contentLinkIdentifier, context.getUsername());
+          ContentLink contentLink = contentLinkService.getLink(contentLinkIdentifier, context.getUsername());
           if (contentLink != null) {
             html = html.replace(contentLinkTag,
                                 String.format(CONTENT_LINK_HTML_TAG,

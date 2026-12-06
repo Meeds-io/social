@@ -57,6 +57,8 @@ import org.exoplatform.social.notification.LinkProviderUtils;
 import org.exoplatform.social.notification.Utils;
 import org.exoplatform.social.notification.plugin.child.DefaultActivityChildPlugin;
 
+import io.meeds.social.notification.service.MailTemplateContentTransformerService;
+
 public class SocialNotificationUtils {
 
   private static final Log                               LOG                   =
@@ -151,6 +153,22 @@ public class SocialNotificationUtils {
   public static boolean isSpaceActivity(ExoSocialActivity activity) {
     Identity id = Utils.getIdentityManager().getOrCreateIdentity(SpaceIdentityProvider.NAME, activity.getStreamOwner(), false);
     return (id != null);
+  }
+
+  /**
+   * Creates the template context of a mail to the recipient of a notification.
+   * It names that recipient, so that the rich text the mail quotes is
+   * transformed for that reader alone.
+   *
+   * @param pluginId the id of the plugin whose template is processed
+   * @param notification the notification the mail is built for
+   * @param language the language of the recipient
+   * @return a new {@link TemplateContext} naming the notification's recipient
+   */
+  public static TemplateContext newTemplateContext(String pluginId, NotificationInfo notification, String language) {
+    TemplateContext templateContext = new TemplateContext(pluginId, language);
+    templateContext.put(MailTemplateContentTransformerService.RECIPIENT_KEY, notification.getTo());
+    return templateContext;
   }
 
   public static void addFooterAndFirstName(String remoteId, TemplateContext templateContext) {

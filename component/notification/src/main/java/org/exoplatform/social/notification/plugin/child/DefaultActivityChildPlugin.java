@@ -45,7 +45,7 @@ public class DefaultActivityChildPlugin extends AbstractNotificationChildPlugin 
     NotificationInfo notification = ctx.getNotificationInfo();
 
     String language = getLanguage(notification);
-    TemplateContext templateContext = new TemplateContext(ID, language);
+    TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(ID, notification, language);
 
     String activityId = notification.getValueOwnerParameter(SocialNotificationUtils.ACTIVITY_ID.getKey());
     ExoSocialActivity activity = Utils.getActivityManager().getActivity(activityId);
