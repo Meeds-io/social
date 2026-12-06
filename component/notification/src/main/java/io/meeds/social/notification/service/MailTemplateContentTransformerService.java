@@ -47,10 +47,11 @@ public class MailTemplateContentTransformerService extends TemplateContentTransf
 
   /**
    * The key of the {@link TemplateContext} entry holding the username of the
-   * mail's recipient. The rich text of a mail is transformed for that reader
-   * alone: an object it links to shows its title only when the recipient may
-   * view it. A mail built without it is transformed for no reader, which
-   * reveals nothing of the objects it links to.
+   * recipient of the notification the template renders. The rich text of the
+   * rendered notification is transformed for that reader alone: an object it
+   * links to shows its title only when the recipient may view it. A template
+   * rendered without it is transformed for no reader, which reveals nothing of
+   * the objects it links to.
    */
   public static final String   RECIPIENT_KEY                      = "RECIPIENT";
 
@@ -118,12 +119,12 @@ public class MailTemplateContentTransformerService extends TemplateContentTransf
   }
 
   /**
-   * The reader of a mail is its recipient, when the context names one, else
-   * nobody.
+   * The reader of a rendered notification is its recipient, when the context
+   * names one, else nobody.
    *
-   * @param ctx the template context of the mail
+   * @param ctx the template context of the notification
    * @param locale the recipient's locale
-   * @return the HTML transformation context of the mail's rich text
+   * @return the HTML transformation context of the notification's rich text
    */
   private HtmlTransformerContext getHtmlTransformerContext(TemplateContext ctx, Locale locale) {
     String recipient = ctx.get(RECIPIENT_KEY) instanceof String username ? username : null;
