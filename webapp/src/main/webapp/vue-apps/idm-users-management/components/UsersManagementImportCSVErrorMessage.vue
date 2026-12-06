@@ -36,6 +36,9 @@
     <template v-else-if="errorMessage === 'EMAIL:ALREADY_EXISTS'">
       {{ $t('UsersManagement.error.importCSV.emailAlreadyExists', {0: userName}) }}
     </template>
+    <template v-else-if="errorMessage === 'EMAIL:EXTERNAL_STORE'">
+      {{ $t('UsersManagement.error.importCSV.emailExternalStore', {0: userName}) }}
+    </template>
     <template v-else-if="groupNotExistsErrorMessage">
       {{ groupNotExistsErrorMessage }}
     </template>
