@@ -43,6 +43,7 @@ import io.meeds.core.organization.util.UserModificationSource;
 import org.apache.commons.lang3.StringUtils;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
@@ -74,6 +75,7 @@ import org.exoplatform.social.core.storage.IdentityStorageException;
 import org.exoplatform.upload.UploadResource;
 import org.exoplatform.upload.UploadService;
 import org.exoplatform.web.login.recovery.PasswordRecoveryService;
+import org.exoplatform.web.security.security.CookieTokenService;
 import org.exoplatform.portal.config.UserACL;
 
 import io.meeds.common.ContainerTransactional;
@@ -123,6 +125,12 @@ public class UserImportService {
   private static final String                   USER_NAME_FIELD                   = "userName";
 
   private static final String                   CREATION_SOURCE_CSV               = "fileImportation";
+
+  /**
+   * The error of a line that gives another email to an account synchronized
+   * from a directory, whose email is changed in the directory only
+   */
+  private static final String                   EMAIL_EXTERNAL_STORE_ERROR        = "EMAIL:EXTERNAL_STORE";
 
   private static final List<String>             STANDARD_FIELDS                   = List.of(USER_NAME_FIELD,
                                                                                             PASSWORD_FIELD,
@@ -204,6 +212,12 @@ public class UserImportService {
   @Autowired
   @Setter
   private AccountKindService                    accountKindService;
+
+  // the token service of the remember-me tokens, not one of the services
+  // extending it: the three share one store, told apart by the token type
+  @Autowired
+  @Qualifier("org.exoplatform.web.security.security.CookieTokenService")
+  private CookieTokenService                    cookieTokenService;
 
   private Group                                 externalsGroup                    = null;
 
@@ -353,6 +367,13 @@ public class UserImportService {
       userImportResult.addErrorMessage(userName, errorMessage);
       return userName;
     }
+    boolean emailChanged = existingUser != null && !StringUtils.equals(existingUser.getEmail(), user.getEmail());
+    if (emailChanged && !existingUser.isInternalStore()) {
+      // The directory's email would overwrite this one at the next
+      // synchronization: nothing of the line is written
+      userImportResult.addErrorMessage(userName, EMAIL_EXTERNAL_STORE_ERROR);
+      return userName;
+    }
     boolean onboardUser = userObject.has(ONBOARD_USER_FIELD) && userObject.getString(ONBOARD_USER_FIELD).equals("true");
     boolean userStatus = userObject.has(ENABLED_FIELD) && ("true".equalsIgnoreCase(userObject.getString(ENABLED_FIELD))
                                                            || "false".equalsIgnoreCase(userObject.getString(ENABLED_FIELD)));
@@ -379,6 +400,12 @@ public class UserImportService {
           return userName;
         } finally {
           RequestLifeCycle.restartTransaction();
+          if (emailChanged) {
+            // Whether or not the store reports the write as done: it commits
+            // around its listeners, so a failure they raise may follow a
+            // stored email
+            endLinksOfFormerEmail(existingUser.getUserName());
+          }
         }
         onboardUser = onboardUser
           && existingUser.isEnabled()
@@ -724,6 +751,27 @@ public class UserImportService {
                          String.valueOf(Calendar.getInstance().getTimeInMillis()),
                          true,
                          modifierUsername);
+    }
+  }
+
+  /**
+   * Deletes the password reset links and the onboarding links of the account,
+   * and its remember-me tokens, as the account's own email change does: each
+   * deletion that fails is logged and does not stop the others nor the import.
+   * The login is the stored one, under which the tokens are kept, whatever
+   * its spelling in the line.
+   */
+  private void endLinksOfFormerEmail(String username) {
+    deleteTokens(username, CookieTokenService.FORGOT_PASSWORD_TOKEN, "password reset links");
+    deleteTokens(username, CookieTokenService.ONBOARD_TOKEN, "onboarding links");
+    deleteTokens(username, CookieTokenService.REMEMBER_ME_TOKEN, "remember-me tokens");
+  }
+
+  private void deleteTokens(String username, String tokenType, String description) {
+    try {
+      cookieTokenService.deleteTokensByUsernameAndType(username, tokenType);
+    } catch (Exception e) {
+      LOG.warn("The {} of user {} could not be deleted after the email change", description, username, e);
     }
   }
 

@@ -32,8 +32,11 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -57,11 +60,13 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.mockito.junit.MockitoRule;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.utils.ListAccess;
@@ -87,6 +92,7 @@ import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 import org.exoplatform.upload.UploadResource;
 import org.exoplatform.upload.UploadService;
 import org.exoplatform.web.login.recovery.PasswordRecoveryService;
+import org.exoplatform.web.security.security.CookieTokenService;
 
 import io.meeds.social.core.identity.model.UserImportResult;
 import io.meeds.social.core.identity.plugin.AccountKindPlugin;
@@ -168,6 +174,9 @@ public class UserImportServiceTest {
 
   @Mock
   private UserACL                 userAcl;
+
+  @Mock
+  private CookieTokenService      cookieTokenService;
 
   @InjectMocks
   private UserImportService       service;
@@ -299,6 +308,7 @@ public class UserImportServiceTest {
 
     User existing = mock(User.class);
     Date now = Calendar.getInstance().getTime();
+    when(existing.isInternalStore()).thenReturn(true);
     when(existing.isEnabled()).thenReturn(true);
     when(existing.getCreatedDate()).thenReturn(now);
     when(existing.getLastLoginTime()).thenReturn(now);
@@ -362,9 +372,171 @@ public class UserImportServiceTest {
     verify(userHandler, never()).saveUser(argThat(u -> !"john".equals(u.getUserName())), anyBoolean());
   }
 
+  /**
+   * A line that gives an existing account another email ends the account's
+   * password reset links, onboarding links and remember-me tokens, once the
+   * new email is saved; the tokens are deleted under the login as stored
+   */
+  @Test
+  public void testImportUsersEndsTheLinksAndTokensOfAnAccountWhoseEmailChanges() throws Exception {
+    File f = csv("emailChange.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    User stored = storedAccount("John", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertNull(r.getErrorMessages());
+    InOrder order = inOrder(userHandler, cookieTokenService);
+    order.verify(userHandler).saveUser(argThat(u -> "john.new@ex.com".equals(u.getEmail())), eq(true));
+    order.verify(cookieTokenService).deleteTokensByUsernameAndType("John", CookieTokenService.FORGOT_PASSWORD_TOKEN);
+    order.verify(cookieTokenService).deleteTokensByUsernameAndType("John", CookieTokenService.ONBOARD_TOKEN);
+    order.verify(cookieTokenService).deleteTokensByUsernameAndType("John", CookieTokenService.REMEMBER_ME_TOKEN);
+    verify(cookieTokenService, times(3)).deleteTokensByUsernameAndType(anyString(), anyString());
+  }
+
+  /**
+   * A line that keeps the stored email deletes nothing, and the account is
+   * saved as before
+   */
+  @Test
+  public void testImportUsersKeepsTheLinksAndTokensWhenTheEmailIsKept() throws Exception {
+    File f = csv("emailKept.csv", HEADER_LINE_1, "john,Secret123,true,john@ex.com,Johnny,Doe");
+    User stored = storedAccount("john", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertNull(r.getErrorMessages());
+    verify(userHandler).saveUser(argThat(u -> "Johnny".equals(u.getFirstName())), eq(true));
+    verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+  }
+
+  /**
+   * A line a rule refuses is not written, and deletes nothing
+   */
+  @Test
+  public void testImportUsersKeepsTheLinksAndTokensOfARefusedLine() throws Exception {
+    File f = csv("emailRefused.csv", HEADER_LINE_1, "john,Secret123,true,example,John,Doe");
+    User stored = storedAccount("john", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertTrue(r.getErrorMessages().containsKey("john"));
+    verify(userHandler, never()).saveUser(any(User.class), anyBoolean());
+    verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+  }
+
+  /**
+   * A deletion that fails does not stop the others nor the import of the line
+   */
+  @Test
+  public void testImportUsersGoesOnWhenADeletionFails() throws Exception {
+    File f = csv("deletionFails.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    User stored = storedAccount("john", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+    doThrow(new IllegalStateException("store down")).when(cookieTokenService)
+                                                    .deleteTokensByUsernameAndType("john", CookieTokenService.FORGOT_PASSWORD_TOKEN);
+    doThrow(new IllegalStateException("store down")).when(cookieTokenService)
+                                                    .deleteTokensByUsernameAndType("john", CookieTokenService.ONBOARD_TOKEN);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertNull(r.getErrorMessages());
+    verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.FORGOT_PASSWORD_TOKEN);
+    verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.ONBOARD_TOKEN);
+    verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.REMEMBER_ME_TOKEN);
+    verify(identityManager, atLeastOnce()).updateProfile(any(Profile.class), eq(TEST_USER_2), eq(true));
+  }
+
+  /**
+   * A save the store reports as failed is reported on the line, and the
+   * links and tokens end all the same: the store commits around its
+   * listeners, so a failure they raise may follow a stored email
+   */
+  @Test
+  public void testImportUsersEndsTheLinksWhenTheStoreReportsAFailedSave() throws Exception {
+    File f = csv("saveFails.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    User stored = storedAccount("john", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+    doThrow(new IllegalStateException("listener failed")).when(userHandler).saveUser(any(User.class), eq(true));
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertTrue(r.getErrorMessages().get("john").startsWith("UPDATE_USER_ERROR:"));
+    verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.FORGOT_PASSWORD_TOKEN);
+    verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.ONBOARD_TOKEN);
+    verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.REMEMBER_ME_TOKEN);
+  }
+
+  /**
+   * The email of an account synchronized from a directory is changed in the
+   * directory: a line that gives it another email is reported in error and
+   * nothing of the line is written, memberships and profile included
+   */
+  @Test
+  public void testImportUsersRefusesANewEmailForADirectoryAccount() throws Exception {
+    File f = csv("directoryEmail.csv", HEADER_LINE_1 + ",groups", "john,Secret123,true,john.new@ex.com,Johnny,Doe,/platform/users");
+    User stored = storedAccount("john", "john@ex.com", false);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertEquals("EMAIL:EXTERNAL_STORE", r.getErrorMessages().get("john"));
+    verify(userHandler, never()).saveUser(any(User.class), anyBoolean());
+    verify(userHandler, never()).setEnabled(anyString(), anyBoolean(), anyBoolean());
+    verify(identityManager, never()).updateProfile(any(Profile.class), anyString(), anyBoolean());
+    verify(membershipHandler, never()).linkMembership(any(User.class), any(Group.class), any(), anyBoolean());
+    verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+  }
+
+  /**
+   * A line that keeps a directory account's email is imported as before: no
+   * error, and no link nor token ends
+   */
+  @Test
+  public void testImportUsersUpdatesADirectoryAccountThatKeepsItsEmail() throws Exception {
+    File f = csv("directoryKept.csv", HEADER_LINE_1, "john,Secret123,true,john@ex.com,Johnny,Doe");
+    User stored = storedAccount("john", "john@ex.com", false);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertNull(r.getErrorMessages());
+    verify(userHandler).saveUser(argThat(u -> "Johnny".equals(u.getFirstName())), eq(true));
+    verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+  }
+
+  /**
+   * The token service is the remember-me one: the services extending it are
+   * beans of the same type, and the kernel names its beans after their key
+   */
+  @Test
+  public void testTheRememberMeTokenServiceIsInjected() throws Exception {
+    Qualifier qualifier = UserImportService.class.getDeclaredField("cookieTokenService").getAnnotation(Qualifier.class);
+    assertNotNull(qualifier);
+    assertEquals(CookieTokenService.class.getName(), qualifier.value());
+  }
+
+  private User storedAccount(String login, String email, boolean internalStore) {
+    User stored = storedUser("John", "Doe");
+    when(stored.getUserName()).thenReturn(login);
+    when(stored.getEmail()).thenReturn(email);
+    when(stored.isInternalStore()).thenReturn(internalStore);
+    return stored;
+  }
+
   private User storedUser(String firstName, String lastName) {
     User stored = mock(User.class);
     Date now = Calendar.getInstance().getTime();
+    when(stored.isInternalStore()).thenReturn(true);
     when(stored.getFirstName()).thenReturn(firstName);
     when(stored.getLastName()).thenReturn(lastName);
     when(stored.isEnabled()).thenReturn(true);
@@ -537,6 +709,7 @@ public class UserImportServiceTest {
     when(profilePropertyService.getProfileSettingByName(Profile.ACCOUNT_KIND)).thenReturn(kindSetting);
     User existing = mock(User.class);
     Date now = Calendar.getInstance().getTime();
+    when(existing.isInternalStore()).thenReturn(true);
     when(existing.isEnabled()).thenReturn(true);
     when(existing.getCreatedDate()).thenReturn(now);
     when(existing.getLastLoginTime()).thenReturn(now);

@@ -49,7 +49,7 @@
           v-model="user.email"
           :readonly="accountSaved"
           :placeholder="$t('UsersManagement.creation.enterEmail')"
-          :disabled="saving"
+          :disabled="saving || !user.isInternal"
           :error-messages="fieldErrors.email"
           class="pt-2"
           name="email"
@@ -158,9 +158,10 @@ const EXTENSION_TYPE = 'account-form';
 const EXTENSIONS_UPDATED_EVENT = `extension-${EXTENSION_APP}-${EXTENSION_TYPE}-updated`;
 
 /**
- * Edits an existing account: names, email, preferred language and, for an
- * account of the internal store, its password, typed twice; then the fields
- * other applications add to it, written once the account is
+ * Edits an existing account: names, preferred language and, for an account
+ * of the internal store, its email and its password, typed twice (the email
+ * of an account synchronized from a directory is changed in the directory);
+ * then the fields other applications add to it, written once the account is
  */
 export default {
   data: () => ({
