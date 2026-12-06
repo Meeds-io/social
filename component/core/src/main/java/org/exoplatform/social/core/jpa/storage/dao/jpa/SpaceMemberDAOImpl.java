@@ -21,7 +21,9 @@ package org.exoplatform.social.core.jpa.storage.dao.jpa;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -311,6 +313,36 @@ public class SpaceMemberDAOImpl extends GenericDAOJPAImpl<SpaceMemberEntity, Lon
     query.setMaxResults(1);
     List<Instant> resultList = query.getResultList();
     return CollectionUtils.isEmpty(resultList) ? null : resultList.get(0);
+  }
+
+  /**
+   * Reads the MEMBER rows of the space's enabled users created on or after
+   * the date, the most recent first, then by user name.
+   *
+   * @param spaceId the space technical id
+   * @param since the earliest join date kept
+   * @param offset the index of the first member returned
+   * @param limit the most members returned
+   * @return each member's user name and join date, in that order
+   */
+  @Override
+  public Map<String, Instant> getSpaceMembersJoinedSince(long spaceId, Instant since, int offset, int limit) {
+    if (since == null) {
+      throw new IllegalArgumentException("since is mandatory");
+    }
+    TypedQuery<Tuple> query = getEntityManager().createNamedQuery("SpaceMember.getSpaceMembersJoinedSince", Tuple.class);
+    query.setParameter("spaceId", spaceId);
+    query.setParameter("status", SpaceMembershipStatus.MEMBER);
+    query.setParameter("since", since);
+    if (offset > 0) {
+      query.setFirstResult(offset);
+    }
+    if (limit > 0) {
+      query.setMaxResults(limit);
+    }
+    Map<String, Instant> members = new LinkedHashMap<>();
+    query.getResultList().forEach(row -> members.putIfAbsent(row.get(0, String.class), row.get(1, Instant.class)));
+    return members;
   }
 
   @Override
