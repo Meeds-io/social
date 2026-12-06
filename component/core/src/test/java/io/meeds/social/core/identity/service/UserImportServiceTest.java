@@ -309,6 +309,7 @@ public class UserImportServiceTest {
     User existing = mock(User.class);
     Date now = Calendar.getInstance().getTime();
     when(existing.isInternalStore()).thenReturn(true);
+    when(existing.getEmail()).thenReturn("john@ex.com");
     when(existing.isEnabled()).thenReturn(true);
     when(existing.getCreatedDate()).thenReturn(now);
     when(existing.getLastLoginTime()).thenReturn(now);
@@ -380,6 +381,7 @@ public class UserImportServiceTest {
   @Test
   public void testImportUsersEndsTheLinksAndTokensOfAnAccountWhoseEmailChanges() throws Exception {
     File f = csv("emailChange.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
     User stored = storedAccount("John", "john@ex.com", true);
     when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
 
@@ -410,6 +412,7 @@ public class UserImportServiceTest {
 
     assertNull(r.getErrorMessages());
     verify(userHandler).saveUser(argThat(u -> "Johnny".equals(u.getFirstName())), eq(true));
+    verify(userHandler, never()).findUsersByQuery(any(Query.class), any());
     verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
   }
 
@@ -436,6 +439,7 @@ public class UserImportServiceTest {
   @Test
   public void testImportUsersGoesOnWhenADeletionFails() throws Exception {
     File f = csv("deletionFails.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
     User stored = storedAccount("john", "john@ex.com", true);
     when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
     doThrow(new IllegalStateException("store down")).when(cookieTokenService)
@@ -461,6 +465,7 @@ public class UserImportServiceTest {
   @Test
   public void testImportUsersEndsTheLinksWhenTheStoreReportsAFailedSave() throws Exception {
     File f = csv("saveFails.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
     User stored = storedAccount("john", "john@ex.com", true);
     when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
     doThrow(new IllegalStateException("listener failed")).when(userHandler).saveUser(any(User.class), eq(true));
@@ -477,11 +482,13 @@ public class UserImportServiceTest {
   /**
    * The email of an account synchronized from a directory is changed in the
    * directory: a line that gives it another email is reported in error and
-   * nothing of the line is written, memberships and profile included
+   * nothing of the line is written, memberships and profile included, even
+   * when another account holds that email
    */
   @Test
   public void testImportUsersRefusesANewEmailForADirectoryAccount() throws Exception {
     File f = csv("directoryEmail.csv", HEADER_LINE_1 + ",groups", "john,Secret123,true,john.new@ex.com,Johnny,Doe,/platform/users");
+    givenAccountsHoldingTheEmail("mary");
     User stored = storedAccount("john", "john@ex.com", false);
     when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
 
@@ -511,7 +518,50 @@ public class UserImportServiceTest {
 
     assertNull(r.getErrorMessages());
     verify(userHandler).saveUser(argThat(u -> "Johnny".equals(u.getFirstName())), eq(true));
+    verify(userHandler, never()).findUsersByQuery(any(Query.class), any());
     verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+  }
+
+  /**
+   * A line that gives an existing account the email of another account is
+   * reported in error, as a new account's line is, and nothing of it is
+   * written, memberships and profile included, nor deleted
+   */
+  @Test
+  public void testImportUsersRefusesAnEmailHeldByAnotherAccount() throws Exception {
+    File f = csv("emailHeld.csv", HEADER_LINE_1 + ",groups", "john,Secret123,true,mary@ex.com,Johnny,Doe,/platform/users");
+    givenAccountsHoldingTheEmail("mary");
+    User stored = storedAccount("john", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertEquals("EMAIL:ALREADY_EXISTS", r.getErrorMessages().get("john"));
+    verify(userHandler, never()).saveUser(any(User.class), anyBoolean());
+    verify(userHandler, never()).setEnabled(anyString(), anyBoolean(), anyBoolean());
+    verify(identityManager, never()).updateProfile(any(Profile.class), anyString(), anyBoolean());
+    verify(membershipHandler, never()).linkMembership(any(User.class), any(Group.class), any(), anyBoolean());
+    verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+  }
+
+  /**
+   * The account itself holding the new email, as a change of case does, is
+   * not another account: the line is imported and the links end
+   */
+  @Test
+  public void testImportUsersAcceptsAnEmailOnlyTheAccountItselfHolds() throws Exception {
+    File f = csv("emailCase.csv", HEADER_LINE_1, "john,Secret123,true,John@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail("john");
+    User stored = storedAccount("john", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertNull(r.getErrorMessages());
+    verify(userHandler).saveUser(argThat(u -> "John@ex.com".equals(u.getEmail())), eq(true));
+    verify(cookieTokenService, times(3)).deleteTokensByUsernameAndType(eq("john"), anyString());
   }
 
   /**
@@ -523,6 +573,22 @@ public class UserImportServiceTest {
     Qualifier qualifier = UserImportService.class.getDeclaredField("cookieTokenService").getAnnotation(Qualifier.class);
     assertNotNull(qualifier);
     assertEquals(CookieTokenService.class.getName(), qualifier.value());
+  }
+
+  /**
+   * The accounts the user handler finds holding the email of the line: none,
+   * or the given logins
+   */
+  private void givenAccountsHoldingTheEmail(String... logins) throws Exception {
+    User[] holders = new User[logins.length];
+    for (int i = 0; i < logins.length; i++) {
+      holders[i] = mock(User.class);
+      when(holders[i].getUserName()).thenReturn(logins[i]);
+    }
+    ListAccess<User> found = mock(ListAccess.class);
+    when(found.getSize()).thenReturn(holders.length);
+    when(found.load(0, 1)).thenReturn(holders);
+    when(userHandler.findUsersByQuery(any(Query.class), eq(UserStatus.ANY))).thenReturn(found);
   }
 
   private User storedAccount(String login, String email, boolean internalStore) {
@@ -710,6 +776,7 @@ public class UserImportServiceTest {
     User existing = mock(User.class);
     Date now = Calendar.getInstance().getTime();
     when(existing.isInternalStore()).thenReturn(true);
+    when(existing.getEmail()).thenReturn("john@ex.com");
     when(existing.isEnabled()).thenReturn(true);
     when(existing.getCreatedDate()).thenReturn(now);
     when(existing.getLastLoginTime()).thenReturn(now);
