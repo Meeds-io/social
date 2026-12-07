@@ -90,6 +90,9 @@ public class ProfileSearchConnectorElasticsearchIT {
 
   private static final String                 INDEX      = "profile_it_" + System.currentTimeMillis();
 
+  /** Created from the mapping the platform created before the {@code emailShown} field existed */
+  private static final String                 EXISTING_INDEX = INDEX + "_existing";
+
   private static final long                   NOW        = System.currentTimeMillis();
 
   private static final HttpClient             HTTP       = HttpClient.newHttpClient();
@@ -123,6 +126,8 @@ public class ProfileSearchConnectorElasticsearchIT {
   private static final ObjectMapper           MAPPER     = new ObjectMapper();
 
   private static ProfileSearchConnector       searchConnector;
+
+  private static ProfileSearchConnector       existingIndexSearchConnector;
 
   private static ProfilePropertySetting       emailSetting;
 
@@ -167,6 +172,9 @@ public class ProfileSearchConnectorElasticsearchIT {
                                                                                             userPermissionService);
 
     send("PUT", "/" + INDEX, "{\"settings\": " + indexSettings() + ", \"mappings\": " + indexingConnector.getMapping() + "}");
+    send("PUT",
+         "/" + EXISTING_INDEX,
+         "{\"settings\": " + indexSettings() + ", \"mappings\": " + mappingWithoutEmailShown(indexingConnector) + "}");
     for (String id : identities.keySet()) {
       String document = indexingConnector.create(id).toJSON();
       if (CAT_LEGACY.equals(id)) {
@@ -175,22 +183,17 @@ public class ProfileSearchConnectorElasticsearchIT {
         document = MAPPER.writeValueAsString(legacyDocument);
       }
       send("PUT", "/" + INDEX + "/_doc/" + id + "?refresh=wait_for", document);
+      send("PUT", "/" + EXISTING_INDEX + "/_doc/" + id + "?refresh=wait_for", document);
     }
 
-    InitParams searchParams = new InitParams();
-    PropertiesParam searchProperties = new PropertiesParam();
-    searchProperties.setName("constructor.params");
-    searchProperties.setProperty("index", INDEX);
-    searchParams.addParam(searchProperties);
-    searchConnector = new ProfileSearchConnector(searchParams,
-                                                 new ElasticSearchingClient(new ElasticIndexingAuditTrail()),
-                                                 profilePropertyService,
-                                                 userPermissionService);
+    searchConnector = searchConnector(INDEX, profilePropertyService, userPermissionService);
+    existingIndexSearchConnector = searchConnector(EXISTING_INDEX, profilePropertyService, userPermissionService);
   }
 
   @AfterClass
   public static void deleteIndex() throws Exception {
     send("DELETE", "/" + INDEX, null);
+    send("DELETE", "/" + EXISTING_INDEX, null);
   }
 
   /**
@@ -293,6 +296,58 @@ public class ProfileSearchConnectorElasticsearchIT {
     assertListed(emailNameSearch("shownmail", false), ANN_SHOWN);
   }
 
+  /**
+   * An index the platform created before the {@code emailShown} field existed
+   * has no mapping for it: Elasticsearch maps it, once the profiles are
+   * indexed again, as it does any string, with the mapping's dynamic template.
+   * The viewers' searches answer on that index as on a new one.
+   */
+  @Test
+  public void testIndexCreatedBeforeTheFieldExistedAnswersEveryViewer() throws Exception {
+    assertEquals("text",
+                 MAPPER.readTree(send("GET", "/" + EXISTING_INDEX + "/_mapping", null))
+                       .get(EXISTING_INDEX)
+                       .get("mappings")
+                       .get("properties")
+                       .get(ProfileIndexingServiceConnector.EMAIL_SHOWN_FIELD)
+                       .get("type")
+                       .asString());
+
+    assertListed(existingIndexSearchConnector, emailNameSearch("shownmail", true), ANN_SHOWN);
+    assertListed(existingIndexSearchConnector, emailNameSearch("hiddenmail", true), BEN_HIDDEN);
+    assertListed(existingIndexSearchConnector, emailNameSearch("legacymail", true), CAT_LEGACY);
+    assertListed(existingIndexSearchConnector, emailCriterion("hiddenmail", true), BEN_HIDDEN);
+
+    assertListed(existingIndexSearchConnector, emailNameSearch("shownmail", false), ANN_SHOWN);
+    assertListed(existingIndexSearchConnector, emailNameSearch("hiddenmail", false));
+    assertListed(existingIndexSearchConnector, emailNameSearch("legacymail", false));
+    assertListed(existingIndexSearchConnector, emailCriterion("shownmail", false), ANN_SHOWN);
+    assertListed(existingIndexSearchConnector, emailCriterion("hiddenmail", false));
+    assertListed(existingIndexSearchConnector, emailCriterion("itemail.example", false), ANN_SHOWN);
+  }
+
+  private static ProfileSearchConnector searchConnector(String index,
+                                                        ProfilePropertyService profilePropertyService,
+                                                        UserPermissionService userPermissionService) {
+    InitParams searchParams = new InitParams();
+    PropertiesParam searchProperties = new PropertiesParam();
+    searchProperties.setName("constructor.params");
+    searchProperties.setProperty("index", index);
+    searchParams.addParam(searchProperties);
+    return new ProfileSearchConnector(searchParams,
+                                      new ElasticSearchingClient(new ElasticIndexingAuditTrail()),
+                                      profilePropertyService,
+                                      userPermissionService);
+  }
+
+  private static String mappingWithoutEmailShown(ProfileIndexingServiceConnector indexingConnector) {
+    ObjectNode mapping = (ObjectNode) MAPPER.readTree(indexingConnector.getMapping());
+    ObjectNode properties = (ObjectNode) mapping.get("properties");
+    assertTrue(properties.has(ProfileIndexingServiceConnector.EMAIL_SHOWN_FIELD));
+    properties.remove(ProfileIndexingServiceConnector.EMAIL_SHOWN_FIELD);
+    return MAPPER.writeValueAsString(mapping);
+  }
+
   private static List<String> emailShownIds(String value) throws Exception {
     String idsClause = "{\"ids\": {\"values\": [\"" + ANN_SHOWN + "\", \"" + BEN_HIDDEN + "\", \"" + CAT_LEGACY + "\"]}}";
     String body = value == null ?
@@ -338,9 +393,13 @@ public class ProfileSearchConnectorElasticsearchIT {
   }
 
   private static void assertListed(ProfileFilter filter, String... expectedIds) {
-    List<String> listed = searchConnector.search(null, filter, null, 0, 20);
+    assertListed(searchConnector, filter, expectedIds);
+  }
+
+  private static void assertListed(ProfileSearchConnector connector, ProfileFilter filter, String... expectedIds) {
+    List<String> listed = connector.search(null, filter, null, 0, 20);
     assertEquals(List.of(expectedIds).stream().sorted().toList(), listed.stream().sorted().toList());
-    assertEquals(expectedIds.length, searchConnector.count(null, filter, null));
+    assertEquals(expectedIds.length, connector.count(null, filter, null));
   }
 
   /**
