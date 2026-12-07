@@ -466,7 +466,7 @@ public class UserRest implements ResourceContainer, Startable {
                            String expand) throws Exception {
 
     String username = request.getRemoteUser();
-    boolean isAdministrator = userACL.getSuperUser().equals(username) || RestUtils.isMemberOfAdminGroup();
+    boolean isAdministrator = userACL.isAdministrator(ConversationState.getCurrent().getIdentity());
     boolean isGroupsManager = CollectionUtils.isNotEmpty(groupIds) && RestUtils.isOrganizationalUnitsManager(groupIds);
     if (!isAdministrator && CollectionUtils.isNotEmpty(groupIds) && !isGroupsManager) {
       throw new WebApplicationException(Response.Status.FORBIDDEN);
@@ -677,7 +677,7 @@ public class UserRest implements ResourceContainer, Startable {
         throw new WebApplicationException(Response.Status.BAD_REQUEST);
       }
 
-      boolean isAdministrator = userACL.getSuperUser().equals(userId) || RestUtils.isMemberOfAdminGroup();
+      boolean isAdministrator = userACL.isAdministrator(ConversationState.getCurrent().getIdentity());
       if (!isAdministrator
           && userType != null
           && !userType.equals(INTERNAL)) {
@@ -1031,8 +1031,7 @@ public class UserRest implements ResourceContainer, Startable {
                                  String email) throws JSONException {
     User user = getUserByEmail(email);
     Identity identity = user == null ? null : identityManager.getOrCreateUserIdentity(user.getUserName());
-    String username = ConversationState.getCurrent().getIdentity().getUserId();
-    boolean isAdministrator = userACL.getSuperUser().equals(username) || RestUtils.isMemberOfAdminGroup();
+    boolean isAdministrator = userACL.isAdministrator(ConversationState.getCurrent().getIdentity());
     if (identity == null || (!isAdministrator && !EntityBuilder.isEmailShown(Long.parseLong(identity.getId())))) {
       return Response.ok().entity("{\"id\":\"" + null + "\"}").cacheControl(NO_STORE_CACHE_CONTROL).build();
     }
