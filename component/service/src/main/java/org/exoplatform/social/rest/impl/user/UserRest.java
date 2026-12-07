@@ -1032,7 +1032,9 @@ public class UserRest implements ResourceContainer, Startable {
                                  String email) throws JSONException {
     User user = getUserByEmail(email);
     Identity identity = user == null ? null : identityManager.getOrCreateUserIdentity(user.getUserName());
-    if (identity == null || !EntityBuilder.isEmailShown(Long.parseLong(identity.getId()))) {
+    String username = ConversationState.getCurrent().getIdentity().getUserId();
+    boolean isAdministrator = userACL.getSuperUser().equals(username) || RestUtils.isMemberOfAdminGroup();
+    if (identity == null || (!isAdministrator && !EntityBuilder.isEmailShown(Long.parseLong(identity.getId())))) {
       return Response.ok().entity("{\"id\":\"" + null + "\"}").cacheControl(NO_STORE_CACHE_CONTROL).build();
     }
 

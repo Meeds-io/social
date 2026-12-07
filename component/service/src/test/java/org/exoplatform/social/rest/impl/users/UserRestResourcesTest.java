@@ -3930,6 +3930,17 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       profilePropertyService.showPropertySetting(johnId, emailSettingId);
       shown = service("GET", getURLResource("users/email/" + johnAddress), "", null, null);
       assertTrue(String.valueOf(shown.getEntity()).contains("\"remoteId\":\"john\""));
+
+      // an administrator resolves every address, the hidden ones and the ones
+      // the platform does not display included
+      startSessionAs("root", true);
+      displayUserEmail(emailSetting, false, false);
+      profilePropertyService.hidePropertySetting(johnId, emailSettingId);
+      shown = service("GET", getURLResource("users/email/" + johnAddress), "", null, null);
+      assertEquals(200, shown.getStatus());
+      assertTrue(String.valueOf(shown.getEntity()).contains("\"remoteId\":\"john\""));
+      assertNotStored(shown);
+      assertSameAnswer(unknown, service("GET", getURLResource("users/email/nobody.known@platform.com"), "", null, null));
     } finally {
       profilePropertyService.showPropertySetting(johnId, emailSettingId);
       displayUserEmail(emailSetting, storedActive, storedVisible);
