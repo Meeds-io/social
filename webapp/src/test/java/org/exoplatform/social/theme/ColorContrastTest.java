@@ -38,7 +38,7 @@ import io.meeds.portal.theme.util.ThemeColorCalculator;
 /**
  * The theme editor's live contrast feedback (styling-inputs
  * {@code ColorContrast.js}) is a copy of the server's calculator, which the
- * stylesheet and the mails use: the constants they share are read from the
+ * stylesheet uses: the constants they share are read from the
  * script and compared with {@link ThemeColorCalculator}, and the script's
  * luminance, contrast ratio and Auto choice, evaluated with the constants and
  * the comparison read from it, give the server's ratio and Auto text colour on
