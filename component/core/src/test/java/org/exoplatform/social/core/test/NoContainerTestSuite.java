@@ -95,6 +95,7 @@ import io.meeds.social.space.template.plugin.translation.SpaceTemplateTranslatio
 import io.meeds.social.space.template.service.SpaceTemplateServiceTest;
 import io.meeds.social.space.template.storage.SpaceTemplateStorageTest;
 import io.meeds.social.upgrade.HiddenPositionReindexUpgradePluginTest;
+import io.meeds.social.upgrade.ProfileEmailShownReindexUpgradePluginTest;
 import io.meeds.social.upgrade.SpaceNavigationIconUpgradePluginTest;
 import io.meeds.social.user.plugin.UserAclPluginTest;
 import io.meeds.social.timezone.service.UserTimeZoneServiceTest;
@@ -153,6 +154,7 @@ import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKeyTest;
     ActivitySearchConnectorTest.class,
     SpaceNavigationIconUpgradePluginTest.class,
     HiddenPositionReindexUpgradePluginTest.class,
+    ProfileEmailShownReindexUpgradePluginTest.class,
     AuthorizationManagerTest.class,
     SpaceAdministrationServiceTest.class,
     SpaceCategoryServiceTest.class,

@@ -510,7 +510,8 @@ public class UserRest implements ResourceContainer, Startable {
     } else if (exportFile) {
       UserExportFilter userExportFilter = new UserExportFilter(q,
                                                                includeUsers,
-                                                               searchEmail && isAdministrator,
+                                                               searchEmail,
+                                                               isAdministrator,
                                                                searchUsername,
                                                                status,
                                                                userType,
@@ -556,7 +557,8 @@ public class UserRest implements ResourceContainer, Startable {
       Identity target = identityManager.getOrCreateUserIdentity(username);
       ProfileFilter filter = new ProfileFilter();
       filter.setName(q == null || q.isEmpty() ? "" : q);
-      filter.setSearchEmail(searchEmail && isAdministrator);
+      filter.setSearchEmail(searchEmail);
+      filter.setSearchHiddenEmail(isAdministrator);
       filter.setSearchUserName(searchUsername);
       filter.setEnabled(!isDisabled);
       Set<String> allGroupIds = new LinkedHashSet<>();
@@ -686,6 +688,7 @@ public class UserRest implements ResourceContainer, Startable {
       ProfileFilter filter = new ProfileFilter();
       filter.setName(q == null || q.isEmpty() ? "" : q);
       filter.setSearchEmail(isAdministrator);
+      filter.setSearchHiddenEmail(isAdministrator);
       if (filterType.equals("all")) {
         filter.setEnabled(!isDisabled);
         if (!isDisabled) {

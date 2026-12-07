@@ -48,6 +48,9 @@ public class SocialUserSearchServiceImpl extends UserSearchServiceImpl {
     ProfileFilter profileFilter = new ProfileFilter();
     profileFilter.setName(term);
     profileFilter.setSearchEmail(true);
+    // an organization-level search made without a viewer, whose callers list
+    // users for administrators: it matches every address
+    profileFilter.setSearchHiddenEmail(true);
     profileFilter.setSorting(new Sorting(Sorting.SortBy.TITLE, Sorting.OrderBy.ASC));
     return new UserFilterListAccess(organizationService, identityStorage, profileFilter);
   }

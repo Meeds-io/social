@@ -188,6 +188,27 @@ public class UserExportServiceTest {
 
   @Test
   @SneakyThrows
+  public void testExportCarriesTheEmailSearchScopeOfItsFilter() {
+    ArgumentCaptor<ProfileFilter> filterCaptor = ArgumentCaptor.forClass(ProfileFilter.class);
+    when(identityManager.getIdentitiesByProfileFilter(eq(OrganizationIdentityProvider.NAME),
+                                                      filterCaptor.capture(),
+                                                      eq(true))).thenReturn(identityListAccess);
+    when(identityListAccess.load(0, 10)).thenReturn(new Identity[0]);
+
+    for (boolean everyAddress : new boolean[] { true, false }) {
+      UserExportFilter filter = new UserExportFilter();
+      filter.setQuery("john@example.com");
+      filter.setSearchEmail(true);
+      filter.setSearchHiddenEmail(everyAddress);
+      service.exportUsers(filter, TEST_USER1, prepareExportResult());
+
+      assertTrue(filterCaptor.getValue().isSearchEmail());
+      assertEquals(everyAddress, filterCaptor.getValue().isSearchHiddenEmail());
+    }
+  }
+
+  @Test
+  @SneakyThrows
   public void testDownloadUsersExportSuccess() {
     UserExportResult result = new UserExportResult();
     result.setUsername(TEST_USER1);

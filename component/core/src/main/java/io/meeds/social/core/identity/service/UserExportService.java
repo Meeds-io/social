@@ -314,6 +314,7 @@ public class UserExportService {
     String filterText = userExportFilter.getQuery();
     filter.setName(filterText == null || filterText.isEmpty() ? "" : filterText);
     filter.setSearchEmail(userExportFilter.isSearchEmail());
+    filter.setSearchHiddenEmail(userExportFilter.isSearchHiddenEmail());
     filter.setSearchUserName(userExportFilter.isSearchUsername());
     filter.setEnabled(!userExportFilter.isDisabled());
     String userType = userExportFilter.getUserType();

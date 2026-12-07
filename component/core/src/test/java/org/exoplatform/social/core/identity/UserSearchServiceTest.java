@@ -32,12 +32,15 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
+import org.mockito.ArgumentCaptor;
+
 import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
 import org.exoplatform.services.organization.OrganizationService;
 import org.exoplatform.services.organization.User;
 import org.exoplatform.services.organization.UserHandler;
+import org.exoplatform.services.organization.UserStatus;
 import org.exoplatform.services.organization.idm.UserImpl;
 import org.exoplatform.services.organization.search.UserSearchService;
 import org.exoplatform.social.core.identity.model.Identity;
@@ -124,5 +127,24 @@ public class UserSearchServiceTest extends TestCase {
     }
     verify(identityStorageMock, atLeast(1)).getIdentitiesByProfileFilterCount(anyString(), any());
     verify(identityStorageMock, atLeast(1)).getIdentitiesByProfileFilter(anyString(), any(), anyLong(), anyLong(), anyBoolean());
+  }
+
+  /**
+   * The organization-level search has no viewer and lists users for
+   * administrators: it matches the e-mail address of every user, the ones
+   * their owners hide included
+   */
+  public void testSearchMatchesEveryEmailAddress() throws Exception {
+    IdentityStorage identityStorageMock = mock(IdentityStorage.class);
+    OrganizationService orgSrvMock = mock(OrganizationService.class);
+    ArgumentCaptor<ProfileFilter> filterCaptor = ArgumentCaptor.forClass(ProfileFilter.class);
+    when(identityStorageMock.getIdentitiesForMentionsCount(eq(OrganizationIdentityProvider.NAME),
+                                                           filterCaptor.capture(),
+                                                           any())).thenReturn(0);
+
+    new SocialUserSearchServiceImpl(orgSrvMock, identityStorageMock).searchUsers("john@example.com", UserStatus.ENABLED).getSize();
+
+    assertTrue(filterCaptor.getValue().isSearchEmail());
+    assertTrue(filterCaptor.getValue().isSearchHiddenEmail());
   }
 }

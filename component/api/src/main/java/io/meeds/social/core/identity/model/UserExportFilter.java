@@ -35,6 +35,12 @@ public class UserExportFilter {
 
   private boolean      searchEmail;
 
+  /**
+   * Whether the e-mail search matches every address, the hidden ones included:
+   * set for an administrator only
+   */
+  private boolean      searchHiddenEmail;
+
   private boolean      searchUsername;
 
   private String       status;
