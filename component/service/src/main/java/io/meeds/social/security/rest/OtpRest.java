@@ -21,9 +21,11 @@ package io.meeds.social.security.rest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.annotation.Secured;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -49,13 +51,14 @@ public class OtpRest {
   @Autowired
   private OtpService otpService;
 
-  @GetMapping
+  @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
   @Secured("users")
   @ResponseStatus(code = HttpStatus.NO_CONTENT)
-  @Operation(summary = "Sends an OTP code using the designated method (email, app ...)", method = "GET")
+  @Operation(summary = "Sends an OTP code using the designated method (email, app ...)", method = "POST")
   @ApiResponses(value = {
     @ApiResponse(responseCode = "204", description = "Request fullfilled"),
     @ApiResponse(responseCode = "400", description = "The method does not send its code through this endpoint"),
+    @ApiResponse(responseCode = "415", description = "The request is not sent as application/json"),
     @ApiResponse(responseCode = "429", description = "An OTP code was already sent recently, retry later"),
   })
   public void sendOtpCode(HttpServletRequest request,
