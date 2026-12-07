@@ -62,6 +62,8 @@ import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.profile.ProfileFilter;
+import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
+import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 import org.exoplatform.social.core.search.Sorting;
 import org.exoplatform.social.core.space.SpaceUtils;
 
@@ -98,6 +100,9 @@ public class UserExportService {
 
   @Autowired
   private UserACL                         userAcl;
+
+  @Autowired
+  private ProfilePropertyService          profilePropertyService;
 
   private ExecutorService                 exportExecutorService;
 
@@ -141,7 +146,8 @@ public class UserExportService {
   /**
    * Starts the export of users. An administrator exports any user; any other
    * user exports only members of the groups they manage as an Organizational
-   * Unit manager.
+   * Unit manager, who gets the e-mail addresses the people directory shows
+   * them only.
    *
    * @param exportFilter the users to export
    * @param username the user requesting the export
@@ -188,6 +194,7 @@ public class UserExportService {
     int limit = PAGINATION_PAGE_SIZE;
     File file = new File(exportResult.retrieveExportPath());
     Set<String> exportedGroupIds = getExportedGroupIds(exportFilter);
+    boolean administrator = isAdministrator(username);
 
     OutputStream outputStream = new FileOutputStream(file);
     try (PrintWriter writer = new PrintWriter(outputStream, true, StandardCharsets.UTF_8);) {
@@ -205,7 +212,7 @@ public class UserExportService {
                                        userName,
                                        identity.getProfile().getProperty(Profile.FIRST_NAME),
                                        identity.getProfile().getProperty(Profile.LAST_NAME),
-                                       identity.getProfile().getEmail(),
+                                       getEmailToExport(identity, username, administrator),
                                        identity.isEnable() ? "TRUE" : "FALSE",
                                        identity.isExternal() ? GUEST : INTERNAL,
                                        getGroupsToExport(userName,
@@ -277,6 +284,29 @@ public class UserExportService {
 
   private boolean isAdministrator(String username) {
     return userAcl.isAdministrator(userAcl.getUserIdentity(username));
+  }
+
+  /**
+   * The e-mail address a row of the export gives. An administrator, and the
+   * owner of the address, get it whatever its settings; any other exporter
+   * gets it only while the people directory shows it to them: the platform
+   * displays e-mail addresses (the e-mail property is active and visible) and
+   * its owner did not hide theirs. The column is empty otherwise.
+   */
+  private String getEmailToExport(Identity identity, String username, boolean administrator) {
+    if (administrator || StringUtils.equals(identity.getRemoteId(), username) || isEmailShown(identity)) {
+      return identity.getProfile().getEmail();
+    }
+    return StringUtils.EMPTY;
+  }
+
+  private boolean isEmailShown(Identity identity) {
+    ProfilePropertySetting emailSetting = profilePropertyService.getProfileSettingByName(Profile.EMAIL);
+    return emailSetting != null
+           && emailSetting.isActive()
+           && emailSetting.isVisible()
+           && !profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(identity.getId()))
+                                     .contains(emailSetting.getId());
   }
 
   private boolean canListMembers(List<String> groupIds, String username) {

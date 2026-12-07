@@ -74,6 +74,8 @@ import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.profile.ProfileFilter;
+import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
+import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 import org.exoplatform.social.core.space.SpaceUtils;
 
 import io.meeds.social.core.identity.model.UserExportFilter;
@@ -126,6 +128,12 @@ public class UserExportServiceTest {
 
   private static final String                        SPACE_GROUP        = "/spaces/team";
 
+  private static final String                        MEMBER_IDENTITY_ID = "5";
+
+  private static final long                          EMAIL_PROPERTY_ID  = 7L;
+
+  private static final long                          OTHER_PROPERTY_ID  = 8L;
+
   @Mock
   private IdentityManager                            identityManager;
 
@@ -137,6 +145,9 @@ public class UserExportServiceTest {
 
   @Mock
   private UserACL                                    userAcl;
+
+  @Mock
+  private ProfilePropertyService                     profilePropertyService;
 
   @Mock
   private MembershipHandler                          membershipHandler;
@@ -175,6 +186,7 @@ public class UserExportServiceTest {
   @Test
   @SneakyThrows
   public void testExportUsersWritesCsv() {
+    viewerIsAdministrator(TEST_USER1);
     UserExportFilter filter = new UserExportFilter();
     filter.setSortField("title");
     filter.setSortDirection("desc");
@@ -459,6 +471,7 @@ public class UserExportServiceTest {
   @Test
   @SneakyThrows
   public void testGetUsersDisabledQuerySearch() {
+    viewerIsAdministrator(TEST_USER1);
     UserExportFilter filter = new UserExportFilter();
     filter.setDisabled(true);
     filter.setQuery(QUERY_TERM);
@@ -506,6 +519,7 @@ public class UserExportServiceTest {
   @Test
   @SneakyThrows
   public void testExportIncludedUsers() {
+    viewerIsAdministrator(TEST_USER1);
     UserExportFilter filter = new UserExportFilter();
     filter.setIncludeUsers(Collections.singletonList(TEST_USER2));
     filter.setUserType(EXTERNAL_USER_TYPE);
@@ -539,6 +553,7 @@ public class UserExportServiceTest {
   @Test
   @SneakyThrows
   public void testExportGroupMembersRestrictsGroupsColumn() {
+    viewerIsAdministrator(TEST_USER1);
     UserExportFilter filter = new UserExportFilter();
     filter.setGroupIds(List.of(ORGANIZATION_GROUP));
     filter.setIncludeInheritedMemberships(true);
@@ -592,6 +607,7 @@ public class UserExportServiceTest {
   @Test
   @SneakyThrows
   public void testExportGroupDirectMembersRestrictsGroupsColumnToExportedGroup() {
+    viewerIsAdministrator(TEST_USER1);
     UserExportFilter filter = new UserExportFilter();
     filter.setGroupIds(List.of(ORGANIZATION_GROUP));
 
@@ -628,6 +644,114 @@ public class UserExportServiceTest {
       String line = reader.readLine();
       assertTrue(header.contains(USER_NAME_FIELD));
       assertEquals(EXPORTED_DIRECT_GROUP_MEMBER_LINE, line);
+    }
+  }
+
+  /**
+   * The e-mail column of an export is what the people directory shows to the
+   * exporter: an administrator, and the owner of an address, get it whatever
+   * its settings, while any other exporter gets it only when the platform
+   * displays e-mail addresses and its owner did not hide theirs
+   */
+  @Test
+  public void testManagerExportGivesTheEmailItsOwnerDidNotHide() {
+    assertEquals(exportedMemberLine(EMAIL),
+                 exportMemberRow(MANAGER, false, emailSetting(true, true), List.of(OTHER_PROPERTY_ID)));
+  }
+
+  @Test
+  public void testManagerExportLeavesEmptyTheEmailItsOwnerHid() {
+    assertEquals(exportedMemberLine(""),
+                 exportMemberRow(MANAGER, false, emailSetting(true, true), List.of(OTHER_PROPERTY_ID, EMAIL_PROPERTY_ID)));
+  }
+
+  @Test
+  public void testManagerExportLeavesEmptyTheEmailWhileThePropertyIsInactive() {
+    assertEquals(exportedMemberLine(""),
+                 exportMemberRow(MANAGER, false, emailSetting(false, true), Collections.emptyList()));
+  }
+
+  @Test
+  public void testManagerExportLeavesEmptyTheEmailWhileThePropertyIsNotVisible() {
+    assertEquals(exportedMemberLine(""),
+                 exportMemberRow(MANAGER, false, emailSetting(true, false), Collections.emptyList()));
+  }
+
+  @Test
+  public void testManagerExportLeavesEmptyTheEmailWhenThePlatformHasNoEmailProperty() {
+    assertEquals(exportedMemberLine(""),
+                 exportMemberRow(MANAGER, false, null, Collections.emptyList()));
+  }
+
+  @Test
+  public void testAdministratorExportGivesEveryEmail() {
+    assertEquals(exportedMemberLine(EMAIL),
+                 exportMemberRow(TEST_USER1, true, emailSetting(false, false), List.of(EMAIL_PROPERTY_ID)));
+  }
+
+  @Test
+  public void testExporterOwnRowGivesItsEmail() {
+    assertEquals(exportedMemberLine(EMAIL),
+                 exportMemberRow(TEST_USER2, false, emailSetting(true, true), List.of(EMAIL_PROPERTY_ID)));
+  }
+
+  private String exportedMemberLine(String email) {
+    return String.format("%s,%s,%s,%s,TRUE,Internal,%s", TEST_USER2, FIRST_NAME, LAST_NAME, email, ORGANIZATION_GROUP);
+  }
+
+  private ProfilePropertySetting emailSetting(boolean active, boolean visible) {
+    ProfilePropertySetting emailSetting = new ProfilePropertySetting();
+    emailSetting.setId(EMAIL_PROPERTY_ID);
+    emailSetting.setPropertyName(Profile.EMAIL);
+    emailSetting.setActive(active);
+    emailSetting.setVisible(visible);
+    return emailSetting;
+  }
+
+  /**
+   * Exports the one member of a group, john, as the exporter, and returns the
+   * row written for him
+   */
+  @SneakyThrows
+  private String exportMemberRow(String exporter,
+                                 boolean administrator,
+                                 ProfilePropertySetting emailSetting,
+                                 List<Long> hiddenPropertyIds) {
+    if (administrator) {
+      viewerIsAdministrator(exporter);
+    }
+    UserExportFilter filter = new UserExportFilter();
+    filter.setGroupIds(List.of(ORGANIZATION_GROUP));
+
+    Identity identity = mock(Identity.class);
+    Profile profile = mock(Profile.class);
+    when(identity.getRemoteId()).thenReturn(TEST_USER2);
+    when(identity.getProfile()).thenReturn(profile);
+    when(profile.getProperty(Profile.FIRST_NAME)).thenReturn(FIRST_NAME);
+    when(profile.getProperty(Profile.LAST_NAME)).thenReturn(LAST_NAME);
+    when(identity.isEnable()).thenReturn(true);
+    when(identity.isExternal()).thenReturn(false);
+    lenient().when(profile.getEmail()).thenReturn(EMAIL);
+    lenient().when(identity.getId()).thenReturn(MEMBER_IDENTITY_ID);
+    lenient().when(profilePropertyService.getProfileSettingByName(Profile.EMAIL)).thenReturn(emailSetting);
+    lenient().when(profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(MEMBER_IDENTITY_ID)))
+             .thenReturn(hiddenPropertyIds);
+
+    when(identityManager.getIdentitiesByProfileFilter(eq(OrganizationIdentityProvider.NAME),
+                                                      any(ProfileFilter.class),
+                                                      eq(true))).thenReturn(identityListAccess);
+    when(identityListAccess.load(0, 10)).thenReturn(new Identity[] { identity });
+
+    Membership groupMembership = mock(Membership.class);
+    when(groupMembership.getGroupId()).thenReturn(ORGANIZATION_GROUP);
+    when(membershipHandler.findMembershipsByUser(TEST_USER2, false)).thenReturn(List.of(groupMembership));
+
+    UserExportResult exportResult = prepareExportResult();
+    service.exportUsers(filter, exporter, exportResult);
+    try (InputStream in = new FileInputStream(exportResult.retrieveExportPath())) {
+      BufferedReader reader = new BufferedReader(new InputStreamReader(in));
+      reader.readLine();
+      return reader.readLine();
     }
   }
 
