@@ -59,7 +59,6 @@ export default {
     resolveToken: 0,
     // the resolves in flight: the Theme Edition drawer is aria-busy until the last of them answered
     pendingResolves: 0,
-    resolving: false,
     // shared with the area drawers: what a row needs to show its state
     session: {
       version: 'light',
@@ -74,6 +73,11 @@ export default {
       draftChanged: false,
     },
   }),
+  computed: {
+    resolving() {
+      return this.pendingResolves > 0;
+    },
+  },
   created() {
     this.restoreHandlers = {};
     STYLE_UPDATES.forEach(event => this.$root.$on(event, this.styleChanged));
@@ -167,13 +171,12 @@ export default {
       const stored = this.stored.find(item => item.id === this.draft.id)?.settings;
       const token = ++this.resolveToken;
       this.pendingResolves++;
-      this.resolving = true;
       // an answer to an older draft is dropped
       return this.$themeService.resolve(toResolvePayload(this.draft, stored))
         .then(resolved => token === this.resolveToken && (this.session.resolved = resolved))
         .catch(() => token === this.resolveToken && (this.session.resolved = null))
         .finally(() => {
-          this.resolving = --this.pendingResolves > 0;
+          this.pendingResolves--;
         });
     },
     // the resolved values (the Auto colors and the restore state of the rows) follow the edits, without restarting the
