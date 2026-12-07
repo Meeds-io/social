@@ -17,6 +17,8 @@
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
+import {decodeBeginning, readBeginningBytes} from './FileReading.js';
+
 /**
  * The most bytes of a Markdown file the preview reads: a longer file shows
  * its beginning, with a note and the download link (EXO-94929). The renderer
@@ -98,59 +100,8 @@ export function loadRenderer() {
  *          whether the file goes on beyond it
  */
 export async function readBeginning(url, limit = MARKDOWN_PREVIEW_MAX_BYTES) {
-  const response = await fetch(url, {credentials: 'include'});
-  if (!response.ok) {
-    throw new Error(`Error ${response.status} while reading the file`);
-  }
-  const decoder = new TextDecoder('utf-8');
-  const state = {text: '', read: 0, truncated: false};
-  if (response.body?.getReader) {
-    await readChunks(response.body.getReader(), decoder, limit, state);
-  } else {
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    state.truncated = bytes.length > limit;
-    state.text = decoder.decode(state.truncated ? bytes.subarray(0, limit) : bytes, {stream: true});
-  }
-  const truncated = state.truncated;
-  let text = state.text + (truncated ? '' : decoder.decode());
-  if (truncated) {
-    const lastLineBreak = text.lastIndexOf('\n');
-    text = lastLineBreak > 0 ? text.substring(0, lastLineBreak + 1) : text;
-  }
-  return {text, truncated};
-}
-
-/**
- * Reads a stream chunk after chunk, decoding each one, until it ends or the
- * limit is reached. Once the limit is reached, the stream is cancelled, so
- * that the rest of the file is not transferred.
- *
- * @param {ReadableStreamDefaultReader} reader the response body's reader
- * @param {TextDecoder} decoder the UTF-8 decoder, used in stream mode
- * @param {number} limit the most bytes read
- * @param {{text: string, read: number, truncated: boolean}} state the text
- *          decoded so far, the bytes read and whether the file was cut,
- *          updated in place
- * @returns {Promise<void>} resolved once the stream ended or was cut
- */
-function readChunks(reader, decoder, limit, state) {
-  return reader.read().then(({done, value}) => {
-    if (done) {
-      return;
-    }
-    const remaining = limit - state.read;
-    if (value.length > remaining) {
-      state.text += decoder.decode(value.subarray(0, remaining), {stream: true});
-      state.truncated = true;
-      reader.cancel().catch(() => {
-        // the bytes needed are read; a failed cancel changes nothing shown
-      });
-      return;
-    }
-    state.text += decoder.decode(value, {stream: true});
-    state.read += value.length;
-    return readChunks(reader, decoder, limit, state);
-  });
+  const {bytes, truncated} = await readBeginningBytes(url, limit);
+  return {text: decodeBeginning(bytes, truncated), truncated};
 }
 
 /**
