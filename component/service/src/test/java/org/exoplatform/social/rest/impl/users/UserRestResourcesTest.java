@@ -4065,11 +4065,11 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   }
 
   /**
-   * The users export is requested by an administrator, or by an organizational
-   * unit manager for the groups they manage: any other viewer is refused,
-   * and no export starts
+   * The service decides who may export which users: a viewer it refuses gets
+   * a 403 and any other receives the export, the request reaching the service
+   * as asked
    */
-  public void testExportIsRefusedToViewersWhoAreNeitherAdministratorsNorOrganizationalUnitManagers() throws Exception {
+  public void testExportIsForbiddenWhenTheServiceRefusesIt() throws Exception {
     AclPlugin previousAclPlugin = userACL.hasAclPlugin(GroupAclPlugin.OBJECT_TYPE) ?
                                                                                    userACL.getAclPlugin(GroupAclPlugin.OBJECT_TYPE) :
                                                                                    null;
@@ -4090,27 +4090,25 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       }
     });
     clearInvocations(userExportService);
+    when(userExportService.exportUsers(any(UserExportFilter.class), eq("demo"))).thenThrow(new IllegalAccessException());
     try {
-      // a user who manages no group
       startSessionAs("demo");
-      for (String path : List.of("users?export=true",
-                                 "users?q=jo&searchEmail=true&export=true",
-                                 "users?groupId=/platform/users&export=true",
-                                 "users?includeUser=john&export=true")) {
-        assertEquals(path, 403, service("GET", getURLResource(path), "", null, null, "demo").getStatus());
-      }
+      assertEquals(403,
+                   service("GET", getURLResource("users?q=jo&searchEmail=true&export=true"), "", null, null, "demo").getStatus());
+      verify(userExportService).exportUsers(any(UserExportFilter.class), eq("demo"));
+
+      // a group the viewer does not manage is refused before the export
+      startSessionAs("john");
+      clearInvocations(userExportService);
+      assertEquals(403,
+                   service("GET",
+                           getURLResource("users?groupId=/platform/administrators&export=true"),
+                           "",
+                           null,
+                           null,
+                           "john").getStatus());
       verifyNoInteractions(userExportService);
 
-      // an organizational unit manager: the export of the groups they manage
-      // only, whatever else the request asks
-      startSessionAs("john");
-      for (String path : List.of("users?export=true",
-                                 "users?q=jo&searchEmail=true&export=true",
-                                 "users?groupId=/platform/administrators&export=true",
-                                 "users?groupId=/platform/users&groupId=/platform/administrators&export=true")) {
-        assertEquals(path, 403, service("GET", getURLResource(path), "", null, null, "john").getStatus());
-      }
-      verifyNoInteractions(userExportService);
       assertEquals(200,
                    service("GET",
                            getURLResource("users?groupId=/platform/users&q=jo&searchEmail=true&export=true"),
@@ -4122,16 +4120,6 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       verify(userExportService).exportUsers(exportFilter.capture(), eq("john"));
       assertEquals(List.of("/platform/users"), exportFilter.getValue().getGroupIds());
       assertTrue(exportFilter.getValue().isSearchEmail());
-      assertFalse(exportFilter.getValue().isSearchHiddenEmail());
-
-      // an administrator: any export, matching every address
-      clearInvocations(userExportService);
-      startSessionAs("root", true);
-      assertEquals(200,
-                   service("GET", getURLResource("users?q=jo&searchEmail=true&export=true"), "", null, null, "root").getStatus());
-      verify(userExportService).exportUsers(exportFilter.capture(), eq("root"));
-      assertTrue(exportFilter.getValue().isSearchEmail());
-      assertTrue(exportFilter.getValue().isSearchHiddenEmail());
     } finally {
       if (previousAclPlugin != null) {
         userACL.addAclPlugin(previousAclPlugin);

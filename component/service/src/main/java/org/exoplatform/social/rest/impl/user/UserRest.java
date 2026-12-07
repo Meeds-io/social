@@ -508,13 +508,9 @@ public class UserRest implements ResourceContainer, Startable {
         return Response.status(Response.Status.NOT_FOUND).entity(UPLOAD_ID_PROGRESS_NOT_FOUND).build();
       }
     } else if (exportFile) {
-      if (!isAdministrator && !isGroupsManager) {
-        throw new WebApplicationException(Response.Status.FORBIDDEN);
-      }
       UserExportFilter userExportFilter = new UserExportFilter(q,
                                                                includeUsers,
                                                                searchEmail,
-                                                               isAdministrator,
                                                                searchUsername,
                                                                status,
                                                                userType,
@@ -527,8 +523,12 @@ public class UserRest implements ResourceContainer, Startable {
                                                                excludeCurrentUser,
                                                                sortField,
                                                                sortDirection);
-      UserExportResult exportResult = userExportService.exportUsers(userExportFilter, username);
-      return Response.ok(exportResult).type(RestUtils.getJsonMediaType()).build();
+      try {
+        UserExportResult exportResult = userExportService.exportUsers(userExportFilter, username);
+        return Response.ok(exportResult).type(RestUtils.getJsonMediaType()).build();
+      } catch (IllegalAccessException e) {
+        throw new WebApplicationException(Response.Status.FORBIDDEN);
+      }
     }
     offset = offset > 0 ? offset : RestUtils.getOffset(uriInfo);
     limit = limit > 0 ? limit : RestUtils.getLimit(uriInfo);
