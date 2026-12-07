@@ -375,10 +375,13 @@ public class UserImportService {
     boolean emailChanged = existingUser != null && !StringUtils.equals(existingUser.getEmail(), user.getEmail());
     if (emailChanged) {
       if (!existingUser.isInternalStore()) {
-        // The directory's email would overwrite this one at the next
-        // synchronization: nothing of the line is written
-        userImportResult.addErrorMessage(userName, EMAIL_EXTERNAL_STORE_ERROR);
-        return userName;
+        if (!StringUtils.equalsIgnoreCase(existingUser.getEmail(), user.getEmail())) {
+          // The directory's email would overwrite this one at the next
+          // synchronization: nothing of the line is written. A change of
+          // letter case alone names the same address and is imported.
+          userImportResult.addErrorMessage(userName, EMAIL_EXTERNAL_STORE_ERROR);
+          return userName;
+        }
       } else if (isEmailAlreadyExists(existingUser.getUserName(), user.getEmail())) {
         // The email of another account, the stored login being the one of the
         // account itself whatever its spelling in the line: nothing of the

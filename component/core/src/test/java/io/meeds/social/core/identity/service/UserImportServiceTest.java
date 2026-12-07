@@ -504,6 +504,25 @@ public class UserImportServiceTest {
   }
 
   /**
+   * A line that writes a directory account's email in another letter case
+   * names the same address: it is imported, and since the stored value
+   * changes, the links and tokens end as for any email change
+   */
+  @Test
+  public void testImportUsersUpdatesADirectoryAccountWhoseEmailChangesCaseOnly() throws Exception {
+    File f = csv("directoryCase.csv", HEADER_LINE_1, "john,Secret123,true,John@Ex.com,Johnny,Doe");
+    User stored = storedAccount("john", "john@ex.com", false);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertNull(r.getErrorMessages());
+    verify(userHandler).saveUser(argThat(u -> "John@Ex.com".equals(u.getEmail())), eq(true));
+    verify(cookieTokenService, times(3)).deleteTokensByUsernameAndType(eq("john"), anyString());
+  }
+
+  /**
    * A line that keeps a directory account's email is imported as before: no
    * error, and no link nor token ends
    */
