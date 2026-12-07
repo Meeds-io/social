@@ -4049,7 +4049,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                                                                         null,
                                                                         null,
                                                                         viewer)));
-        assertEquals(List.of(searchScope(administrator, administrator)),
+        assertEquals(List.of(searchScope(false, administrator)),
                      getEmailSearchScopeOfProfileSearches(profileSearchConnector,
                                                           viewer,
                                                           administrator,

@@ -690,7 +690,6 @@ public class UserRest implements ResourceContainer, Startable {
       int totalSize = 0;
       ProfileFilter filter = new ProfileFilter();
       filter.setName(q == null || q.isEmpty() ? "" : q);
-      filter.setSearchEmail(isAdministrator);
       filter.setSearchHiddenEmail(isAdministrator);
       if (filterType.equals("all")) {
         filter.setEnabled(!isDisabled);
