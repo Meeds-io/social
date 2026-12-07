@@ -17,6 +17,8 @@
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
+import {TEXT_PREVIEW_FILE_EXTENSIONS} from './js/TextPreview.js';
+
 extensionRegistry.registerExtension('Preview', 'previewExtensions', {
   id: 'image-preview',
   fileType: 'image',
@@ -36,6 +38,19 @@ extensionRegistry.registerExtension('Preview', 'previewExtensions', {
   rank: 15,
   componentOptions: {
     vueComponent: Vue.options.components['attachments-markdown-preview'],
+  },
+});
+
+// A plain text file (.txt, .log, .csv, .json…) is stored under many
+// mimetypes, so only its name's extension selects this preview (EXO-96645).
+// It declares no fileType: a mimetype match would come before the Markdown
+// preview's name match and take a .md stored as text/plain.
+extensionRegistry.registerExtension('Preview', 'previewExtensions', {
+  id: 'text-preview',
+  fileExtensions: TEXT_PREVIEW_FILE_EXTENSIONS,
+  rank: 16,
+  componentOptions: {
+    vueComponent: Vue.options.components['attachments-text-preview'],
   },
 });
 
