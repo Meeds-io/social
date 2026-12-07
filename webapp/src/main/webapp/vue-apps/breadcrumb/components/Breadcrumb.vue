@@ -113,7 +113,12 @@ export default {
         true)
         .then(navigations => {
           this.navigation = navigations &&  navigations[0] || {};
-          this.userNodeBreadcrumbItemList = navigations &&  navigations[0].userNodeBreadcrumbItemList || [];
+          // the address of an item is a link page's link as stored: only a path of the site or an http(s) URL is one
+          this.userNodeBreadcrumbItemList = (navigations && navigations[0].userNodeBreadcrumbItemList || [])
+            .map(item => ({
+              ...item,
+              uri: this.$navigationUtils.getNavigationLinkUri(item.uri),
+            }));
         });
     },
   }
