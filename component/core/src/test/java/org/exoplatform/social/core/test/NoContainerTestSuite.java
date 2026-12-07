@@ -50,6 +50,7 @@ import org.exoplatform.social.core.activity.ActivityIndexingServiceConnectorTest
 import org.exoplatform.social.core.activity.ActivitySearchConnectorTest;
 import org.exoplatform.social.core.activity.filter.ActivityIteratorTest;
 import org.exoplatform.social.core.identity.IdentityResultTest;
+import org.exoplatform.social.core.identity.SocialUserSearchServiceImplTest;
 import org.exoplatform.social.core.identity.model.GlobalIdTest;
 import org.exoplatform.social.core.identity.model.IdentityTest;
 import org.exoplatform.social.core.image.ImageUtilsTest;
@@ -147,6 +148,7 @@ import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKeyTest;
     CachedActivityStorageTest.class,
     ActivityIteratorTest.class,
     IdentityResultTest.class,
+    SocialUserSearchServiceImplTest.class,
     GettingStartedServiceTest.class,
     ActivityAttachmentPluginTest.class,
     UserProfileComparatorTest.class,
