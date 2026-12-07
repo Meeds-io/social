@@ -25,7 +25,8 @@
     v-else
     :height="height"
     flat
-    class="markdownPreview overflow-y-auto text-start pa-4 pa-sm-8">
+    class="markdownPreview overflow-y-auto text-start pa-4 pa-sm-8"
+    style="box-sizing: border-box">
     <div
       v-if="loading"
       class="d-flex full-height align-center justify-center">
