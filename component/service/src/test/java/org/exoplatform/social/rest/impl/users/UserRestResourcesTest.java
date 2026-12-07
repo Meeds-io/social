@@ -4053,6 +4053,82 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     }
   }
 
+  /**
+   * The users export is requested by an administrator, or by an organizational
+   * unit manager for the groups they manage: any other viewer is refused,
+   * and no export starts
+   */
+  public void testExportIsRefusedToViewersWhoAreNeitherAdministratorsNorOrganizationalUnitManagers() throws Exception {
+    AclPlugin previousAclPlugin = userACL.hasAclPlugin(GroupAclPlugin.OBJECT_TYPE) ?
+                                                                                   userACL.getAclPlugin(GroupAclPlugin.OBJECT_TYPE) :
+                                                                                   null;
+    // john is manager of /platform/users only
+    userACL.addAclPlugin(new AclPlugin() {
+      @Override
+      public String getObjectType() {
+        return GroupAclPlugin.OBJECT_TYPE;
+      }
+
+      @Override
+      public boolean hasPermission(String objectId,
+                                   String permissionType,
+                                   org.exoplatform.services.security.Identity identity) {
+        return identity != null
+               && StringUtils.equals("john", identity.getUserId())
+               && StringUtils.equals("/platform/users", objectId);
+      }
+    });
+    clearInvocations(userExportService);
+    try {
+      // a user who manages no group
+      startSessionAs("demo");
+      for (String path : List.of("users?export=true",
+                                 "users?q=jo&searchEmail=true&export=true",
+                                 "users?groupId=/platform/users&export=true",
+                                 "users?includeUser=john&export=true")) {
+        assertEquals(path, 403, service("GET", getURLResource(path), "", null, null, "demo").getStatus());
+      }
+      verifyNoInteractions(userExportService);
+
+      // an organizational unit manager: the export of the groups they manage
+      // only, whatever else the request asks
+      startSessionAs("john");
+      for (String path : List.of("users?export=true",
+                                 "users?q=jo&searchEmail=true&export=true",
+                                 "users?groupId=/platform/administrators&export=true",
+                                 "users?groupId=/platform/users&groupId=/platform/administrators&export=true")) {
+        assertEquals(path, 403, service("GET", getURLResource(path), "", null, null, "john").getStatus());
+      }
+      verifyNoInteractions(userExportService);
+      assertEquals(200,
+                   service("GET",
+                           getURLResource("users?groupId=/platform/users&q=jo&searchEmail=true&export=true"),
+                           "",
+                           null,
+                           null,
+                           "john").getStatus());
+      ArgumentCaptor<UserExportFilter> exportFilter = ArgumentCaptor.forClass(UserExportFilter.class);
+      verify(userExportService).exportUsers(exportFilter.capture(), eq("john"));
+      assertEquals(List.of("/platform/users"), exportFilter.getValue().getGroupIds());
+      assertTrue(exportFilter.getValue().isSearchEmail());
+      assertFalse(exportFilter.getValue().isSearchHiddenEmail());
+
+      // an administrator: any export, matching every address
+      clearInvocations(userExportService);
+      startSessionAs("root", true);
+      assertEquals(200,
+                   service("GET", getURLResource("users?q=jo&searchEmail=true&export=true"), "", null, null, "root").getStatus());
+      verify(userExportService).exportUsers(exportFilter.capture(), eq("root"));
+      assertTrue(exportFilter.getValue().isSearchEmail());
+      assertTrue(exportFilter.getValue().isSearchHiddenEmail());
+    } finally {
+      if (previousAclPlugin != null) {
+        userACL.addAclPlugin(previousAclPlugin);
+      }
+      endSession();
+    }
+  }
+
   private static String searchScope(boolean searchEmail, boolean searchHiddenEmail) {
     return "searchEmail=" + searchEmail + ",searchHiddenEmail=" + searchHiddenEmail;
   }

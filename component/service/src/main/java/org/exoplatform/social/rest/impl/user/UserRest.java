@@ -508,6 +508,9 @@ public class UserRest implements ResourceContainer, Startable {
         return Response.status(Response.Status.NOT_FOUND).entity(UPLOAD_ID_PROGRESS_NOT_FOUND).build();
       }
     } else if (exportFile) {
+      if (!isAdministrator && !isGroupsManager) {
+        throw new WebApplicationException(Response.Status.FORBIDDEN);
+      }
       UserExportFilter userExportFilter = new UserExportFilter(q,
                                                                includeUsers,
                                                                searchEmail,
