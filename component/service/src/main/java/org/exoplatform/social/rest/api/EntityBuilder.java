@@ -598,7 +598,8 @@ public class EntityBuilder {
     }
     if (!canViewProperties) {
       ProfilePropertySetting propertySetting = getProfilePropertyService().getProfileSettingByName(propertyName);
-      if (propertySetting == null || !propertySetting.isVisible() || hiddenPropertyIds.contains(propertySetting.getId())) {
+      if (propertySetting == null || !propertySetting.isVisible() || hiddenPropertyIds.contains(propertySetting.getId())
+          || (Profile.EMAIL.equals(propertyName) && !isEmailShown(hiddenPropertyIds))) {
         return "";
       }
     }
@@ -624,6 +625,16 @@ public class EntityBuilder {
    */
   public static boolean isEmailShown(long ownerIdentityId) {
     return isEmailShown(getProfilePropertyService().getHiddenProfilePropertyIds(ownerIdentityId));
+  }
+
+  /**
+   * @param propertySetting a profile property setting
+   * @return true when the property is visible and, for the e-mail property,
+   *         active as well, the platform displaying e-mail addresses only then
+   */
+  private static boolean isShownToOtherViewers(ProfilePropertySetting propertySetting) {
+    return propertySetting.isVisible()
+           && (!Profile.EMAIL.equals(propertySetting.getPropertyName()) || propertySetting.isActive());
   }
 
   private static boolean isEmailShown(List<Long> hiddenPropertyIds) {
@@ -726,9 +737,10 @@ public class EntityBuilder {
     Map<Long, ProfilePropertySettingEntity> properties = new HashMap<>();
     List<ProfilePropertySetting> allSettings = profilePropertyService.getPropertySettings();
     List<ProfilePropertySetting> settings = allSettings.stream()
-                                                                  .filter(prop -> prop.isVisible()
-                                                                                  || (prop.isEditable() && isCurrentUser)
-                                                                                  || isAdmin)
+                                                                  .filter(prop -> isAdmin
+                                                                                  || (isCurrentUser
+                                                                                      && (prop.isEditable() || prop.isVisible()))
+                                                                                  || isShownToOtherViewers(prop))
                                                                   .toList();
     List<ProfilePropertySetting> subProperties = new ArrayList<>();
     List<Long> parents = new ArrayList<>();

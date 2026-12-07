@@ -20,6 +20,7 @@ package org.exoplatform.social.rest.api;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -29,6 +30,8 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.After;
 import org.junit.Before;
@@ -39,6 +42,7 @@ import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.api.settings.SettingValue;
 import org.exoplatform.commons.api.settings.data.Context;
 import org.exoplatform.commons.api.settings.data.Scope;
+import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.organization.OrganizationService;
@@ -46,9 +50,11 @@ import org.exoplatform.services.organization.UserHandler;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
+import org.exoplatform.social.core.profilelabel.ProfileLabelService;
 import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
 import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 import org.exoplatform.social.rest.entity.ProfileEntity;
+import org.exoplatform.social.rest.entity.ProfilePropertySettingEntity;
 
 /**
  * A property its owner hid in the contact information is sent to the owner and
@@ -69,6 +75,10 @@ public class EntityBuilderHiddenProfilePropertyTest {
   private static final String    POSITION            = "Solution Architect";
 
   private static final String    TEAM                = "Core";
+
+  private static final long      EMAIL_SETTING_ID    = 4L;
+
+  private static final String    EMAIL               = "alice@example.com";
 
   private ProfilePropertyService profilePropertyService;
 
@@ -201,6 +211,76 @@ public class EntityBuilderHiddenProfilePropertyTest {
       assertEquals(POSITION, entity.getPosition());
       assertEquals(POSITION, entity.getPrimaryProperty());
     }
+  }
+
+  /**
+   * The e-mail address a user card displays follows the rule of the e-mail
+   * address of the profile: another user gets it when the platform displays
+   * e-mail addresses (the e-mail property is active and visible) and the owner
+   * did not hide it, the owner and the administrators always
+   */
+  @Test
+  public void testEmailOfTheUserCardIsSentToAnotherUserOnlyWhenTheEmailIsShown() {
+    ProfilePropertySetting emailSetting = emailSetting();
+    profile.setProperty(Profile.EMAIL, EMAIL);
+    doReturn(SettingValue.create(Profile.EMAIL)).when(settingService)
+                                                .get(eq(Context.GLOBAL),
+                                                     any(Scope.class),
+                                                     eq("UserDisplayedEmailPropertySetting"));
+
+    // visible but not active
+    assertEquals("", buildAs("bob", false).getEmailProperty());
+    assertEquals(EMAIL, buildAs(OWNER, false).getEmailProperty());
+    assertEquals(EMAIL, buildAs("root", true).getEmailProperty());
+
+    emailSetting.setActive(true);
+    assertEquals(EMAIL, buildAs("bob", false).getEmailProperty());
+
+    when(profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(OWNER_IDENTITY_ID))).thenReturn(List.of(EMAIL_SETTING_ID));
+    assertEquals("", buildAs("bob", false).getEmailProperty());
+    assertEquals(EMAIL, buildAs(OWNER, false).getEmailProperty());
+    assertEquals(EMAIL, buildAs("root", true).getEmailProperty());
+  }
+
+  /**
+   * The properties of a profile list the e-mail property to another user only
+   * when the platform displays e-mail addresses, and to its owner and the
+   * administrators always
+   */
+  @Test
+  public void testEmailPropertyIsListedForAnotherUserOnlyWhenItIsActive() {
+    ProfilePropertySetting emailSetting = emailSetting();
+    when(profilePropertyService.getPropertySettings()).thenReturn(List.of(emailSetting,
+                                                                          setting(TEAM_SETTING_ID, Profile.TEAM)));
+    try (MockedStatic<CommonsUtils> commonsUtils = mockStatic(CommonsUtils.class)) {
+      commonsUtils.when(() -> CommonsUtils.getService(ProfileLabelService.class)).thenReturn(mock(ProfileLabelService.class));
+
+      // visible but not active
+      assertEquals(Set.of(Profile.TEAM), listedProperties(false, false));
+      assertEquals(Set.of(Profile.TEAM, Profile.EMAIL), listedProperties(true, false));
+      assertEquals(Set.of(Profile.TEAM, Profile.EMAIL), listedProperties(false, true));
+
+      emailSetting.setActive(true);
+      assertEquals(Set.of(Profile.TEAM, Profile.EMAIL), listedProperties(false, false));
+
+      emailSetting.setVisible(false);
+      assertEquals(Set.of(Profile.TEAM), listedProperties(false, false));
+      assertTrue(listedProperties(false, true).contains(Profile.EMAIL));
+    }
+  }
+
+  private Set<String> listedProperties(boolean currentUser, boolean administrator) {
+    return EntityBuilder.buildProperties(profile, currentUser, administrator)
+                        .stream()
+                        .map(ProfilePropertySettingEntity::getPropertyName)
+                        .collect(Collectors.toSet());
+  }
+
+  private ProfilePropertySetting emailSetting() {
+    ProfilePropertySetting emailSetting = setting(EMAIL_SETTING_ID, Profile.EMAIL);
+    emailSetting.setActive(false);
+    when(profilePropertyService.getProfileSettingByName(Profile.EMAIL)).thenReturn(emailSetting);
+    return emailSetting;
   }
 
   private void hidePosition() {
