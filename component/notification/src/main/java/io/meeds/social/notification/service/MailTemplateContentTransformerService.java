@@ -81,9 +81,12 @@ public class MailTemplateContentTransformerService extends TemplateContentTransf
    * makes its relative links absolute, those whose leading slash an
    * {@code HTMLEntityEncoder} encoded included, so that the link a builder
    * encoded still points to the platform. The value is not decoded: its
-   * entities stay as they were written, since a plain text consumer (the
-   * subject) decodes them itself where it needs to, and a mail client decodes
-   * an attribute value.
+   * entities stay as they were written, and a mail client decodes an
+   * attribute value. The subject decodes only part of what it renders
+   * ({@code TemplateContentTransformerService#processSubject}): the value of
+   * {@code SUBJECT} when a builder sets it, else the whole rendered subject
+   * line; when {@code SUBJECT} is set, the other values the subject line
+   * names keep the entities the builder wrote.
    *
    * @param value a context value or a rendered mail
    * @param ctx the template context, which gives the language
