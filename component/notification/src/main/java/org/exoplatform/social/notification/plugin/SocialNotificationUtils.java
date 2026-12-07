@@ -157,8 +157,8 @@ public class SocialNotificationUtils {
 
   /**
    * Creates the template context of a mail to the recipient of a notification.
-   * It names that recipient, so that the rich text the mail quotes is
-   * transformed for that reader alone.
+   * It names that recipient, so that the content links the rich text the mail
+   * quotes holds directly are resolved for that reader.
    *
    * @param pluginId the id of the plugin whose template is processed
    * @param notification the notification the mail is built for

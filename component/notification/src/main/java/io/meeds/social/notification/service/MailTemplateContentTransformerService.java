@@ -47,11 +47,11 @@ public class MailTemplateContentTransformerService extends TemplateContentTransf
 
   /**
    * The key of the {@link TemplateContext} entry holding the username of the
-   * recipient of the notification the template renders. The rich text of the
-   * rendered notification is transformed for that reader alone: an object it
-   * links to shows its title only when the recipient may view it. A template
-   * rendered without it is transformed for no reader, which reveals nothing of
-   * the objects it links to.
+   * recipient of the notification the template renders. The content links the
+   * rich text of the rendered notification holds directly are resolved for
+   * that reader: an object it links to shows its title only when the recipient
+   * may view it. A template rendered without it is transformed for no reader,
+   * which reveals nothing of the objects it links to.
    */
   public static final String   RECIPIENT_KEY                      = "RECIPIENT";
 
