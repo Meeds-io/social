@@ -19,6 +19,7 @@
 package io.meeds.social.cms.rest;
 
 import static io.meeds.social.util.JsonUtils.toJsonString;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -51,7 +52,10 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import org.exoplatform.commons.exception.ObjectNotFoundException;
+
 import io.meeds.social.cms.model.ContentLink;
+import io.meeds.social.cms.model.ContentLinkIdentifier;
 import io.meeds.social.cms.model.ContentLinkList;
 import io.meeds.social.cms.model.ContentObject;
 import io.meeds.social.cms.model.ContentObjectIdentifier;
@@ -70,6 +74,8 @@ import lombok.SneakyThrows;
 public class ContentLinkRestTest {
 
   private static final String   REST_PATH     = "/contentLinks/%s/%s?fieldName=%s";
+
+  private static final String   LINK_PATH     = "/contentLinks/link/%s/%s";
 
   private static final String   CONTENT_TYPE  = "contentTest";
 
@@ -110,6 +116,39 @@ public class ContentLinkRestTest {
                                                                CONTENT_ID,
                                                                FIELD_NAME)).with(testSimpleUser()));
     response.andExpect(status().isForbidden());
+  }
+
+  /**
+   * A content that doesn't exist and a content the user may not view get the
+   * same status and the same body.
+   */
+  @Test
+  @SneakyThrows
+  public void getLinkAnswersAMissingContentAndARefusedOneAlike() {
+    ContentLinkIdentifier identifier = new ContentLinkIdentifier(CONTENT_TYPE, CONTENT_ID, Locale.ENGLISH);
+    when(contentLinkService.getLink(identifier, TEST_USER)).thenThrow(new ObjectNotFoundException("missing"));
+    ResultActions missing = mockMvc.perform(get(String.format(LINK_PATH, CONTENT_TYPE, CONTENT_ID)).with(testSimpleUser()));
+    missing.andExpect(status().isNotFound());
+
+    doThrow(new IllegalAccessException("refused")).when(contentLinkService).getLink(identifier, TEST_USER);
+    ResultActions refused = mockMvc.perform(get(String.format(LINK_PATH, CONTENT_TYPE, CONTENT_ID)).with(testSimpleUser()));
+    refused.andExpect(status().isNotFound());
+
+    assertEquals(missing.andReturn().getResponse().getContentAsString(),
+                 refused.andReturn().getResponse().getContentAsString());
+    assertEquals(missing.andReturn().getResponse().getErrorMessage(),
+                 refused.andReturn().getResponse().getErrorMessage());
+  }
+
+  @Test
+  @SneakyThrows
+  public void getLink() {
+    ContentLinkIdentifier identifier = new ContentLinkIdentifier(CONTENT_TYPE, CONTENT_ID, Locale.ENGLISH);
+    ContentLink link = new ContentLink(CONTENT_TYPE, CONTENT_ID, Locale.ENGLISH, "title", "uri");
+    when(contentLinkService.getLink(identifier, TEST_USER)).thenReturn(link);
+    ResultActions response = mockMvc.perform(get(String.format(LINK_PATH, CONTENT_TYPE, CONTENT_ID)).with(testSimpleUser()));
+    response.andExpect(status().isOk());
+    response.andExpect(content().json(toJsonString(link)));
   }
 
   @Test

@@ -54,8 +54,17 @@ public class ActivityAclPlugin implements AclPlugin {
     return OBJECT_TYPE;
   }
 
+  /**
+   * {@inheritDoc}
+   * <p>
+   * An anonymous user (a null identity) has no permission on any activity,
+   * whether it exists or not, so that nothing tells them which exist.
+   */
   @Override
   public boolean hasPermission(String objectId, String permissionType, Identity identity) {
+    if (identity == null) {
+      return false;
+    }
     ExoSocialActivity activity = activityManager.getActivity(objectId);
     if (activity == null) {
       return false;

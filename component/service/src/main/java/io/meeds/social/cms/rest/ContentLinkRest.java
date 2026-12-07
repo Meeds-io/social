@@ -100,8 +100,7 @@ public class ContentLinkRest {
   @Operation(summary = "Retrieve a single Content Link", method = "GET")
   @ApiResponses(value = {
     @ApiResponse(responseCode = "200", description = "Request fulfilled"),
-    @ApiResponse(responseCode = "403", description = "Forbidden"),
-    @ApiResponse(responseCode = "404", description = "Not found"),
+    @ApiResponse(responseCode = "404", description = "Not found, or not viewable by the user"),
   })
   public ContentLink getLink(HttpServletRequest request,
                              @Parameter(description = "Object Type")
@@ -113,10 +112,10 @@ public class ContentLinkRest {
     try {
       return contentLinkService.getLink(new ContentLinkIdentifier(objectType, objectId, request.getLocale()),
                                         request.getRemoteUser());
-    } catch (ObjectNotFoundException e) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
-    } catch (IllegalAccessException e) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage());
+    } catch (ObjectNotFoundException | IllegalAccessException e) {
+      // A content the user may not view is answered as a content that doesn't
+      // exist, with the same status and the same message, whatever the cause
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Content not found");
     }
   }
 
