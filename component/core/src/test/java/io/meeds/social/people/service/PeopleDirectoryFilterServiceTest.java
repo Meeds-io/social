@@ -329,6 +329,59 @@ public class PeopleDirectoryFilterServiceTest {
     verifyNoInteractions(identityManager, relationshipManager);
   }
 
+  /**
+   * A directory made from a template lost its attribute filter, a protected
+   * preference, and carries the marker instead: it lists nobody, never
+   * everyone, until its filter is set again.
+   */
+  @Test
+  public void searchListsNobodyWhileTheAttributeFilterMustBeSetAgain() throws Exception {
+    when(userAcl.hasAccessPermission(page, identity)).thenReturn(true);
+    // the listing, which the marker must keep the search from reaching, has a user
+    @SuppressWarnings("unchecked")
+    ListAccess<org.exoplatform.social.core.identity.model.Identity> users = mock(ListAccess.class);
+    lenient().when(identityManager.getIdentitiesByProfileFilter(eq(OrganizationIdentityProvider.NAME), any(), eq(true)))
+             .thenReturn(users);
+    lenient().when(users.load(0, 12))
+             .thenReturn(new org.exoplatform.social.core.identity.model.Identity[] {
+                 new org.exoplatform.social.core.identity.model.Identity("5") });
+    lenient().when(users.getSize()).thenReturn(1);
+
+    for (String stored : Arrays.asList(null, "{}")) {
+      PeopleDirectoryPage result = peopleDirectoryService.search(PAGE_KEY,
+                                                                 SITE_KEY,
+                                                                 WINDOW_ID,
+                                                                 stored,
+                                                                 "true",
+                                                                 null,
+                                                                 null,
+                                                                 null,
+                                                                 "",
+                                                                 Map.of(),
+                                                                 false,
+                                                                 USERNAME,
+                                                                 0,
+                                                                 12);
+      assertEquals(String.valueOf(stored), 0, result.size());
+      assertTrue(String.valueOf(stored), result.identities().isEmpty());
+    }
+    verify(identityManager, never()).getIdentitiesByProfileFilter(any(), any(), anyBoolean());
+    verifyNoInteractions(relationshipManager);
+    assertTrue(peopleDirectoryService.isAttributeFilterToSet("true"));
+    assertFalse(peopleDirectoryService.isAttributeFilterToSet("false"));
+    assertFalse(peopleDirectoryService.isAttributeFilterToSet(null));
+  }
+
+  @Test
+  public void onlyASaveOfTheAttributeFilterByWhoMaySetTheFilterOptionsClearsItsMarker() {
+    assertTrue(peopleDirectoryService.clearsAttributeFilterToSet("{}", USERNAME));
+    assertTrue(peopleDirectoryService.clearsAttributeFilterToSet("{\"department\":[\"HR\"]}", USERNAME));
+    // no attribute filter posted: a display options save
+    assertFalse(peopleDirectoryService.clearsAttributeFilterToSet(null, USERNAME));
+    // an editor who may not set the filter options: an unknown user here
+    assertFalse(peopleDirectoryService.clearsAttributeFilterToSet("{}", "nobody"));
+  }
+
   @Test
   public void searchAppliesTheDirectoryFilterAndTheViewerCriteriaTheDirectoryLeavesFree() throws Exception {
     when(userAcl.hasAccessPermission(page, identity)).thenReturn(true);
@@ -649,6 +702,7 @@ public class PeopleDirectoryFilterServiceTest {
                                          SITE_KEY,
                                          WINDOW_ID,
                                          storedFilter,
+                                         null,
                                          null,
                                          null,
                                          storedGuestRestriction,
