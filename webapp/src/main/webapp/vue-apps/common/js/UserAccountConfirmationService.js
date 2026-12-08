@@ -78,8 +78,11 @@ export function isCancelled(error) {
 
 export function sendCode() {
   return fetch(`/social/rest/otp?method=${OTP_METHOD}`, {
-    method: 'GET',
+    method: 'POST',
     credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
   }).then(resp => {
     if (!resp?.ok) {
       throw new Error(String(resp?.status || 'error'));
