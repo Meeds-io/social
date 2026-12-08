@@ -23,6 +23,7 @@ import io.meeds.social.core.identity.model.UserImportResult;
 import io.meeds.social.organizationalunit.plugin.GroupAclPlugin;
 import io.meeds.social.core.identity.plugin.TestAccountKindPlugin;
 import io.meeds.social.core.identity.model.UserExportFilter;
+import io.meeds.social.core.identity.model.UserExportResult;
 import io.meeds.social.core.identity.service.UserExportService;
 import io.meeds.social.core.identity.service.AccountKindService;
 import io.meeds.social.core.identity.service.UserImportService;
@@ -4124,6 +4125,42 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       if (previousAclPlugin != null) {
         userACL.addAclPlugin(previousAclPlugin);
       }
+      endSession();
+    }
+  }
+
+  /**
+   * The users export answers depend on who exports: the start, the progress
+   * and the file download are never stored by a cache
+   */
+  public void testUsersExportAnswersAreNotStored() throws Exception {
+    clearInvocations(userExportService);
+    UserExportResult exportResult = new UserExportResult();
+    exportResult.setUsername("root");
+    exportResult.setExportId("exportOfRoot");
+    when(userExportService.exportUsers(any(UserExportFilter.class), eq("root"))).thenReturn(exportResult);
+    when(userExportService.getUsersExportResult("exportOfRoot", "root")).thenReturn(exportResult);
+    when(userExportService.downloadUsersExport("exportOfRoot",
+                                               "root")).thenAnswer(invocation -> new ByteArrayInputStream("username\nroot\n".getBytes(StandardCharsets.UTF_8)));
+    try {
+      startSessionAs("root", true);
+      ContainerResponse start = service("GET", getURLResource("users?export=true"), "", null, null, "root");
+      assertEquals(200, start.getStatus());
+      assertNotStored(start);
+
+      ContainerResponse progress = service("GET", getURLResource("users?exportId=exportOfRoot"), "", null, null, "root");
+      assertEquals(200, progress.getStatus());
+      assertNotStored(progress);
+
+      ContainerResponse download = service("GET",
+                                           getURLResource("users?exportId=exportOfRoot&download=true"),
+                                           "",
+                                           null,
+                                           null,
+                                           "root");
+      assertEquals(200, download.getStatus());
+      assertNotStored(download);
+    } finally {
       endSession();
     }
   }

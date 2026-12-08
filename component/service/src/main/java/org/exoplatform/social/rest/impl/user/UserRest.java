@@ -492,6 +492,7 @@ public class UserRest implements ResourceContainer, Startable {
         return Response.ok(AutoCloseInputStream.builder().setInputStream(inputStream).get())
                        .header("Content-Disposition", "attachment; filename=users.csv")
                        .header("Content-Type", "text/csv")
+                       .cacheControl(NO_STORE_CACHE_CONTROL)
                        .build();
       } catch (IllegalAccessException | ObjectNotFoundException | IllegalStateException e) {
         return Response.status(Response.Status.NOT_FOUND).entity(UPLOAD_ID_PROGRESS_NOT_FOUND).build();
@@ -502,7 +503,10 @@ public class UserRest implements ResourceContainer, Startable {
         if (exportResult == null) {
           return Response.status(Response.Status.NOT_FOUND).entity(UPLOAD_ID_PROGRESS_NOT_FOUND).build();
         } else {
-          return Response.ok(exportResult).type(RestUtils.getJsonMediaType()).build();
+          return Response.ok(exportResult)
+                         .type(RestUtils.getJsonMediaType())
+                         .cacheControl(NO_STORE_CACHE_CONTROL)
+                         .build();
         }
       } catch (IllegalAccessException e) {
         return Response.status(Response.Status.NOT_FOUND).entity(UPLOAD_ID_PROGRESS_NOT_FOUND).build();
@@ -525,7 +529,10 @@ public class UserRest implements ResourceContainer, Startable {
                                                                sortDirection);
       try {
         UserExportResult exportResult = userExportService.exportUsers(userExportFilter, username);
-        return Response.ok(exportResult).type(RestUtils.getJsonMediaType()).build();
+        return Response.ok(exportResult)
+                       .type(RestUtils.getJsonMediaType())
+                       .cacheControl(NO_STORE_CACHE_CONTROL)
+                       .build();
       } catch (IllegalAccessException e) {
         throw new WebApplicationException(Response.Status.FORBIDDEN);
       }
