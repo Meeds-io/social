@@ -4196,6 +4196,9 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     startSessionAs(viewer, administrator);
     ContainerResponse response = service("GET", getURLResource("users?limit=10&offset=0"), "", null, null, viewer);
     assertEquals(200, response.getStatus());
+    // the list holds the e-mail addresses its viewer may see: no cache stores it
+    String cacheControl = String.valueOf(response.getHttpHeaders().getFirst("Cache-Control"));
+    assertTrue(cacheControl, cacheControl.contains("no-store"));
     return ((CollectionEntity) response.getEntity()).getEntities()
                                                      .stream()
                                                      .filter(user -> "john".equals(user.get("username")))
