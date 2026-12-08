@@ -117,8 +117,7 @@
                 type="text"
                 required="required"
                 outlined
-                dense
-                background-color="white" />
+                dense />
             </v-row>
             <v-row class="ma-0 pa-0">
               <v-text-field
@@ -134,8 +133,7 @@
                 aria-required="true"
                 required="required"
                 outlined
-                dense
-                background-color="white">
+                dense>
                 <template #append>
                   <v-btn
                     id="showPasswordButton"
@@ -196,7 +194,7 @@
         <div v-else-if="!displayForm && signinOption !== 'noform'" class="mt-4 center text-body">
           <v-btn
             color="primary"
-            class="elevation-0 white-background full-height mutliple-lines"
+            class="elevation-0 full-height mutliple-lines"
             outlined
             @click="clickDisplayForm()">
             <v-card

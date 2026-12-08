@@ -20,6 +20,7 @@
 -->
 <template>
   <exo-drawer
+    id="themeColorsDrawer"
     ref="drawer"
     v-model="drawer"
     right>
@@ -28,53 +29,65 @@
     </template>
     <template v-if="drawer" #content>
       <v-card class="pa-4" flat>
-        <p>
-          {{ $t('generalSettings.themeColors.help1') }}
-        </p>
-        <p class="ma-0">
-          {{ $t('generalSettings.themeColors.help2') }}
-        </p>
-        <p class="ma-0">
-          {{ $t('generalSettings.themeColors.help3') }}
-        </p>
-        <p class="ma-0">
-          {{ $t('generalSettings.themeColors.help4') }}
-        </p>
+        <portal-general-settings-theme-version-bar @change="changeVersion" />
         <p>
           {{ $t('generalSettings.themeColors.help5') }}
         </p>
         <div class="text-header mt-4">
           {{ $t('generalSettings.themeColors.drawer.content.header.title') }}
         </div>
-        <div class="d-flex flex-column justify-space-between mt-4">
-          <div class="pt-2">
+        <v-list-item
+          class="themeColorRow themeColorRow-primaryColor pa-0 mt-4"
+          dense>
+          <v-list-item-content class="my-auto">
+            <v-list-item-title class="text-body">
+              {{ $t('generalSettings.primaryColor.label') }}
+            </v-list-item-title>
+            <v-list-item-subtitle class="text-subtitle text-wrap">
+              {{ $t('generalSettings.themeColors.primary.help') }}
+            </v-list-item-subtitle>
+          </v-list-item-content>
+          <v-list-item-action class="my-auto ms-2">
             <styling-color-picker
               v-model="primaryColor"
-              :label="`${$t('generalSettings.primaryColor.label')} ${$t('generalSettings.color.label')}`" />
-          </div>
-          <div class="pt-2">
+              :aria-label="$t('generalSettings.primaryColor.label')"
+              :restore-label="restoreLabel('primaryColor', primaryColor)"
+              min-text-width="78"
+              @restore="restoreColor('primaryColor')" />
+          </v-list-item-action>
+        </v-list-item>
+        <v-list-item
+          class="themeColorRow themeColorRow-secondaryColor pa-0 mt-2"
+          dense>
+          <v-list-item-content class="my-auto">
+            <v-list-item-title class="text-body">
+              {{ $t('generalSettings.secondaryColor.label') }}
+            </v-list-item-title>
+            <v-list-item-subtitle class="text-subtitle text-wrap">
+              {{ $t('generalSettings.themeColors.secondary.help') }}
+            </v-list-item-subtitle>
+          </v-list-item-content>
+          <v-list-item-action class="my-auto ms-2">
             <styling-color-picker
               v-model="secondaryColor"
-              :label="`${$t('generalSettings.secondaryColor.label')} ${$t('generalSettings.color.label')}`" />
-          </div>
-          <div class="pt-2">
-            <styling-color-picker
-              v-model="tertiaryColor"
-              :label="`${$t('generalSettings.tertiaryColor.label')} ${$t('generalSettings.color.label')}`" />
-          </div>
-        </div>
+              :aria-label="$t('generalSettings.secondaryColor.label')"
+              :restore-label="restoreLabel('secondaryColor', secondaryColor)"
+              min-text-width="78"
+              @restore="restoreColor('secondaryColor')" />
+          </v-list-item-action>
+        </v-list-item>
       </v-card>
     </template>
     <template #footer>
       <div class="d-flex justify-end">
         <v-btn
-          class="btn ms-2"
+          class="themeAreaCancelButton btn ms-2"
           @click="close">
           {{ $t('generalSettings.button.cancel') }}
         </v-btn>
         <v-btn
-          class="btn btn-primary ms-2"
-          :disabled="saveButtonDisabled"
+          class="themeAreaSaveButton btn btn-primary ms-2"
+          :disabled="saveButtonDisabled && !draftChanged"
           @click="updateBrandingThemeColors">
           {{ $t('generalSettings.button.save') }}
         </v-btn>
@@ -83,12 +96,14 @@
   </exo-drawer>
 </template>
 <script>
+import ThemeAreaDrawerMixin from '../../../js/ThemeAreaDrawerMixin.js';
+
 export default {
+  mixins: [ThemeAreaDrawerMixin],
   data: () => ({
     drawer: false,
     primaryColor: null,
     secondaryColor: null,
-    tertiaryColor: null,
   }),
   props: {
     themeColors: {
@@ -99,8 +114,7 @@ export default {
   computed: {
     saveButtonDisabled() {
       return this.primaryColor === this.themeColors.primaryColor &&
-          this.secondaryColor === this.themeColors.secondaryColor &&
-          this.tertiaryColor === this.themeColors.tertiaryColor;
+          this.secondaryColor === this.themeColors.secondaryColor;
     }
   },
   created() {
@@ -113,12 +127,10 @@ export default {
     init() {
       this.primaryColor = this.themeColors?.primaryColor;
       this.secondaryColor = this.themeColors?.secondaryColor;
-      this.tertiaryColor = this.themeColors?.tertiaryColor;
     },
     reset() {
       this.primaryColor = null;
       this.secondaryColor = null;
-      this.tertiaryColor = null;
     },
     open() {
       this.init();
@@ -128,9 +140,11 @@ export default {
       this.reset();
       this.$refs.drawer.close();
     },
+    commitEdits() {
+      this.$root.$emit('update-branding-theme-colors', this.primaryColor, this.secondaryColor);
+    },
     updateBrandingThemeColors() {
-      this.$root.$emit('update-branding-theme-colors', this.primaryColor, this.secondaryColor, this.tertiaryColor);
-      this.close();
+      this.saveAndClose();
     }
   }
 };
