@@ -156,7 +156,9 @@ public abstract class AbstractLayoutSidebarPlugin implements SidebarPlugin {
    * or tel: address, the rule a link page is saved by. The address stored on a
    * page saved before that rule is not trusted: any other scheme, javascript:
    * and data: included, whatever its case or the characters before it, gives
-   * the entry no URL.
+   * the entry no URL. This is a copy of the rule layout saves a link page by
+   * ({@code io.meeds.layout.service.PageLayoutService#isLinkAccepted}), since
+   * social does not depend on layout: a change to one is made to the other.
    *
    * @param  link the address stored on a link page, may be null
    * @return      true when a menu may open it
