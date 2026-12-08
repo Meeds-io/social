@@ -73,9 +73,15 @@
     <td
       align="left"
       :width="headers[0].width">
+      <!--
+        One line, truncated with an ellipsis: on a narrow screen the name
+        column is narrow (its minimum width, SpacesAdministrationList.vue, or
+        a phone's width), and the two-line clamp (text-truncate-2) splits in
+        the middle a word wider than the column
+      -->
       <space-avatar
         :space="space"
-        text-truncate-class="text-truncate-2"
+        text-truncate-class="text-truncate"
         link-target="_blank"
         link-style />
     </td>
