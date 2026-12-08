@@ -67,6 +67,9 @@ import io.meeds.social.space.service.SpaceLayoutService;
 
 public class SpaceRestResourcesTest extends AbstractResourceTest {
 
+  private static final Map<String, String> ADMINISTRATION_PROPERTIES = Map.of("meeds.chat.authorized", "false",
+                                                                              "other.addon.key", "other value");
+
   private OrganizationService    organizationService;
 
   private ActivityManager        activityManager;
@@ -776,6 +779,74 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
     assertNull(spaceService.getSpaceById(subSpace.getId()).getParentSpaceId());
   }
 
+  public void testUpdateSpaceByManagerKeepsExtendedProperties() throws Exception {
+    Space space = createSpaceWithAdministrationProperties(30, "mary");
+
+    startSessionAs("mary");
+    // A manager who isn't an administrator can't change a property the
+    // administration owns, and the other fields of the payload still apply
+    String input = "{\"displayName\":\"space30\",\"description\":\"updated by the manager\","
+        + "\"extendedProperties\":{\"meeds.chat.authorized\":\"true\"}}";
+    ContainerResponse response = getResponse("PUT", getURLResource("spaces/" + space.getId()), input);
+    assertNotNull(response);
+    assertEquals(200, response.getStatus());
+    restartTransaction();
+
+    Space updatedSpace = spaceService.getSpaceById(space.getId());
+    assertEquals("updated by the manager", updatedSpace.getDescription());
+    assertEquals(ADMINISTRATION_PROPERTIES, updatedSpace.getExtendedProperties());
+
+    // Nor can the manager delete the properties its payload doesn't carry
+    // or add a new one
+    input = "{\"extendedProperties\":{\"manager.key\":\"manager\"}}";
+    response = getResponse("PUT", getURLResource("spaces/" + space.getId()), input);
+    assertNotNull(response);
+    assertEquals(200, response.getStatus());
+    restartTransaction();
+
+    assertEquals(ADMINISTRATION_PROPERTIES, spaceService.getSpaceById(space.getId()).getExtendedProperties());
+  }
+
+  public void testUpdateSpaceByAdministratorMergesExtendedProperties() throws Exception {
+    Space space = createSpaceWithAdministrationProperties(31, "mary");
+
+    startSessionAs("root");
+    String input = "{\"extendedProperties\":{\"meeds.chat.authorized\":\"true\",\"administrator.key\":\"administrator\"}}";
+    ContainerResponse response = getResponse("PUT", getURLResource("spaces/" + space.getId()), input);
+    assertNotNull(response);
+    assertEquals(200, response.getStatus());
+    restartTransaction();
+
+    // The administrator's properties are set and the one it doesn't send
+    // is kept
+    assertEquals(Map.of("meeds.chat.authorized", "true",
+                        "other.addon.key", "other value",
+                        "administrator.key", "administrator"),
+                 spaceService.getSpaceById(space.getId()).getExtendedProperties());
+  }
+
+  /**
+   * The creation of a space stores no extended property of a non-administrator's
+   * payload. Both the REST payload rule and the Service, which copies only the
+   * settable properties of the DTO it receives, hold it: the pin fails only
+   * when both stop.
+   */
+  public void testCreateSpaceByNonAdministratorIgnoresExtendedProperties() throws Exception {
+    startSessionAs("mary");
+    String input = "{\"displayName\":\"social extended\",\"visibility\":\"hidden\",\"subscription\":\"open\","
+        + "\"extendedProperties\":{\"meeds.chat.authorized\":\"false\"}}";
+    ContainerResponse response = getResponse("POST", getURLResource("spaces/"), input);
+    assertNotNull(response);
+    assertEquals(200, response.getStatus());
+    restartTransaction();
+
+    SpaceEntity spaceEntity = getBaseEntity(response.getEntity(), SpaceEntity.class);
+    Space space = spaceService.getSpaceById(spaceEntity.getId());
+    assertNotNull(space);
+    assertEquals("social extended", space.getDisplayName());
+    assertTrue(space.getExtendedProperties() == null || space.getExtendedProperties().isEmpty());
+  }
+
   public void testSaveSpacePublicSite() throws Exception {
     // root creates 1 spaces
     Space space = getSpaceInstance(1, "root");
@@ -890,6 +961,14 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
     assertEquals(true, rootDataEntity.containsKey("enabled"));
     assertEquals(johnIdentity.isDeleted(), rootDataEntity.get("deleted"));
     assertEquals(johnIdentity.isEnable(), rootDataEntity.get("enabled"));
+  }
+
+  private Space createSpaceWithAdministrationProperties(int number, String creator) throws Exception {
+    Space space = getSpaceInstance(number, creator);
+    space.setExtendedProperties(new HashMap<>(ADMINISTRATION_PROPERTIES));
+    spaceService.updateSpace(space);
+    restartTransaction();
+    return spaceService.getSpaceById(space.getId());
   }
 
   private Space getSpaceInstance(int number, String creator) throws Exception {
