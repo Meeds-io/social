@@ -53,6 +53,9 @@ export function init({appId, settings, saveSettingsUrl, settingsResourceUrl, use
         // for any editor who may set the filter options: the directory
         // misses groups, never named
         missingGroups: !!settings?.missingGroups,
+        // a directory made from a template: its attribute filter must be set
+        // again, it lists nobody until then
+        attributeFilterToSet: !!settings?.attributeFilterToSet,
         directoryFiltered: !!settings?.directoryFiltered,
         // the names of the attributes the directory filters on, for every
         // viewer: the advanced filter shows them greyed out
@@ -109,6 +112,7 @@ export function init({appId, settings, saveSettingsUrl, settingsResourceUrl, use
             this.unresolvableGroups = !!stored?.unresolvableGroups;
             this.groupFilterInvalid = !!stored?.groupFilterInvalid;
             this.missingGroups = !!stored?.missingGroups;
+            this.attributeFilterToSet = !!stored?.attributeFilterToSet;
             this.directoryFiltered = !!stored?.directoryFiltered;
             this.directoryAttributes = stored?.directoryAttributes || [];
           });
