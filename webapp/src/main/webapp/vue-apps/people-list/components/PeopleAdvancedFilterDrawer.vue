@@ -50,6 +50,7 @@
           elevation="0"
           text
           link
+          class="people-advanced-filter-reset"
           @click="reset">
           <v-icon x-small class="pr-1">fas fa-redo</v-icon>
           {{ $t('pepole.advanced.filter.button.reset') }}
@@ -57,7 +58,7 @@
         <v-spacer />
         <div class="d-btn">
           <v-btn
-            class="btn me-2"
+            class="people-advanced-filter-cancel btn me-2"
             @click="cancel">
             <template>
               {{ $t('pepole.advanced.filter.button.cancel') }}
@@ -65,7 +66,7 @@
           </v-btn>
           <v-btn
             :disabled="disabled"
-            class="btn btn-primary"
+            class="people-advanced-filter-confirm btn btn-primary"
             @click="confirm">
             <template>
               {{ $t('pepole.advanced.filter.button.confirm') }}
