@@ -100,6 +100,13 @@ public class PeopleListPortlet extends GenericDispatchedViewPortlet {
    */
   public static final String        GROUPS_TO_SET_PREFERENCE       = "groupsToSet";
 
+  /**
+   * The marker of a directory whose attribute filter must be set again, which
+   * layout's preference plugin writes on a template copy and which is never
+   * posted
+   */
+  public static final String        ATTRIBUTE_FILTER_TO_SET_PREFERENCE = "attributeFilterToSet";
+
   public static final String        SETTINGS_RESOURCE_ID           = "settings";
 
   public static final String        USERS_RESOURCE_ID              = "users";
@@ -204,6 +211,7 @@ public class PeopleListPortlet extends GenericDispatchedViewPortlet {
                                               peopleDirectoryService.getAttributeFilter(preferences.getValue(ATTRIBUTE_FILTER_PREFERENCE,
                                                                                                              null));
     return attributeFilter == null || !attributeFilter.isEmpty()
+        || peopleDirectoryService.isAttributeFilterToSet(preferences.getValue(ATTRIBUTE_FILTER_TO_SET_PREFERENCE, null))
         || peopleDirectoryService.getGroupFilter(preferences.getValue(GROUP_FILTER_PREFERENCE, null),
                                                  preferences.getValue(GROUPS_TO_SET_PREFERENCE, null)) != null;
   }
@@ -216,6 +224,16 @@ public class PeopleListPortlet extends GenericDispatchedViewPortlet {
   public static String directoryAttributes(PortletPreferences preferences) {
     return new JSONArray(getPeopleDirectoryService().getDirectoryAttributeNames(preferences.getValue(ATTRIBUTE_FILTER_PREFERENCE,
                                                                                                       null))).toString();
+  }
+
+  /**
+   * @param preferences the window preferences
+   * @return whether the window carries the marker of a directory made from a
+   *         template, whose attribute filter must be set again: it lists
+   *         nobody, and the settings drawer says why and enables Apply
+   */
+  public static boolean isAttributeFilterToSet(PortletPreferences preferences) {
+    return getPeopleDirectoryService().isAttributeFilterToSet(preferences.getValue(ATTRIBUTE_FILTER_TO_SET_PREFERENCE, null));
   }
 
   /**
@@ -346,6 +364,11 @@ public class PeopleListPortlet extends GenericDispatchedViewPortlet {
           && peopleDirectoryService.clearsGroupsToSet(request.getParameter(GROUP_FILTER_PREFERENCE), request.getRemoteUser())) {
         preferences.reset(GROUPS_TO_SET_PREFERENCE);
       }
+      if (preferences.getValue(ATTRIBUTE_FILTER_TO_SET_PREFERENCE, null) != null
+          && peopleDirectoryService.clearsAttributeFilterToSet(request.getParameter(ATTRIBUTE_FILTER_PREFERENCE),
+                                                               request.getRemoteUser())) {
+        preferences.reset(ATTRIBUTE_FILTER_TO_SET_PREFERENCE);
+      }
       for (String name : STORED_PREFERENCES) {
         String value = request.getParameter(name);
         if (value != null && (canSetFilterOptions || !FILTER_PREFERENCES.contains(name))) {
@@ -425,6 +448,7 @@ public class PeopleListPortlet extends GenericDispatchedViewPortlet {
       settings.put(GUEST_RESTRICTION_PREFERENCE, storedGuestRestriction(preferences));
       settings.put("attributes", new JSONArray(storedAttributes(preferences, request.getLocale())));
       settings.put("attributeFilterInvalid", isAttributeFilterInvalid(preferences));
+      settings.put(ATTRIBUTE_FILTER_TO_SET_PREFERENCE, isAttributeFilterToSet(preferences));
       JSONObject groups = new JSONObject(storedGroups(preferences, username));
       settings.put("canSetGroupFilter", canSetGroupFilter(username, groups));
       settings.put(GROUPS_KEY, groups.getJSONArray(GROUPS_KEY));
@@ -456,6 +480,8 @@ public class PeopleListPortlet extends GenericDispatchedViewPortlet {
                                                                   uiPortlet.getStorageId(),
                                                                   request.getPreferences()
                                                                          .getValue(ATTRIBUTE_FILTER_PREFERENCE, null),
+                                                                  request.getPreferences()
+                                                                         .getValue(ATTRIBUTE_FILTER_TO_SET_PREFERENCE, null),
                                                                   request.getPreferences().getValue(GROUP_FILTER_PREFERENCE, null),
                                                                   request.getPreferences().getValue(GROUPS_TO_SET_PREFERENCE, null),
                                                                   request.getPreferences().getValue(GUEST_RESTRICTION_PREFERENCE, null),

@@ -28,6 +28,7 @@
     settings.put("guestsSpaceMembersOnly", PeopleListPortlet.storedGuestRestriction(preferences));
     settings.put("attributes", new JSONArray(PeopleListPortlet.storedAttributes(preferences, renderRequest.getLocale())));
     settings.put("attributeFilterInvalid", PeopleListPortlet.isAttributeFilterInvalid(preferences));
+    settings.put("attributeFilterToSet", PeopleListPortlet.isAttributeFilterToSet(preferences));
     JSONObject groups = new JSONObject(PeopleListPortlet.storedGroups(preferences, renderRequest.getRemoteUser()));
     settings.put("canSetGroupFilter", PeopleListPortlet.canSetGroupFilter(renderRequest.getRemoteUser(), groups));
     settings.put("groups", groups.getJSONArray("groups"));
