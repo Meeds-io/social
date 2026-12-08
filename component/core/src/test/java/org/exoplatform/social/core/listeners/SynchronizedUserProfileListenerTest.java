@@ -19,8 +19,11 @@
 package org.exoplatform.social.core.listeners;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,6 +46,7 @@ import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.manager.IdentityManager;
+import org.exoplatform.social.core.profile.UserProfileComparator;
 import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
 import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 
@@ -116,6 +120,85 @@ public class SynchronizedUserProfileListenerTest {
     assertEquals(profile.getProperty("ims"), expectedImsProperty);
     verify(identityManager, times(1)).updateProfile(profile, true);
 
+  }
+
+  @Test
+  public void multiValuedPropertyWithNoDirectoryValueDoesNotBlockTheOtherProperties() throws Exception {
+    Profile profile = syncWithLicenceAbsentFromDirectory(null);
+    assertEquals("1234", profile.getProperty("badge"));
+    assertFalse(profile.getProperties().containsKey("licence"));
+    verify(identityManager).updateProfile(profile, true);
+  }
+
+  @Test
+  public void multiValuedPropertyWithNoDirectoryValueEmptiesTheStoredOne() throws Exception {
+    Profile storedProfile = new Profile();
+    storedProfile.setProperty("licence", new ArrayList<>(Arrays.asList(Map.of("value", "A"))));
+    Profile profile = syncWithLicenceAbsentFromDirectory(storedProfile.getProperty("licence"));
+    assertEquals("1234", profile.getProperty("badge"));
+    assertEquals(new ArrayList<>(), profile.getProperty("licence"));
+    // the clear is a contact change for the profile listeners (search index, groups)
+    assertTrue(UserProfileComparator.hasChanged(profile, storedProfile, "licence"));
+  }
+
+  @Test
+  public void multiValuedPropertyAbsentFromDirectoryAndProfileDoesNotRewriteTheProfile() throws Exception {
+    Map<String, String> external = new HashMap<>();
+    external.put("username", "john");
+    external.put("licence", null);
+    COMMONS_UTILS_UTIL.when(() -> CommonsUtils.getService(IdentityManager.class)).thenReturn(identityManager);
+    COMMONS_UTILS_UTIL.when(() -> CommonsUtils.getService(ProfilePropertyService.class)).thenReturn(profilePropertyService);
+    Identity userIdentity = mock(Identity.class);
+    when(identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, "john")).thenReturn(userIdentity);
+    Profile profile = new Profile();
+    profile.setProperty("username", "john");
+    when(userIdentity.getProfile()).thenReturn(profile);
+    when(profilePropertyService.getPropertySettingNames()).thenReturn(Arrays.asList("licence"));
+    ProfilePropertySetting licence = mock(ProfilePropertySetting.class);
+    when(licence.getPropertyName()).thenReturn("licence");
+    when(licence.isMultiValued()).thenReturn(true);
+    when(profilePropertyService.getProfileSettingByName("licence")).thenReturn(licence);
+
+    new SynchronizedUserProfileListener().onEvent(new Event<>("exo.idm.externalStore.user.profile.new",
+                                                              idmExternalStoreImportService,
+                                                              external));
+
+    assertFalse(profile.getProperties().containsKey("licence"));
+    verify(identityManager, never()).updateProfile(profile, true);
+  }
+
+  /**
+   * Synchronizes a user whose directory entry has a value for the single-valued
+   * badge property and none for the multi-valued licence property.
+   */
+  private Profile syncWithLicenceAbsentFromDirectory(Object storedLicence) throws Exception {
+    Map<String, String> external = new HashMap<>();
+    external.put("username", "john");
+    external.put("badge", "1234");
+    external.put("licence", null);
+    COMMONS_UTILS_UTIL.when(() -> CommonsUtils.getService(IdentityManager.class)).thenReturn(identityManager);
+    COMMONS_UTILS_UTIL.when(() -> CommonsUtils.getService(ProfilePropertyService.class)).thenReturn(profilePropertyService);
+    Identity userIdentity = mock(Identity.class);
+    when(identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, "john")).thenReturn(userIdentity);
+    Profile profile = new Profile();
+    profile.setProperty("username", "john");
+    if (storedLicence != null) {
+      profile.setProperty("licence", storedLicence);
+    }
+    when(userIdentity.getProfile()).thenReturn(profile);
+    when(profilePropertyService.getPropertySettingNames()).thenReturn(Arrays.asList("badge", "licence"));
+    ProfilePropertySetting badge = mock(ProfilePropertySetting.class);
+    when(badge.getPropertyName()).thenReturn("badge");
+    when(profilePropertyService.getProfileSettingByName("badge")).thenReturn(badge);
+    ProfilePropertySetting licence = mock(ProfilePropertySetting.class);
+    when(licence.getPropertyName()).thenReturn("licence");
+    when(licence.isMultiValued()).thenReturn(true);
+    when(profilePropertyService.getProfileSettingByName("licence")).thenReturn(licence);
+
+    new SynchronizedUserProfileListener().onEvent(new Event<>("exo.idm.externalStore.user.profile.new",
+                                                              idmExternalStoreImportService,
+                                                              external));
+    return profile;
   }
 
 }
