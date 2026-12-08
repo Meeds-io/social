@@ -18,12 +18,16 @@
  */
 package io.meeds.social.security.rest;
 
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -37,6 +41,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureWebMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.ContextConfiguration;
@@ -85,23 +90,56 @@ public class OtpRestTest {
   @Test
   @SneakyThrows
   public void testSendOtpCodeAnonymously() {
-    mockMvc.perform(get("/otp?method=email"))
+    mockMvc.perform(post("/otp?method=email").contentType(MediaType.APPLICATION_JSON))
            .andExpect(status().isForbidden());
+    verify(otpService, never()).sendOtpCode(nullable(String.class), anyString());
   }
 
   @Test
   @SneakyThrows
   public void testSendOtpCode() {
-    mockMvc.perform(get("/otp?method=email").with(testUser()))
+    mockMvc.perform(post("/otp?method=email").contentType(MediaType.APPLICATION_JSON).with(testUser()))
            .andExpect(status().isNoContent());
     verify(otpService).sendOtpCode(USERNAME, "email");
+  }
+
+  /**
+   * A send is a state change (a mail goes out and the send interval starts):
+   * a plain GET, which a link or an image of another site makes with the
+   * session cookie, answers 405 and sends nothing
+   */
+  @Test
+  @SneakyThrows
+  public void testSendOtpCodeIsNotSentByGet() {
+    mockMvc.perform(get("/otp?method=email").with(testUser()))
+           .andExpect(status().isMethodNotAllowed());
+    verify(otpService, never()).sendOtpCode(anyString(), anyString());
+  }
+
+  /**
+   * A form of another site can only send a form encoding or a plain text, and
+   * a client that sets no content type sends none: the send answers 415 and
+   * sends nothing, only a request made as application/json is served
+   */
+  @Test
+  @SneakyThrows
+  public void testSendOtpCodeWithoutAJsonContentType() {
+    mockMvc.perform(post("/otp?method=email").with(testUser()))
+           .andExpect(status().isUnsupportedMediaType());
+    mockMvc.perform(post("/otp?method=email").contentType(MediaType.APPLICATION_FORM_URLENCODED).with(testUser()))
+           .andExpect(status().isUnsupportedMediaType());
+    mockMvc.perform(post("/otp?method=email").contentType(MediaType.MULTIPART_FORM_DATA).with(testUser()))
+           .andExpect(status().isUnsupportedMediaType());
+    mockMvc.perform(post("/otp?method=email").contentType(MediaType.TEXT_PLAIN).with(testUser()))
+           .andExpect(status().isUnsupportedMediaType());
+    verify(otpService, never()).sendOtpCode(anyString(), anyString());
   }
 
   @Test
   @SneakyThrows
   public void testSendOtpCodeThrottled() {
     doThrow(new IllegalStateException()).when(otpService).sendOtpCode(USERNAME, "email");
-    mockMvc.perform(get("/otp?method=email").with(testUser()))
+    mockMvc.perform(post("/otp?method=email").contentType(MediaType.APPLICATION_JSON).with(testUser()))
            .andExpect(status().isTooManyRequests());
   }
 
@@ -113,7 +151,7 @@ public class OtpRestTest {
   @SneakyThrows
   public void testSendOtpCodeOfAMethodThatRefusesTheGenericSend() {
     doThrow(new IllegalArgumentException()).when(otpService).sendOtpCode(USERNAME, "emailChange");
-    mockMvc.perform(get("/otp?method=emailChange").with(testUser()))
+    mockMvc.perform(post("/otp?method=emailChange").contentType(MediaType.APPLICATION_JSON).with(testUser()))
            .andExpect(status().isBadRequest());
   }
 
