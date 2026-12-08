@@ -216,15 +216,11 @@ public class PeopleDirectoryService {
    * window held by neither, such as a catalogue instance previewed in the
    * portlet editor, has no editable settings.
    * <p>
-   * The edit right is the portal's. On a space page, a membership matching
-   * the page's edit permission grants it too: there the portal grants editing
-   * to the space layout managers only, whatever the page's edit permission
-   * names, while a user that permission names, such as a space publisher, is
-   * an editor of the page for its settings. On any other page the portal
-   * already applies the page's edit permission, or deliberately ignores it
-   * (templates, drafts, user sites). On a site layout, the right is the
-   * portal's only: a space site's edit permission is the space template's
-   * list of layout permissions, not a membership expression.
+   * The edit right is the portal's. On a space page, the members of the page's
+   * own space that its edit permission names, as a single
+   * {@code <membership type>:<space group>} expression, get it too; an edit
+   * permission naming everyone, another group or several groups grants
+   * nothing more. On a site layout, the right is the portal's only.
    *
    * @param pageKey the page resolved from the portal context, may be null
    * @param siteKey the rendering site, may be null
@@ -236,8 +232,7 @@ public class PeopleDirectoryService {
     Identity identity = StringUtils.isBlank(username) ? null : userAcl.getUserIdentity(username);
     ModelObject holder = identity == null ? null : getWindowHolder(pageKey, siteKey, windowId);
     return switch (holder) {
-    case Page page -> userAcl.hasEditPermission(page, identity)
-        || (isSpacePage(page) && userAcl.isMemberOf(identity, page.getEditPermission()));
+    case Page page -> userAcl.hasEditPermission(page, identity) || isOwnSpaceMemberNamedToEdit(page, identity);
     case PortalConfig site -> userAcl.hasEditPermission(site, identity);
     case null, default -> false;
     };
@@ -362,6 +357,9 @@ public class PeopleDirectoryService {
    * @param siteKey the rendering site, may be null
    * @param windowId the storage id of the window
    * @param storedAttributeFilter the window's stored attribute filter
+   * @param storedAttributeFilterToSet the window's stored marker of a directory
+   *          made from a template, whose attribute filter must be set again
+   *          ({@link #isAttributeFilterToSet}): it then lists nobody
    * @param storedGroupFilter the window's stored group filter
    * @param storedGroupsToSet the window's stored marker of a directory whose
    *          groups must be set again ({@link #isGroupsToSet}): it then lists
@@ -390,6 +388,7 @@ public class PeopleDirectoryService {
                                     SiteKey siteKey,
                                     String windowId,
                                     String storedAttributeFilter,
+                                    String storedAttributeFilterToSet,
                                     String storedGroupFilter,
                                     String storedGroupsToSet,
                                     String storedGuestRestriction,
@@ -408,7 +407,7 @@ public class PeopleDirectoryService {
     List<ProfilePropertySetting> settings = profilePropertyService.getPropertySettings();
     Map<String, String> viewerSettings = getViewerSettings(settings, viewerAttributes);
     Map<String, List<String>> attributeFilter = getAttributeFilter(storedAttributeFilter);
-    if (attributeFilter == null) {
+    if (attributeFilter == null || isAttributeFilterToSet(storedAttributeFilterToSet)) {
       return new PeopleDirectoryPage(Collections.emptyList(), 0);
     }
     attributeFilter.keySet().forEach(viewerSettings::remove);
@@ -708,6 +707,35 @@ public class PeopleDirectoryService {
    */
   public boolean clearsGroupsToSet(String postedGroupFilter, String username) {
     return postedGroupFilter != null && canSetGroupFilter(username);
+  }
+
+  /**
+   * @param storedValue the stored marker of a directory whose attribute filter
+   *          must be set again, may be null
+   * @return whether the marker is set: a directory made from a template that
+   *         filtered by profile attribute carries it, since a template does not
+   *         keep the attribute filter of its directories
+   */
+  public boolean isAttributeFilterToSet(String storedValue) {
+    return Boolean.TRUE.toString().equals(StringUtils.trim(storedValue));
+  }
+
+  /**
+   * Whether a save of the app's settings clears the marker of a directory whose
+   * attribute filter must be set again: only a save by an editor who may set
+   * the filter options that posts an attribute filter clears it; any other save
+   * keeps it, so that the directory keeps listing nobody. The marker is not a
+   * protected preference: a page editor who rewrites the window's preferences
+   * through the layout API can drop it, as they can add an unfiltered directory
+   * to the page anyway.
+   *
+   * @param postedAttributeFilter the posted attribute filter, null when none
+   *          is posted
+   * @param username the editor saving
+   * @return true when the marker is to be removed
+   */
+  public boolean clearsAttributeFilterToSet(String postedAttributeFilter, String username) {
+    return postedAttributeFilter != null && canSetFilterOptions(username);
   }
 
   /**
@@ -1274,6 +1302,22 @@ public class PeopleDirectoryService {
       return userPortalConfigService.getMetaPortalConfig();
     }
     return site;
+  }
+
+  /**
+   * @return whether the page belongs to a space, its edit permission is a
+   *         single expression naming that space's own group, and the identity
+   *         holds that membership
+   */
+  private boolean isOwnSpaceMemberNamedToEdit(Page page, Identity identity) {
+    if (!isSpacePage(page)) {
+      return false;
+    }
+    String expression = StringUtils.trim(page.getEditPermission());
+    int separator = StringUtils.indexOf(expression, ':');
+    return separator > 0
+           && StringUtils.equals(expression.substring(separator + 1), page.getOwnerId())
+           && userAcl.isMemberOf(identity, expression);
   }
 
   private boolean isSpacePage(Page page) {

@@ -36,7 +36,7 @@
           :readonly="disabled"
           :class="disabled && 'people-advanced-filter-input-disabled disabled-background'"
           type="text"
-          class="input-block-level ignore-vuetify-classes my-3">
+          class="people-advanced-filter-input input-block-level ignore-vuetify-classes my-3">
         <span
           v-if="disabled"
           :id="disabledHintId"

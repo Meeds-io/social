@@ -215,8 +215,8 @@
           <v-btn
             v-if="showConeButton"
             id="applicationToolbarConeButton"
-            class="px-0 ms-4"
             :aria-label="coneButtonAriaLabel || $t('label.filter')"
+            class="px-0 ms-4"
             small
             icon
             @click="expandFilter = true">
