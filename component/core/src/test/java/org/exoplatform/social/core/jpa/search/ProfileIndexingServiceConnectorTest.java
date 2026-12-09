@@ -143,6 +143,40 @@ public class ProfileIndexingServiceConnectorTest extends AbstractCoreTest {
     }
   }
 
+  /**
+   * The document records whether the owner leaves the e-mail address shown,
+   * as the positive flag a search made by another viewer requires: the
+   * address itself stays indexed for the administrators' search
+   */
+  @Test
+  public void testEmailShownFlagFollowsTheOwnersChoice() {
+    long identityId = Long.parseLong(userIdentity.getId());
+    long emailSettingId = profilePropertyService.getProfileSettingByName(Profile.EMAIL).getId();
+    try {
+      Document document = profileIndexingServiceConnector.update(userIdentity.getId());
+      assertEquals("true", document.getFields().get(ProfileIndexingServiceConnector.EMAIL_SHOWN_FIELD));
+      assertEquals("emailShown", ProfileIndexingServiceConnector.EMAIL_SHOWN_FIELD);
+
+      profilePropertyService.hidePropertySetting(identityId, emailSettingId);
+      document = profileIndexingServiceConnector.update(userIdentity.getId());
+      assertEquals("false", document.getFields().get(ProfileIndexingServiceConnector.EMAIL_SHOWN_FIELD));
+      assertEquals(userIdentity.getProfile().getEmail(), document.getFields().get(Profile.EMAIL));
+
+      profilePropertyService.showPropertySetting(identityId, emailSettingId);
+      document = profileIndexingServiceConnector.update(userIdentity.getId());
+      assertEquals("true", document.getFields().get(ProfileIndexingServiceConnector.EMAIL_SHOWN_FIELD));
+    } finally {
+      profilePropertyService.showPropertySetting(identityId, emailSettingId);
+    }
+  }
+
+  @Test
+  public void testMappingDeclaresTheEmailShownFlagAsKeyword() {
+    assertTrue(profileIndexingServiceConnector.getMapping()
+                                              .replaceAll("\\s+", "")
+                                              .contains("\"emailShown\":{\"type\":\"keyword\"}"));
+  }
+
   @Test
   public void testIndexDropdownPropertyOptionValue() throws Exception {
     ProfilePropertySetting dropdownListPropertySetting = createProfileSettingDropdownInstance("propDropdownTest");

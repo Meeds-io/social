@@ -51,6 +51,7 @@ import org.springframework.stereotype.Service;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.utils.ListAccess;
+import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.organization.Membership;
 import org.exoplatform.services.organization.OrganizationService;
 import org.exoplatform.services.organization.User;
@@ -61,12 +62,15 @@ import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.profile.ProfileFilter;
+import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
+import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 import org.exoplatform.social.core.search.Sorting;
 import org.exoplatform.social.core.space.SpaceUtils;
 
 import io.meeds.common.ContainerTransactional;
 import io.meeds.social.core.identity.model.UserExportFilter;
 import io.meeds.social.core.identity.model.UserExportResult;
+import io.meeds.social.organizationalunit.plugin.GroupAclPlugin;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -93,6 +97,12 @@ public class UserExportService {
 
   @Autowired
   private OrganizationService             organizationService;
+
+  @Autowired
+  private UserACL                         userAcl;
+
+  @Autowired
+  private ProfilePropertyService          profilePropertyService;
 
   private ExecutorService                 exportExecutorService;
 
@@ -133,9 +143,22 @@ public class UserExportService {
     }
   }
 
+  /**
+   * Starts the export of users. An administrator exports any user; any other
+   * user exports only members of the groups they manage as an Organizational
+   * Unit manager, who gets the e-mail addresses the people directory shows
+   * them only.
+   *
+   * @param exportFilter the users to export
+   * @param username the user requesting the export
+   * @return the export, whose file is written asynchronously
+   * @throws IllegalAccessException when the user may not export the users the
+   *           filter selects
+   */
   @SneakyThrows
   public UserExportResult exportUsers(UserExportFilter exportFilter,
-                                      String username) {
+                                      String username) throws IllegalAccessException {
+    checkExportScope(exportFilter, username);
     cleanUpOutdated();
     String exportId = UUID.randomUUID().toString();
     File file = Files.createTempFile(String.format("users-%s_", exportId), ".csv").toFile();
@@ -171,6 +194,7 @@ public class UserExportService {
     int limit = PAGINATION_PAGE_SIZE;
     File file = new File(exportResult.retrieveExportPath());
     Set<String> exportedGroupIds = getExportedGroupIds(exportFilter);
+    boolean administrator = isAdministrator(username);
 
     OutputStream outputStream = new FileOutputStream(file);
     try (PrintWriter writer = new PrintWriter(outputStream, true, StandardCharsets.UTF_8);) {
@@ -188,7 +212,7 @@ public class UserExportService {
                                        userName,
                                        identity.getProfile().getProperty(Profile.FIRST_NAME),
                                        identity.getProfile().getProperty(Profile.LAST_NAME),
-                                       identity.getProfile().getEmail(),
+                                       getEmailToExport(identity, username, administrator),
                                        identity.isEnable() ? "TRUE" : "FALSE",
                                        identity.isExternal() ? GUEST : INTERNAL,
                                        getGroupsToExport(userName,
@@ -207,7 +231,7 @@ public class UserExportService {
   private Identity[] getUsers(UserExportFilter exportFilter, String username, int offset, int limit) throws Exception {
     Identity viewerIdentity = identityManager.getOrCreateUserIdentity(username);
 
-    ProfileFilter filter = computeFilter(exportFilter, viewerIdentity);
+    ProfileFilter filter = computeFilter(exportFilter, username, viewerIdentity);
     if (CollectionUtils.isNotEmpty(exportFilter.getIncludeUsers())) {
       return exportFilter.getIncludeUsers()
                          .stream()
@@ -227,13 +251,93 @@ public class UserExportService {
     }
   }
 
-  private ProfileFilter computeFilter(UserExportFilter exportFilter, Identity viewerIdentity) {
+  private ProfileFilter computeFilter(UserExportFilter exportFilter, String username, Identity viewerIdentity) {
     ProfileFilter filter = new ProfileFilter();
     applyGroupIdsFilter(filter, exportFilter, viewerIdentity);
     applySortFilter(filter, exportFilter);
     applyExcludeCurrentUserFilter(exportFilter, viewerIdentity, filter);
     applyUserPropertiesFilter(filter, exportFilter);
+    filter.setSearchHiddenEmail(isAdministrator(username));
     return filter;
+  }
+
+  /**
+   * Refuses an export that selects users out of what its requester may list.
+   * Outside administrators, the export is made of members of the requested
+   * groups, so that every group, space group and included user is checked
+   * against the groups the requester manages.
+   */
+  private void checkExportScope(UserExportFilter exportFilter, String username) throws Exception {
+    if (isAdministrator(username)) {
+      return;
+    }
+    List<String> groupIds = exportFilter.getGroupIds();
+    if (CollectionUtils.isEmpty(groupIds)
+        || (exportFilter.isDisabled() && StringUtils.isNotBlank(exportFilter.getQuery()))
+        || !canListMembers(groupIds, username)
+        || !canListMembers(getSpaceGroupIds(exportFilter, username), username)
+        || !isMemberOfExportedGroups(exportFilter)) {
+      throw new IllegalAccessException(String.format("User '%s' is not allowed to export users out of the groups they manage",
+                                                     username));
+    }
+  }
+
+  private boolean isAdministrator(String username) {
+    return userAcl.isAdministrator(userAcl.getUserIdentity(username));
+  }
+
+  /**
+   * The e-mail address a row of the export gives. An administrator, and the
+   * owner of the address, get it whatever its settings; any other exporter
+   * gets it only while the people directory shows it to them: the platform
+   * displays e-mail addresses (the e-mail property is active and visible) and
+   * its owner did not hide theirs. The column is empty otherwise.
+   */
+  private String getEmailToExport(Identity identity, String username, boolean administrator) {
+    if (administrator || StringUtils.equals(identity.getRemoteId(), username) || isEmailShown(identity)) {
+      return identity.getProfile().getEmail();
+    }
+    return StringUtils.EMPTY;
+  }
+
+  private boolean isEmailShown(Identity identity) {
+    ProfilePropertySetting emailSetting = profilePropertyService.getProfileSettingByName(Profile.EMAIL);
+    return emailSetting != null
+           && emailSetting.isActive()
+           && emailSetting.isVisible()
+           && !profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(identity.getId()))
+                                     .contains(emailSetting.getId());
+  }
+
+  private boolean canListMembers(List<String> groupIds, String username) {
+    return groupIds.stream()
+                   .allMatch(groupId -> userAcl.hasPermission(GroupAclPlugin.OBJECT_TYPE,
+                                                              groupId,
+                                                              GroupAclPlugin.LIST_MEMBERS_PERMISSION_TYPE,
+                                                              username));
+  }
+
+  private List<String> getSpaceGroupIds(UserExportFilter exportFilter, String username) {
+    List<Long> spaceIds = exportFilter.getSpaceIds();
+    return CollectionUtils.isEmpty(spaceIds) ? Collections.emptyList()
+                                             : SpaceUtils.getSpaceGroupIds(username,
+                                                                           spaceIds.stream().map(String::valueOf).toList());
+  }
+
+  private boolean isMemberOfExportedGroups(UserExportFilter exportFilter) throws Exception {
+    if (CollectionUtils.isEmpty(exportFilter.getIncludeUsers())) {
+      return true;
+    }
+    Set<String> exportedGroupIds = getExportedGroupIds(exportFilter);
+    for (String includedUser : exportFilter.getIncludeUsers()) {
+      if (StringUtils.isNotBlank(includedUser)
+          && StringUtils.isEmpty(getGroupsToExport(includedUser,
+                                                   exportedGroupIds,
+                                                   exportFilter.isIncludeInheritedMemberships()))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private String getGroupsToExport(String userName,

@@ -56,6 +56,15 @@ public class ProfileIndexingServiceConnector extends ElasticIndexingServiceConne
 
   public static final String           TYPE                         = "profile";
 
+  /**
+   * Index field recording whether the owner of a profile leaves the e-mail
+   * address shown: "true", or "false" when the owner hid it. A search made by
+   * a user who is not an administrator matches an address only where it is
+   * "true", so that a document written before the field existed matches
+   * nothing for such a search.
+   */
+  public static final String           EMAIL_SHOWN_FIELD            = "emailShown";
+
   private static final Log             LOG                          = ExoLogger.getLogger(ProfileIndexingServiceConnector.class);
 
   private final IdentityManager        identityManager;
@@ -244,6 +253,7 @@ public class ProfileIndexingServiceConnector extends ElasticIndexingServiceConne
             .append("    \"userName\" : {\"type\" : \"keyword\"},\n")
             .append(profileSettingsFieldsMapping)
             .append("    \"email\" : {\"type\" : \"keyword\"},\n")
+            .append("    \"").append(EMAIL_SHOWN_FIELD).append("\" : {\"type\" : \"keyword\"},\n")
             .append("    \"permissions\" : {\"type\" : \"keyword\"},\n")
             .append("    \"connections\" : {\"type\" : \"long\"},\n")
             .append("    \"avatarUrl\" : {\"type\" : \"text\", \"index\": false},\n")
@@ -286,6 +296,7 @@ public class ProfileIndexingServiceConnector extends ElasticIndexingServiceConne
     fields.put("avatarUrl", profile.getAvatarUrl());
     fields.put("userName", identity.getRemoteId());
     fields.put("email", profile.getEmail());
+    fields.put(EMAIL_SHOWN_FIELD, String.valueOf(!isPropertyHidden(Profile.EMAIL, Long.parseLong(id))));
     fields.put("external", String.valueOf(isExternal));
     if (profile.getProperty(Profile.LAST_LOGIN_TIME) != null) {
       fields.put("lastLoginTime", profile.getProperty(Profile.LAST_LOGIN_TIME).toString());

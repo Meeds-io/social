@@ -22,6 +22,8 @@ import io.meeds.portal.plugin.AclPlugin;
 import io.meeds.social.core.identity.model.UserImportResult;
 import io.meeds.social.organizationalunit.plugin.GroupAclPlugin;
 import io.meeds.social.core.identity.plugin.TestAccountKindPlugin;
+import io.meeds.social.core.identity.model.UserExportFilter;
+import io.meeds.social.core.identity.model.UserExportResult;
 import io.meeds.social.core.identity.service.UserExportService;
 import io.meeds.social.core.identity.service.AccountKindService;
 import io.meeds.social.core.identity.service.UserImportService;
@@ -90,6 +92,7 @@ import org.exoplatform.social.core.profile.ProfileListener;
 import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.jpa.search.ProfileSearchConnector;
+import org.exoplatform.social.core.profile.ProfileFilter;
 import org.exoplatform.social.core.jpa.storage.RDBMSIdentityStorageImpl;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.manager.RelationshipManager;
@@ -125,9 +128,11 @@ import org.exoplatform.services.organization.UserProfile;
 import java.util.Locale;
 import org.exoplatform.services.organization.UserHandler;
 import org.exoplatform.services.organization.idm.UserImpl;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.exoplatform.services.organization.idm.cache.CacheableUserHandlerImpl;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.exoplatform.social.rest.api.EntityBuilder;
 import org.exoplatform.social.rest.entity.OnboardingEmailEntity;
 import org.exoplatform.portal.Constants;
@@ -1868,6 +1873,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                                         profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(johnIdentity.getId()));
     assertNotNull(hiddenProfilePropertyIds);
     assertTrue(hiddenProfilePropertyIds.contains(emailSetting.getId()));
+    profilePropertyService.showPropertySetting(Long.parseLong(johnIdentity.getId()), emailSetting.getId());
   }
 
   public void testHideUserPropertiesAsAdmin() throws Exception {
@@ -3884,6 +3890,340 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                                  .filter(setting -> name.equals(setting.getPropertyName()))
                                  .findFirst()
                                  .orElseThrow();
+  }
+
+  public void testUserByEmailResolvesOnlyWhileTheAddressIsShown() throws Exception {
+    ProfilePropertySetting emailSetting = profilePropertyService.getProfileSettingByName(Profile.EMAIL);
+    boolean storedActive = emailSetting.isActive();
+    boolean storedVisible = emailSetting.isVisible();
+    Long emailSettingId = emailSetting.getId();
+    long johnId = Long.parseLong(johnIdentity.getId());
+    String johnAddress = organizationService.getUserHandler().findUserByName("john").getEmail();
+    startSessionAs("mary");
+    try {
+      displayUserEmail(emailSetting, true, true);
+      ContainerResponse unknown = service("GET", getURLResource("users/email/nobody.known@platform.com"), "", null, null);
+      assertEquals(200, unknown.getStatus());
+      assertEquals("{\"id\":\"null\"}", String.valueOf(unknown.getEntity()));
+
+      ContainerResponse shown = service("GET", getURLResource("users/email/" + johnAddress), "", null, null);
+      assertEquals(200, shown.getStatus());
+      assertTrue(String.valueOf(shown.getEntity()).contains("\"remoteId\":\"john\""));
+      assertNotStored(shown);
+
+      String johnDomain = johnAddress.substring(johnAddress.indexOf('@'));
+      assertSameAnswer(unknown, service("GET", getURLResource("users/email/*" + johnDomain), "", null, null));
+      assertSameAnswer(unknown,
+                       service("GET",
+                               getURLResource("users/email/" + johnAddress.substring(0, 1) + "*" + johnDomain),
+                               "",
+                               null,
+                               null));
+
+      displayUserEmail(emailSetting, false, true);
+      assertSameAnswer(unknown, service("GET", getURLResource("users/email/" + johnAddress), "", null, null));
+      displayUserEmail(emailSetting, true, false);
+      assertSameAnswer(unknown, service("GET", getURLResource("users/email/" + johnAddress), "", null, null));
+
+      displayUserEmail(emailSetting, true, true);
+      profilePropertyService.hidePropertySetting(johnId, emailSettingId);
+      assertSameAnswer(unknown, service("GET", getURLResource("users/email/" + johnAddress), "", null, null));
+      profilePropertyService.showPropertySetting(johnId, emailSettingId);
+      shown = service("GET", getURLResource("users/email/" + johnAddress), "", null, null);
+      assertTrue(String.valueOf(shown.getEntity()).contains("\"remoteId\":\"john\""));
+
+      // an administrator resolves every address, the hidden ones and the ones
+      // the platform does not display included
+      startSessionAs("root", true);
+      displayUserEmail(emailSetting, false, false);
+      profilePropertyService.hidePropertySetting(johnId, emailSettingId);
+      shown = service("GET", getURLResource("users/email/" + johnAddress), "", null, null);
+      assertEquals(200, shown.getStatus());
+      assertTrue(String.valueOf(shown.getEntity()).contains("\"remoteId\":\"john\""));
+      assertNotStored(shown);
+      assertSameAnswer(unknown, service("GET", getURLResource("users/email/nobody.known@platform.com"), "", null, null));
+    } finally {
+      profilePropertyService.showPropertySetting(johnId, emailSettingId);
+      displayUserEmail(emailSetting, storedActive, storedVisible);
+      endSession();
+    }
+  }
+
+  /**
+   * An address its owner hid is sent to the owner and to the administrators
+   * only, in the user's profile and in the users list
+   */
+  public void testHiddenEmailIsSentToItsOwnerAndAdministratorsOnly() throws Exception {
+    ProfilePropertySetting emailSetting = profilePropertyService.getProfileSettingByName(Profile.EMAIL);
+    boolean storedActive = emailSetting.isActive();
+    boolean storedVisible = emailSetting.isVisible();
+    long johnId = Long.parseLong(johnIdentity.getId());
+    try {
+      displayUserEmail(emailSetting, true, true);
+      String johnAddress = (String) getEmailOfJohn("root", true);
+      assertNotNull(johnAddress);
+      assertEquals(johnAddress, getEmailOfJohn("mary", false));
+      assertEquals(johnAddress, getEmailOfJohnInTheUsersList("mary", false));
+
+      profilePropertyService.hidePropertySetting(johnId, emailSetting.getId());
+      assertNull(getEmailOfJohn("mary", false));
+      assertNull(getEmailOfJohnInTheUsersList("mary", false));
+      assertEquals(johnAddress, getEmailOfJohn("john", false));
+      assertEquals(johnAddress, getEmailOfJohnInTheUsersList("john", false));
+      assertEquals(johnAddress, getEmailOfJohn("root", true));
+      assertEquals(johnAddress, getEmailOfJohnInTheUsersList("root", true));
+
+      profilePropertyService.showPropertySetting(johnId, emailSetting.getId());
+      assertEquals(johnAddress, getEmailOfJohn("mary", false));
+      assertEquals(johnAddress, getEmailOfJohnInTheUsersList("mary", false));
+    } finally {
+      profilePropertyService.showPropertySetting(johnId, emailSetting.getId());
+      displayUserEmail(emailSetting, storedActive, storedVisible);
+      endSession();
+    }
+  }
+
+  /**
+   * While the platform displays no e-mail address, because the property is not
+   * active or not visible, an address is sent to its owner and to the
+   * administrators only
+   */
+  public void testEmailIsSentToItsOwnerAndAdministratorsOnlyWhileThePlatformDisplaysEmailAddresses() throws Exception {
+    ProfilePropertySetting emailSetting = profilePropertyService.getProfileSettingByName(Profile.EMAIL);
+    boolean storedActive = emailSetting.isActive();
+    boolean storedVisible = emailSetting.isVisible();
+    try {
+      displayUserEmail(emailSetting, true, true);
+      String johnAddress = (String) getEmailOfJohn("root", true);
+      assertNotNull(johnAddress);
+      for (boolean[] notDisplayed : new boolean[][] { { false, true }, { true, false } }) {
+        displayUserEmail(emailSetting, notDisplayed[0], notDisplayed[1]);
+        assertNull(getEmailOfJohn("mary", false));
+        assertNull(getEmailOfJohnInTheUsersList("mary", false));
+        assertEquals(johnAddress, getEmailOfJohn("john", false));
+        assertEquals(johnAddress, getEmailOfJohn("root", true));
+        assertEquals(johnAddress, getEmailOfJohnInTheUsersList("root", true));
+      }
+      displayUserEmail(emailSetting, true, true);
+      assertEquals(johnAddress, getEmailOfJohn("mary", false));
+    } finally {
+      displayUserEmail(emailSetting, storedActive, storedVisible);
+      endSession();
+    }
+  }
+
+  /**
+   * The index holds the e-mail addresses their owners hid too, so every search
+   * on the e-mail address tells the search whether the viewer may match them
+   * all: an administrator may, any other viewer matches the addresses shown to
+   * them only, whichever way the search is asked
+   */
+  public void testEmailSearchMatchesEveryAddressForAdministratorsOnly() throws Exception {
+    ProfileSearchConnector profileSearchConnector = mock(ProfileSearchConnector.class);
+    RDBMSIdentityStorageImpl rdbmsIdentityStorage = getContainer().getComponentInstanceOfType(RDBMSIdentityStorageImpl.class);
+    // read without creating the connector, which the getter does when none is set
+    ProfileSearchConnector previousProfileSearchConnector =
+                                                          (ProfileSearchConnector) ReflectionTestUtils.getField(rdbmsIdentityStorage,
+                                                                                                                "profileSearchConnector");
+    rdbmsIdentityStorage.setProfileSearchConnector(profileSearchConnector);
+    try {
+      for (boolean administrator : new boolean[] { false, true }) {
+        String viewer = administrator ? "root" : "mary";
+
+        assertEquals(List.of(searchScope(true, administrator)),
+                     getEmailSearchScopeOfProfileSearches(profileSearchConnector,
+                                                          viewer,
+                                                          administrator,
+                                                          () -> service("GET",
+                                                                        getURLResource("users?q=jo&searchEmail=true&limit=10&offset=0"),
+                                                                        "",
+                                                                        null,
+                                                                        null,
+                                                                        viewer)));
+        assertEquals(List.of(searchScope(false, administrator)),
+                     getEmailSearchScopeOfProfileSearches(profileSearchConnector,
+                                                          viewer,
+                                                          administrator,
+                                                          () -> service("GET",
+                                                                        getURLResource("users?q=jo&limit=10&offset=0"),
+                                                                        "",
+                                                                        null,
+                                                                        null,
+                                                                        viewer)));
+        assertEquals(List.of(searchScope(false, administrator)),
+                     getEmailSearchScopeOfProfileSearches(profileSearchConnector,
+                                                          viewer,
+                                                          administrator,
+                                                          () -> getResponseAs("POST",
+                                                                              getURLResource("users/advancedfilter?q=jo&filterType=all&limit=10&offset=0"),
+                                                                              "{\"email\":\"jo\"}",
+                                                                              viewer)));
+      }
+    } finally {
+      rdbmsIdentityStorage.setProfileSearchConnector(previousProfileSearchConnector);
+      endSession();
+    }
+  }
+
+  /**
+   * The service decides who may export which users: a viewer it refuses gets
+   * a 403 and any other receives the export, the request reaching the service
+   * as asked
+   */
+  public void testExportIsForbiddenWhenTheServiceRefusesIt() throws Exception {
+    AclPlugin previousAclPlugin = userACL.hasAclPlugin(GroupAclPlugin.OBJECT_TYPE) ?
+                                                                                   userACL.getAclPlugin(GroupAclPlugin.OBJECT_TYPE) :
+                                                                                   null;
+    // john is manager of /platform/users only
+    userACL.addAclPlugin(new AclPlugin() {
+      @Override
+      public String getObjectType() {
+        return GroupAclPlugin.OBJECT_TYPE;
+      }
+
+      @Override
+      public boolean hasPermission(String objectId,
+                                   String permissionType,
+                                   org.exoplatform.services.security.Identity identity) {
+        return identity != null
+               && StringUtils.equals("john", identity.getUserId())
+               && StringUtils.equals("/platform/users", objectId);
+      }
+    });
+    clearInvocations(userExportService);
+    when(userExportService.exportUsers(any(UserExportFilter.class), eq("demo"))).thenThrow(new IllegalAccessException());
+    try {
+      startSessionAs("demo");
+      assertEquals(403,
+                   service("GET", getURLResource("users?q=jo&searchEmail=true&export=true"), "", null, null, "demo").getStatus());
+      verify(userExportService).exportUsers(any(UserExportFilter.class), eq("demo"));
+
+      // a group the viewer does not manage is refused before the export
+      startSessionAs("john");
+      clearInvocations(userExportService);
+      assertEquals(403,
+                   service("GET",
+                           getURLResource("users?groupId=/platform/administrators&export=true"),
+                           "",
+                           null,
+                           null,
+                           "john").getStatus());
+      verifyNoInteractions(userExportService);
+
+      assertEquals(200,
+                   service("GET",
+                           getURLResource("users?groupId=/platform/users&q=jo&searchEmail=true&export=true"),
+                           "",
+                           null,
+                           null,
+                           "john").getStatus());
+      ArgumentCaptor<UserExportFilter> exportFilter = ArgumentCaptor.forClass(UserExportFilter.class);
+      verify(userExportService).exportUsers(exportFilter.capture(), eq("john"));
+      assertEquals(List.of("/platform/users"), exportFilter.getValue().getGroupIds());
+      assertTrue(exportFilter.getValue().isSearchEmail());
+    } finally {
+      if (previousAclPlugin != null) {
+        userACL.addAclPlugin(previousAclPlugin);
+      }
+      endSession();
+    }
+  }
+
+  /**
+   * The users export answers depend on who exports: the start, the progress
+   * and the file download are never stored by a cache
+   */
+  public void testUsersExportAnswersAreNotStored() throws Exception {
+    clearInvocations(userExportService);
+    UserExportResult exportResult = new UserExportResult();
+    exportResult.setUsername("root");
+    exportResult.setExportId("exportOfRoot");
+    when(userExportService.exportUsers(any(UserExportFilter.class), eq("root"))).thenReturn(exportResult);
+    when(userExportService.getUsersExportResult("exportOfRoot", "root")).thenReturn(exportResult);
+    when(userExportService.downloadUsersExport("exportOfRoot",
+                                               "root")).thenAnswer(invocation -> new ByteArrayInputStream("username\nroot\n".getBytes(StandardCharsets.UTF_8)));
+    try {
+      startSessionAs("root", true);
+      ContainerResponse start = service("GET", getURLResource("users?export=true"), "", null, null, "root");
+      assertEquals(200, start.getStatus());
+      assertNotStored(start);
+
+      ContainerResponse progress = service("GET", getURLResource("users?exportId=exportOfRoot"), "", null, null, "root");
+      assertEquals(200, progress.getStatus());
+      assertNotStored(progress);
+
+      ContainerResponse download = service("GET",
+                                           getURLResource("users?exportId=exportOfRoot&download=true"),
+                                           "",
+                                           null,
+                                           null,
+                                           "root");
+      assertEquals(200, download.getStatus());
+      assertNotStored(download);
+    } finally {
+      endSession();
+    }
+  }
+
+  private static String searchScope(boolean searchEmail, boolean searchHiddenEmail) {
+    return "searchEmail=" + searchEmail + ",searchHiddenEmail=" + searchHiddenEmail;
+  }
+
+  private List<String> getEmailSearchScopeOfProfileSearches(ProfileSearchConnector profileSearchConnector,
+                                                            String viewer,
+                                                            boolean administrator,
+                                                            Callable<ContainerResponse> request) throws Exception {
+    clearInvocations(profileSearchConnector);
+    startSessionAs(viewer, administrator);
+    assertEquals(200, request.call().getStatus());
+    ArgumentCaptor<ProfileFilter> filter = ArgumentCaptor.forClass(ProfileFilter.class);
+    verify(profileSearchConnector, atLeastOnce()).search(any(), filter.capture(), any(), anyLong(), anyLong());
+    return filter.getAllValues()
+                 .stream()
+                 .map(profileFilter -> searchScope(profileFilter.isSearchEmail(), profileFilter.isSearchHiddenEmail()))
+                 .distinct()
+                 .toList();
+  }
+
+  private Object getEmailOfJohn(String viewer, boolean administrator) throws Exception {
+    startSessionAs(viewer, administrator);
+    ContainerResponse response = service("GET", getURLResource("users/john"), "", null, null, viewer);
+    assertEquals(200, response.getStatus());
+    return ((DataEntity) response.getEntity()).get("email");
+  }
+
+  private Object getEmailOfJohnInTheUsersList(String viewer, boolean administrator) throws Exception {
+    startSessionAs(viewer, administrator);
+    ContainerResponse response = service("GET", getURLResource("users?limit=10&offset=0"), "", null, null, viewer);
+    assertEquals(200, response.getStatus());
+    // the list holds the e-mail addresses its viewer may see: no cache stores it
+    String cacheControl = String.valueOf(response.getHttpHeaders().getFirst("Cache-Control"));
+    assertTrue(cacheControl, cacheControl.contains("no-store"));
+    return ((CollectionEntity) response.getEntity()).getEntities()
+                                                     .stream()
+                                                     .filter(user -> "john".equals(user.get("username")))
+                                                     .findFirst()
+                                                     .orElseThrow()
+                                                     .get("email");
+  }
+
+  private void displayUserEmail(ProfilePropertySetting emailSetting, boolean active, boolean visible) {
+    emailSetting.setActive(active);
+    emailSetting.setVisible(visible);
+    profilePropertyService.updatePropertySetting(emailSetting);
+  }
+
+  private void assertSameAnswer(ContainerResponse expected, ContainerResponse actual) {
+    assertEquals(expected.getStatus(), actual.getStatus());
+    assertEquals(String.valueOf(expected.getEntity()), String.valueOf(actual.getEntity()));
+    assertNotStored(expected);
+    assertNotStored(actual);
+  }
+
+  private void assertNotStored(ContainerResponse response) {
+    String cacheControl = String.valueOf(response.getHttpHeaders().getFirst("Cache-Control"));
+    assertTrue(cacheControl, cacheControl.contains("no-store"));
+    assertTrue(cacheControl, cacheControl.contains("private"));
   }
 
   private void setEditable(ProfilePropertySetting setting, boolean editable) {
