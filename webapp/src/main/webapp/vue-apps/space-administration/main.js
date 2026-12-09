@@ -97,6 +97,15 @@ export function init(isExternalFeatureEnabled) {
         isMobile() {
           return this.$vuetify.breakpoint.mobile;
         },
+        isCompactList() {
+          // The spaces list shows its compact view (name, users, actions) up
+          // to the portal preset's lg threshold (1264px) included, as
+          // EXO-97178 rules. The width is compared directly: lgAndDown would
+          // deduct Vuetify's scrollbar allowance (16px). The toolbar and the
+          // actions menu follow isMobile
+          const breakpoint = this.$vuetify.breakpoint;
+          return breakpoint.width <= breakpoint.thresholds.lg;
+        },
         canShowMore() {
           return this.spaces?.length && this.spacesSize > this.spaces.length;
         },

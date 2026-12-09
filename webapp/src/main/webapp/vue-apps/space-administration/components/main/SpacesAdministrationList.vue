@@ -36,12 +36,12 @@
         :headers="headers"
         :items="$root.spaces"
         :style="tableStyle"
-        :loading="$root.loading && !$root.isMobile"
-        :hide-default-header="$root.isMobile"
+        :loading="$root.loading && !$root.isCompactList"
+        :hide-default-header="$root.isCompactList"
         :options.sync="options"
-        :disable-sort="!canSort || $root.isMobile"
+        :disable-sort="!canSort || $root.isCompactList"
         :must-sort="sortEnabled"
-        :show-select="!$root.isMobile"
+        :show-select="!$root.isCompactList"
         class="spacesAdministrationTable px-0"
         disable-pagination
         hide-default-footer>
@@ -178,7 +178,7 @@ export default {
       return this.sortEnabled && !this.$root.isBusy;
     },
     headers() {
-      const headers = this.$root.isMobile && [
+      const headers = this.$root.isCompactList && [
         {
           text: this.$t('social.spaces.administration.manageSpaces.name'),
           value: 'title',
@@ -253,7 +253,7 @@ export default {
           width: '90px'
         },
       ];
-      if (!this.$root.isMobile) {
+      if (!this.$root.isCompactList) {
         // A contributed sort applies to the unfiltered list with no keyword only
         const filtered = this.$root.keyword?.length
           || this.$root.isFilteredByTemplate
@@ -273,7 +273,7 @@ export default {
       // name has a fixed width, contributed columns included: below the sum
       // of those widths the name column would get no width at all. The table
       // keeps room for it, and the list scrolls horizontally instead
-      if (this.$root.isMobile) {
+      if (this.$root.isCompactList) {
         return null;
       }
       // The px width Vuetify renders, as its convertToUnit does: a number, or a
