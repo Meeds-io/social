@@ -76,8 +76,8 @@
       <!--
         One line, truncated with an ellipsis: on a narrow screen the name
         column is narrow (its minimum width, SpacesAdministrationList.vue, or
-        a phone's width), and the two-line clamp (text-truncate-2) splits in
-        the middle a word wider than the column
+        the compact view's width), and the two-line clamp (text-truncate-2)
+        splits in the middle a word wider than the column
       -->
       <space-avatar
         :space="space"
@@ -85,7 +85,7 @@
         link-target="_blank"
         link-style />
     </td>
-    <template v-if="!$root.isMobile">
+    <template v-if="!$root.isCompactList">
       <td
         v-for="extension in $root.tableColumnExtensions"
         :key="extension.name"
@@ -97,9 +97,9 @@
       </td>
     </template>
     <td
-      v-if="!$root.isMobile"
+      v-if="!$root.isCompactList"
       :title="!spaceTemplateIcon && $t('social.spaces.administration.manageSpaces.noTemplate')"
-      :width="!$root.isMobile && headers[extensionsSize + 1].width"
+      :width="!$root.isCompactList && headers[extensionsSize + 1].width"
       align="center">
       <v-tooltip
         v-if="spaceTemplateIcon"
@@ -118,8 +118,8 @@
       <span v-else>-</span>
     </td>
     <td
-      v-if="!$root.isMobile"
-      :width="!$root.isMobile && headers[extensionsSize + 2].width"
+      v-if="!$root.isCompactList"
+      :width="!$root.isCompactList && headers[extensionsSize + 2].width"
       align="center"
       class="position-relative text-no-wrap">
       <exo-user-avatars-list
@@ -135,7 +135,7 @@
         @open-detail="$root.$emit('space-administration-managers-drawer-open', sortedManagers, space.displayName)" />
     </td>
     <td
-      :width="headers[$root.isMobile && 1 || (extensionsSize + 3)].width"
+      :width="headers[$root.isCompactList && 1 || (extensionsSize + 3)].width"
       align="center">
       <number-format
         :title="space.membersCount"
@@ -143,8 +143,8 @@
         use-k-suffix />
     </td>
     <td
-      v-if="!$root.isMobile"
-      :width="!$root.isMobile && headers[extensionsSize + 4].width"
+      v-if="!$root.isCompactList"
+      :width="!$root.isCompactList && headers[extensionsSize + 4].width"
       align="center">
       <v-btn
         :title="bindingStatusTitle"
@@ -155,7 +155,7 @@
       </v-btn>
     </td>
     <td
-      :width="headers[$root.isMobile && 2 || (extensionsSize + 5)].width"
+      :width="headers[$root.isCompactList && 2 || (extensionsSize + 5)].width"
       align="center">
       <spaces-administration-item-menu :space="space" />
     </td>
