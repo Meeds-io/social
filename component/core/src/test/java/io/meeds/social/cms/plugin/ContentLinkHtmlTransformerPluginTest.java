@@ -41,6 +41,7 @@ import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.resources.ResourceBundleService;
 import org.exoplatform.services.security.Identity;
+import org.exoplatform.services.security.IdentityConstants;
 
 import io.meeds.portal.permlink.model.PermanentLinkObject;
 import io.meeds.portal.permlink.plugin.PermanentLinkPlugin;
@@ -81,6 +82,8 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
 
   private static final String                 CONTENT_LINK_RESTRICTED_ID     = "5875";
 
+  private static final String                 CONTENT_LINK_FAILING_ID        = "500";
+
   private static final String                 CONTENT_LINK                   =
                                                            ADDITIONAL_CONTENT +
                                                                "<content-link contenteditable=\"false\" style=\"display:none;\">/testContentLink:5874</content-link>";
@@ -108,12 +111,6 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
                                                                   "<a data-object=\"%s\" contenteditable=\"false\" class=\"content-link\">" +
                                                                   "<i aria-hidden=\"true\" class=\"v-icon notranslate fa pluginIcon theme--light error--text\" style=\"font-size: 16px; margin: 0 4px;\"></i>(Access is restricted)" +
                                                                   "</a>";
-
-  private static final String                 CONTENT_LINK_OBJECT_NOT_FOUND  =
-                                                                            ADDITIONAL_CONTENT +
-                                                                                "<a data-object=\"testContentLink:89665\" contenteditable=\"false\" class=\"content-link\">" +
-                                                                                "<i aria-hidden=\"true\" class=\"v-icon notranslate fa %s theme--light error--text\" style=\"font-size: 16px; margin: 0 4px;\"></i>(Content has been deleted)" +
-                                                                                "</a>";
 
   private static final String                 CONTENT_LINK_RESTRICTED        =
                                                                       ADDITIONAL_CONTENT +
@@ -164,12 +161,6 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
                                                                    "<a href=\"%s\" data-object=\"markupContentLink:%s\" contenteditable=\"false\" class=\"content-link\">" +
                                                                    "<i aria-hidden=\"true\" class=\"%s v-icon notranslate theme--light icon-default-color\" style=\"font-size: 16px; margin: 0 4px;\"></i>%s" +
                                                                    "</a>";
-
-  private static final String                 NOT_FOUND_CHIP                 =
-                                                             ADDITIONAL_CONTENT +
-                                                                 "<a data-object=\"%s\" contenteditable=\"false\" class=\"content-link\">" +
-                                                                 "<i aria-hidden=\"true\" class=\"v-icon notranslate fa pluginIcon theme--light error--text\" style=\"font-size: 16px; margin: 0 4px;\"></i>(Content has been deleted)" +
-                                                                 "</a>";
 
   @Autowired
   private ContentLinkPluginService            contentLinkPluginService;
@@ -336,8 +327,55 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
   @Test
   @SneakyThrows
   public void testContentLinkPluginNotFound() {
-    assertEquals(String.format(CONTENT_LINK_OBJECT_NOT_FOUND, PLUGIN_ICON).trim(),
+    assertEquals(String.format(RESTRICTED_CHIP, CONTENT_LINK_TYPE + ":89665"),
                  HtmlUtils.transform(CONTENT_LINK_NOT_FOUND, CONTENT_LINK_VIEWER_CONTEXT).trim());
+  }
+
+  /**
+   * A reader who asks for a missing object gets the chip of an object the reader
+   * may not view, so that the chip tells nothing of whether the object exists.
+   * The reader here may view anything its type holds, so that only the object's
+   * absence refuses it.
+   */
+  @Test
+  @SneakyThrows
+  public void testContentLinkPluginNotFoundLooksLikeRestrictedForAReader() {
+    HtmlTransformerContext superUserContext = new HtmlTransformerContext(new Identity(userAcl.getSuperUser()), Locale.ENGLISH);
+    String restricted = HtmlUtils.transform(CONTENT_LINK_RESTRICTED, CONTENT_LINK_USER_CONTEXT).trim();
+    String missing = HtmlUtils.transform(CONTENT_LINK_NOT_FOUND, superUserContext).trim();
+    assertEquals(String.format(CONTENT_LINK_OBJECT_RESTRICTED, PLUGIN_ICON).trim(), restricted);
+    assertEquals(restricted.replace(CONTENT_LINK_RESTRICTED_ID, "89665"), missing);
+  }
+
+  /**
+   * A reader whose view of an object fails, whatever the failure, gets the chip
+   * of an object the reader may not view: the chip tells nothing of the failure.
+   */
+  @Test
+  @SneakyThrows
+  public void testContentLinkPluginReadFailureLooksLikeRestrictedForAReader() {
+    String restricted = HtmlUtils.transform(CONTENT_LINK_RESTRICTED, CONTENT_LINK_USER_CONTEXT).trim();
+    String failing = HtmlUtils.transform(String.format(MARKUP_LINK_TAG, CONTENT_LINK_TYPE, CONTENT_LINK_FAILING_ID),
+                                         CONTENT_LINK_VIEWER_CONTEXT)
+                              .trim();
+    assertEquals(String.format(RESTRICTED_CHIP, CONTENT_LINK_TYPE + ":" + CONTENT_LINK_FAILING_ID), failing);
+    assertEquals(restricted.replace(CONTENT_LINK_RESTRICTED_ID, CONTENT_LINK_FAILING_ID), failing);
+  }
+
+  /**
+   * An anonymous reader (a reader who is not signed in, not a system context)
+   * gets the same chip for an object that exists and for one that doesn't, the
+   * chip of an object the reader may not view, though the type's ACL plugin
+   * can't answer for no identity.
+   */
+  @Test
+  @SneakyThrows
+  public void testAnonymousReaderGetsTheSameChipForAnExistingAndAMissingObject() {
+    HtmlTransformerContext anonymousContext = new HtmlTransformerContext(new Identity(IdentityConstants.ANONIM), Locale.ENGLISH);
+    String existing = HtmlUtils.transform(CONTENT_LINK, anonymousContext).trim();
+    String missing = HtmlUtils.transform(CONTENT_LINK_NOT_FOUND, anonymousContext).trim();
+    assertEquals(String.format(RESTRICTED_CHIP, CONTENT_LINK_TYPE + ":" + CONTENT_LINK_ID), existing);
+    assertEquals(existing.replace(CONTENT_LINK_ID, "89665"), missing);
   }
 
   @Test
@@ -411,7 +449,7 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
   public void testContentLinkPluginEscapesTheReference() {
     assertEquals(String.format(MARKUP_LINK_CHIP, "/portal/s/1?a=1&amp;b=2", "4&quot;2&gt;", "fa-r&amp;d", "Tom &amp; Jerry: &quot;l'été&quot; &lt;b&gt;"),
                  HtmlUtils.transform(String.format(MARKUP_LINK_TAG, MARKUP_LINK_TYPE, "4\"2>"), CONTENT_LINK_VIEWER_CONTEXT).trim());
-    assertEquals(String.format(NOT_FOUND_CHIP, "testContentLink:4&quot;2&gt;"),
+    assertEquals(String.format(RESTRICTED_CHIP, "testContentLink:4&quot;2&gt;"),
                  HtmlUtils.transform(String.format(MARKUP_LINK_TAG, CONTENT_LINK_TYPE, "4\"2>"), CONTENT_LINK_VIEWER_CONTEXT).trim());
   }
 
@@ -435,7 +473,7 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
     ResourceBundle labels = new ListResourceBundle() {
       @Override
       protected Object[][] getContents() {
-        return new Object[][] { { MARKUP_PRIVATE_TITLE_KEY, "Q&A <draft>" }, { "contentLink.notFound", "Deleted & gone" } };
+        return new Object[][] { { MARKUP_PRIVATE_TITLE_KEY, "Q&A <draft>" }, { "contentLink.restrictedAccess", "Hidden & gone" } };
       }
     };
     ResourceBundleService labelsBundleService = mock(ResourceBundleService.class);
@@ -444,7 +482,7 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
     ReflectionTestUtils.setField(contentLinkHtmlTransformerPlugin, "resourceBundleService", labelsBundleService);
 
     assertEquals(ADDITIONAL_CONTENT + "<a data-object=\"markupContentLink:404\" contenteditable=\"false\" class=\"content-link\">"
-        + "<i aria-hidden=\"true\" class=\"v-icon notranslate fa fa-r&amp;d theme--light error--text\" style=\"font-size: 16px; margin: 0 4px;\"></i>Deleted &amp; gone"
+        + "<i aria-hidden=\"true\" class=\"v-icon notranslate fa fa-r&amp;d theme--light error--text\" style=\"font-size: 16px; margin: 0 4px;\"></i>Hidden &amp; gone"
         + "</a>",
                  HtmlUtils.transform(String.format(MARKUP_LINK_TAG, MARKUP_LINK_TYPE, MARKUP_MISSING_ID), CONTENT_LINK_VIEWER_CONTEXT).trim());
     assertEquals(ADDITIONAL_CONTENT + "<a data-object=\"markupPrivateContentLink:5875\" contenteditable=\"false\" class=\"content-link\">"
@@ -606,7 +644,9 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
 
       @Override
       public String getContentTitle(String objectId, Locale locale) {
-        if (CONTENT_LINK_ID.equals(objectId) || CONTENT_LINK_RESTRICTED_ID.equals(objectId)) {
+        if (CONTENT_LINK_FAILING_ID.equals(objectId)) {
+          throw new IllegalStateException("The object can't be read");
+        } else if (CONTENT_LINK_ID.equals(objectId) || CONTENT_LINK_RESTRICTED_ID.equals(objectId)) {
           return CONTENT_LINK_TITLE;
         } else {
           return null;

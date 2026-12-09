@@ -20,6 +20,7 @@ package org.exoplatform.social.core.test;
 
 import io.meeds.social.cms.listener.PageContentBlockIndexingListenerTest;
 import io.meeds.social.cms.listener.PageRemovedIndexingListenerTest;
+import io.meeds.social.cms.service.ContentLinkServiceGetLinkTest;
 import io.meeds.social.cms.service.PageContentBlockPluginServiceImplTest;
 import io.meeds.social.cms.service.PageUrlResolverServiceImplTest;
 import io.meeds.social.cms.storage.elasticsearch.PageContentIndexingConnectorTest;
@@ -63,6 +64,7 @@ import org.exoplatform.social.core.service.GettingStartedServiceTest;
 import org.exoplatform.social.core.storage.StorageUtilsTest;
 import org.exoplatform.social.core.storage.cache.CachedActivityStorageTest;
 
+import io.meeds.social.activity.plugin.ActivityAclPluginTest;
 import io.meeds.social.activity.schedule.ActivityPublicationPluginTest;
 import io.meeds.social.authorization.AuthorizationManagerTest;
 import io.meeds.social.category.service.CategoryServiceUnitTest;
@@ -204,6 +206,8 @@ import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKeyTest;
     OrganizationalUnitServiceTest.class,
     OrganizationalUnitGroupListenerTest.class,
     GroupAclPluginTest.class,
+    ContentLinkServiceGetLinkTest.class,
+    ActivityAclPluginTest.class,
     PageContentBlockPluginServiceImplTest.class,
     PageUrlResolverServiceImplTest.class,
     PageContentBlockIndexingListenerTest.class,

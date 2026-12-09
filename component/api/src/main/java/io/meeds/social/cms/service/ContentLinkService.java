@@ -37,8 +37,11 @@ public interface ContentLinkService {
    * 
    * @param contentObject {@link ContentObject}
    * @param links {@link List} of {@link ContentObjectIdentifier} to attach
+   * @param username User login identifier, null for an anonymous user
    * @throws IllegalAccessException when user doesn't have edit permission on
-   *           Content Object
+   *           Content Object, or view permission on one of the linked objects.
+   *           A permission check that fails refuses as well, whatever the
+   *           failure.
    */
   void saveLinks(ContentObject contentObject,
                  List<? extends ContentObjectIdentifier> links,
@@ -72,10 +75,13 @@ public interface ContentLinkService {
   /**
    * @param contentObject {@link ContentObject}
    * @param locale user {@link Locale}
-   * @param username User login identifier
-   * @return the {@link List} of Links attached to the designated Object
+   * @param username User login identifier, null for an anonymous user
+   * @return the {@link List} of Links attached to the designated Object that
+   *         the user may view: a linked object the user may not view, or whose
+   *         permission check fails, is left out
    * @throws IllegalAccessException when user doesn't have view permission on
-   *           Content Object
+   *           Content Object. A permission check that fails refuses as well,
+   *           whatever the failure.
    */
   List<ContentLink> getLinks(ContentObject contentObject,
                              Locale locale,
@@ -105,11 +111,19 @@ public interface ContentLinkService {
 
   /**
    * @param link {@link ContentLinkIdentifier} with object type, id and locale
-   * @param username User willing to access to the linked content
-   * @return {@link ContentLink} with associated title and uri
-   * @throws IllegalAccessException when user doesn't have edit permission on
-   *           Content Object
-   * @throws ObjectNotFoundException when {@link ContentLink} not found
+   * @param username User willing to access to the linked content, null for an
+   *          anonymous user
+   * @return {@link ContentLink} with associated title and uri, never null
+   * @throws IllegalAccessException never thrown, and declared so that the
+   *           callers that catch it keep compiling: a content the user may not
+   *           view is answered as a content that doesn't exist
+   * @throws ObjectNotFoundException when the content doesn't exist or when
+   *           the user may not view it, with the same message for both so
+   *           that the answer tells nothing of which. The permission is
+   *           checked before the content is read. A permission check that
+   *           fails refuses as well, whatever the failure: a type with no ACL
+   *           plugin, or a plugin that can't answer for an anonymous user or
+   *           for a content that doesn't exist.
    */
   ContentLink getLink(ContentLinkIdentifier link, String username) throws IllegalAccessException, ObjectNotFoundException;
 

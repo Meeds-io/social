@@ -228,7 +228,7 @@ public class ContentLinkServiceTest extends AbstractSpringConfigurationTest {
   @SneakyThrows
   public void testGetLink() {
     this.hasContentPermission = false;
-    assertThrows(IllegalAccessException.class,
+    assertThrows(ObjectNotFoundException.class,
                  () -> contentLinkService.getLink(new ContentLinkIdentifier(LINK_OBJECT_TYPE,
                                                                             CONTENT_ID1,
                                                                             Locale.ENGLISH),

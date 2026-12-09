@@ -131,7 +131,7 @@ public class ContentLinkHtmlProcessorPluginTest extends AbstractSpringConfigurat
   @SneakyThrows
   public void testNotContentLinkPlugin() {
     assertEquals(CONTENT_LINK_NO_PLUGIN, HtmlUtils.process(CONTENT_LINK_NO_PLUGIN, null));
-    assertThrows(IllegalArgumentException.class,
+    assertThrows(IllegalAccessException.class,
                  () -> contentLinkService.getLinks(CONTENT_OBJECT_NO_PLUGIN,
                                                    Locale.ENGLISH,
                                                    userAcl.getSuperUser()));
