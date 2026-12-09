@@ -193,7 +193,9 @@ export default {
       }
     },
     checkLink(navigation, e) {
-      if (!navigation.pageKey) {
+      const uri = navigation.nodeUri || this.$navigationUtils.getNavigationNodeUri(this.baseSiteUri, navigation);
+      // an entry with no page, or a link page whose link is not one, leads nowhere
+      if (!navigation.pageKey || !uri) {
         e.preventDefault();
         e.stopPropagation();
         if (navigation.children) {

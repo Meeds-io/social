@@ -310,7 +310,7 @@ export default {
         urls: true,
         email: true,
         phone: true,
-      }) || this.item.url;
+      }) || (!this.isPage && this.item.url); // the address of a page entry is never taken as stored: it may be a link page's
     },
     target() {
       return this.isUrl && this.item.target === 'NEW_TAB' && '_blank' || null;
