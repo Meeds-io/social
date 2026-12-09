@@ -20,6 +20,7 @@
 -->
 <template>
   <exo-drawer
+    id="themeDrawerStylingDrawer"
     ref="drawer"
     v-model="drawer"
     right>
@@ -27,7 +28,12 @@
       {{ $t('generalSettings.drawerStyling.drawer.title') }}
     </template>
     <template v-if="drawer" #content>
-      <v-card class="pa-4" flat>
+      <!-- recreated on each init: the shared styling inputs keep the value they were created with -->
+      <v-card
+        :key="initKey"
+        class="pa-4"
+        flat>
+        <portal-general-settings-theme-version-bar @change="changeVersion" />
         <p>
           {{ $t('generalSettings.drawerStyling.help1') }}
         </p>
@@ -43,30 +49,42 @@
           v-if="initialized"
           v-model="backgroundProperties"
           :image-path="backgroundImagePath"
-          class="mt-2 pe-3" />
+          :restore-label="restoreLabel('drawerBackgroundColor', backgroundProperties.backgroundColor)"
+          class="mt-2 pe-3"
+          @restore="restoreColor('drawerBackgroundColor')" />
         <div class="mt-2 pe-4 d-flex">
           <span class="text-title">
             {{ $t('generalSettings.text.label') }}
           </span>
         </div>
+        <p class="themeContrastHelp text-subtitle mt-1 mb-0">
+          {{ $t('generalSettings.contrast.help') }}
+        </p>
         <styling-text-input
           :text-background="false"
           v-model="drawerTextProperties"
           class="mt-2 pe-3"
           no-toggle
-          custom-icon />
+          :icon-placeholder="versionIconColor('drawerIconColor')"
+          :color-placeholders="versionTextColors('drawer')"
+          :contrast-background="contrastBackground('drawer', backgroundProperties && backgroundProperties.backgroundColor)"
+          :contrast-warning="$t('generalSettings.contrast.low')"
+          :auto-colors="autoTextColors('drawer', drawerTextProperties, backgroundProperties && backgroundProperties.backgroundColor)"
+          :restore-labels="textRestoreLabels('drawer', drawerTextProperties)"
+          custom-icon
+          @restore="restoreTextRow('drawer', $event)" />
       </v-card>
     </template>
     <template #footer>
       <div class="d-flex justify-end">
         <v-btn
-          class="btn ms-2"
+          class="themeAreaCancelButton btn ms-2"
           @click="close">
           {{ $t('generalSettings.button.cancel') }}
         </v-btn>
         <v-btn
-          class="btn btn-primary ms-2"
-          :disabled="saveButtonDisabled"
+          class="themeAreaSaveButton btn btn-primary ms-2"
+          :disabled="saveButtonDisabled && !draftChanged"
           @click="updateDrawerStylingProperties">
           {{ $t('generalSettings.button.save') }}
         </v-btn>
@@ -75,14 +93,17 @@
   </exo-drawer>
 </template>
 <script>
+import ThemeAreaDrawerMixin from '../../../js/ThemeAreaDrawerMixin.js';
 
 export default {
+  mixins: [ThemeAreaDrawerMixin],
   data: () => ({
     drawer: false,
     backgroundProperties: null,
     drawerTextProperties: null,
     defaultDrawerStylingProperties: null,
     initialized: false,
+    initKey: 0,
   }),
   props: {
     drawerStylingProperties: {
@@ -93,7 +114,7 @@ export default {
   computed: {
     backgroundImagePath() {
       const background = this.drawerStylingProperties?.drawerBackground;
-      return background?.fileId && `/portal/rest/v1/platform/branding/drawerBackground?v=${background.updatedDate || 0}` || null;
+      return background?.imageUrl || background?.fileId && `/portal/rest/v1/platform/branding/drawerBackground?v=${background.updatedDate || 0}` || null;
     },
     saveButtonDisabled() {
       if (!this.backgroundProperties && !this.drawerTextProperties) {
@@ -115,6 +136,7 @@ export default {
   },
   methods: {
     init() {
+      this.initKey++;
       this.backgroundProperties = {
         backgroundColor: this.drawerStylingProperties?.drawerBackgroundColor || null,
         backgroundPosition: this.drawerStylingProperties?.drawerBackgroundPosition || null,
@@ -172,9 +194,11 @@ export default {
       }
       return effect;
     },
-    updateDrawerStylingProperties() {
+    commitEdits() {
       this.$root.$emit('update-drawer-styling-properties', this.backgroundProperties, this.drawerTextProperties);
-      this.close();
+    },
+    updateDrawerStylingProperties() {
+      this.saveAndClose();
     }
   }
 };

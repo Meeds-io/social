@@ -20,6 +20,7 @@
 -->
 <template>
   <exo-drawer
+    id="themeTopBarStylingDrawer"
     ref="drawer"
     v-model="drawer"
     right>
@@ -27,7 +28,12 @@
       {{ $t('generalSettings.topBarStyling.drawer.title') }}
     </template>
     <template v-if="drawer" #content>
-      <v-card class="pa-4" flat>
+      <!-- recreated on each init: the shared styling inputs keep the value they were created with -->
+      <v-card
+        :key="initKey"
+        class="pa-4"
+        flat>
+        <portal-general-settings-theme-version-bar @change="changeVersion" />
         <p>
           {{ $t('generalSettings.topBarStyling.help1') }}
         </p>
@@ -43,14 +49,19 @@
           v-if="initialized"
           v-model="backgroundProperties"
           :image-path="backgroundImagePath"
+          :restore-label="restoreLabel('topBarBackgroundColor', backgroundProperties.backgroundColor)"
           class="mt-2 pe-3"
           no-gradient
-          sticky-option />
+          sticky-option
+          @restore="restoreColor('topBarBackgroundColor')" />
         <div class="mt-2 pe-4 d-flex">
           <span class="text-title">
             {{ $t('generalSettings.text.label') }}
           </span>
         </div>
+        <p class="themeContrastHelp text-subtitle mt-1 mb-0">
+          {{ $t('generalSettings.contrast.help') }}
+        </p>
         <styling-text-input
           :text-background="false"
           v-model="topBarTextProperties"
@@ -60,19 +71,26 @@
           :custom-text="true"
           :custom-sub-title="false"
           :custom-title="false"
-          custom-icon />
+          :icon-placeholder="versionIconColor('topBarIconColor')"
+          :color-placeholders="versionTextColors('topBar')"
+          :contrast-background="contrastBackground('topBar', backgroundProperties && backgroundProperties.backgroundColor)"
+          :contrast-warning="$t('generalSettings.contrast.low')"
+          :auto-colors="autoTextColors('topBar', topBarTextProperties, backgroundProperties && backgroundProperties.backgroundColor)"
+          :restore-labels="textRestoreLabels('topBar', topBarTextProperties)"
+          custom-icon
+          @restore="restoreTextRow('topBar', $event)" />
       </v-card>
     </template>
     <template #footer>
       <div class="d-flex justify-end">
         <v-btn
-          class="btn ms-2"
+          class="themeAreaCancelButton btn ms-2"
           @click="close">
           {{ $t('generalSettings.button.cancel') }}
         </v-btn>
         <v-btn
-          class="btn btn-primary ms-2"
-          :disabled="saveButtonDisabled"
+          class="themeAreaSaveButton btn btn-primary ms-2"
+          :disabled="saveButtonDisabled && !draftChanged"
           @click="updatePageStylingProperties">
           {{ $t('generalSettings.button.save') }}
         </v-btn>
@@ -81,14 +99,17 @@
   </exo-drawer>
 </template>
 <script>
+import ThemeAreaDrawerMixin from '../../../js/ThemeAreaDrawerMixin.js';
 
 export default {
+  mixins: [ThemeAreaDrawerMixin],
   data: () => ({
     drawer: false,
     backgroundProperties: null,
     topBarTextProperties: null,
     defaultTopBarStylingProperties: null,
     initialized: false,
+    initKey: 0,
   }),
   props: {
     topBarStylingProperties: {
@@ -99,7 +120,7 @@ export default {
   computed: {
     backgroundImagePath() {
       const background = this.topBarStylingProperties?.topBarBackground;
-      return background?.fileId && `/portal/rest/v1/platform/branding/topBarBackground?v=${background.updatedDate || 0}` || null;
+      return background?.imageUrl || background?.fileId && `/portal/rest/v1/platform/branding/topBarBackground?v=${background.updatedDate || 0}` || null;
     },
     saveButtonDisabled() {
       if (!this.backgroundProperties && !this.topBarTextProperties) {
@@ -121,6 +142,7 @@ export default {
   },
   methods: {
     init() {
+      this.initKey++;
       this.backgroundProperties = {
         backgroundColor: this.topBarStylingProperties?.topBarBackgroundColor || null,
         backgroundPosition: this.topBarStylingProperties?.topBarBackgroundPosition || null,
@@ -168,9 +190,11 @@ export default {
       }
       return effect;
     },
-    updatePageStylingProperties() {
+    commitEdits() {
       this.$root.$emit('update-top-bar-styling-properties', this.backgroundProperties, this.topBarTextProperties);
-      this.close();
+    },
+    updatePageStylingProperties() {
+      this.saveAndClose();
     }
   }
 };

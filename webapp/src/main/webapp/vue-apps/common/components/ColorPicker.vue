@@ -57,6 +57,19 @@
             {{ displayedColor }}
           </v-card>
         </v-list-item-content>
+        <v-list-item-action
+          v-if="restoreLabel"
+          class="my-0 ms-1">
+          <v-btn
+            :aria-label="restoreLabel"
+            :title="restoreLabel"
+            :disabled="disabled"
+            class="color-picker-restore"
+            icon
+            @click="$emit('restore')">
+            <v-icon size="16" class="icon-default-color">fa-redo</v-icon>
+          </v-btn>
+        </v-list-item-action>
       </v-list-item>
     </template>
     <v-color-picker
@@ -79,6 +92,7 @@
     <v-row class="mx-0 white">
       <v-col class="center">
         <v-btn
+          class="color-picker-cancel"
           text
           color="primary"
           @click="cancel">
@@ -87,6 +101,7 @@
       </v-col>
       <v-col class="center">
         <v-btn
+          class="color-picker-ok"
           text
           color="primary"
           @click="save">
@@ -137,6 +152,11 @@ export default {
         ['#ffa500', '#bed67e', '#0E100F'],
         ['#ffaacc', '#0000AA', '#000055'],
       ],
+    },
+    // Shows an inline action, labelled with it, which emits restore: the parent decides what the color goes back to
+    restoreLabel: {
+      type: String,
+      default: null,
     },
     // Adds a 'Reset to default' action, which emits an empty value
     resettable: {
