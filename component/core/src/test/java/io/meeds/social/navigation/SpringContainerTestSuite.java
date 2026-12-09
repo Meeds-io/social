@@ -33,6 +33,7 @@ import io.meeds.social.html.service.HtmlProcessorServiceTest;
 import io.meeds.social.html.service.HtmlTransformerServiceTest;
 import io.meeds.social.navigation.listener.NavigationConfigurationSiteDisplayListenerTest;
 import io.meeds.social.navigation.plugin.LinkSidebarPluginTest;
+import io.meeds.social.navigation.plugin.PageSidebarPluginLinkTest;
 import io.meeds.social.navigation.plugin.PageSidebarPluginTest;
 import io.meeds.social.navigation.plugin.SiteSidebarPluginTest;
 import io.meeds.social.navigation.plugin.SpaceCategorySidebarPluginTest;
@@ -44,6 +45,7 @@ import io.meeds.social.navigation.service.NavigationConfigurationServiceTest;
 @SuiteClasses({
   LinkSidebarPluginTest.class,
   PageSidebarPluginTest.class,
+  PageSidebarPluginLinkTest.class,
   SiteSidebarPluginTest.class,
   SpaceListSidebarPluginTest.class,
   SpaceTemplateSidebarPluginTest.class,

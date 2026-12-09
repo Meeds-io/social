@@ -19,19 +19,40 @@
 
 export function getNavigationNodeUri(baseSiteUri, navigation) {
   const hasPage = !!navigation?.pageKey;
-  const pageUrl = hasPage && `${baseSiteUri}${navigation.uri}`;
-  navigation.nodeUri = getLinkNodeUri(navigation?.pageLink) || pageUrl;
+  // a link page with an address leads to that address, or to nothing when it is not a link: never to the path of its own page
+  navigation.nodeUri = navigation?.pageLink
+    ? getNavigationLinkUri(navigation.pageLink)
+    : hasPage && `${baseSiteUri}${navigation.uri}`;
   return navigation.nodeUri;
 }
 
-// the URL a link page leads to: a path of this site as stored, else the link
-// Autolinker recognises in it, else the link as stored
-function getLinkNodeUri(link) {
-  return link && !link.startsWith?.('/') && Autolinker.parse(link, {
+// what a browser skips before the scheme of an address: whitespace and control characters
+// eslint-disable-next-line no-control-regex -- the control characters a browser skips
+const LEADING_BLANKS = /^[\s\x00-\x1F\x7F]+/;
+
+// the URL a link page leads to, or false: a path of this site as stored (an address that starts with
+// `//` or `/\`, once the tabs and line breaks a browser removes are removed, leads to another host),
+// else a mailto: or tel: address (Autolinker gives no URL for those), else the http(s) URL Autolinker
+// recognises in the link (the one it gives a link without a scheme included). Any other scheme
+// (javascript:, data:, vbscript:...), whatever its case or the characters before it, is no link: the
+// address is stored as it was typed
+export function getNavigationLinkUri(link) {
+  if (typeof link !== 'string' || !link) {
+    return false;
+  }
+  if (link.startsWith('/') && !/^\/[/\\]/.test(link.replace(/[\t\n\r]/g, ''))) {
+    return link;
+  }
+  const address = link.replace(LEADING_BLANKS, '');
+  if (/^(mailto|tel):\S/i.test(address)) {
+    return address;
+  }
+  const uri = Autolinker.parse(link, {
     urls: true,
     email: true,
     phone: true,
   })?.[0]?.getUrl?.() || link;
+  return /^https?:\/\//i.test(uri) && uri;
 }
 
 // the rule UserHomePageService applies to a home page: a path of this site or
