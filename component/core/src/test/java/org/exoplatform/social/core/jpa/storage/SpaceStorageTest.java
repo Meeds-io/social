@@ -168,6 +168,31 @@ public class SpaceStorageTest extends AbstractCoreTest {
     }
   }
 
+  public void testGetSpaceGroupIdsByDisplayName() throws Exception {
+    saveSpace(1001, "/spaces/zparis", "Zparis Office");
+    saveSpace(1002, "/spaces/zrd", "Zr&D_50% team");
+    saveSpace(1003, "/spaces/zclub", "Zad150 Club");
+    saveSpace(1004, "/spaces/zhi", "Zhi! there");
+
+    // ignoring case
+    assertEquals(List.of("/spaces/zparis"), spaceStorage.getSpaceGroupIdsByDisplayName("ZPARIS OFFICE"));
+    // the wildcards of the text are matched as such
+    assertEquals(List.of("/spaces/zrd"), spaceStorage.getSpaceGroupIdsByDisplayName("d_5"));
+    assertEquals(List.of("/spaces/zrd"), spaceStorage.getSpaceGroupIdsByDisplayName("50%"));
+    assertEquals(List.of("/spaces/zclub"), spaceStorage.getSpaceGroupIdsByDisplayName("zad1"));
+    // the escape character of the text is matched as such
+    assertEquals(List.of("/spaces/zhi"), spaceStorage.getSpaceGroupIdsByDisplayName("i! t"));
+    assertEquals(List.of(), spaceStorage.getSpaceGroupIdsByDisplayName("zlyon"));
+    assertEquals(List.of(), spaceStorage.getSpaceGroupIdsByDisplayName(" "));
+  }
+
+  private void saveSpace(int number, String groupId, String displayName) {
+    Space space = getSpaceInstance(number);
+    space.setGroupId(groupId);
+    space.setDisplayName(displayName);
+    spaceStorage.saveSpace(space, true);
+  }
+
   /**
    * Test
    * {@link org.exoplatform.social.core.storage.SpaceStorage#getAllSpaces()}
