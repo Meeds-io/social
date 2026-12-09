@@ -52,6 +52,14 @@ public class ProfileFilter implements Cloneable {
   private boolean searchEmail;
 
   /**
+   * Whether the search on the e-mail field matches every address, the ones
+   * their owners hide and the ones the platform does not display included.
+   * Left off, it matches only the addresses displayed to the viewer. Only a
+   * request made by an administrator turns it on.
+   */
+  private boolean searchHiddenEmail;
+
+  /**
    * Whether search on userName field or not
    */
   private boolean searchUserName;
@@ -130,6 +138,24 @@ public class ProfileFilter implements Cloneable {
    */
   public boolean isSearchEmail() {
     return searchEmail;
+  }
+
+  /**
+   * Makes the e-mail search, and the e-mail criterion of the profile
+   * settings, match every address
+   *
+   * @param searchHiddenEmail true to match the hidden addresses too
+   */
+  public void setSearchHiddenEmail(boolean searchHiddenEmail) {
+    this.searchHiddenEmail = searchHiddenEmail;
+  }
+
+  /**
+   * @return true when the e-mail search matches every address, false when it
+   *         matches the addresses displayed to the viewer only
+   */
+  public boolean isSearchHiddenEmail() {
+    return searchHiddenEmail;
   }
 
   /**

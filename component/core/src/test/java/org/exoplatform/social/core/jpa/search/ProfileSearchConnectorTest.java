@@ -136,6 +136,7 @@ public class ProfileSearchConnectorTest {
         excludedIdentityList.add(identity2);
         profileSettings.put("test","test");
         filter.setSearchEmail(true);
+        filter.setSearchHiddenEmail(true);
         filter.setSearchUserName(true);
         filter.setName("te-s t");
         filter.setEnabled(true);
@@ -1000,6 +1001,134 @@ public class ProfileSearchConnectorTest {
                             getQueryStrings(searchAndParse(filter)));
     }
 
+    /**
+     * The filter of an administrator matches every address: the e-mail criterion
+     * of the advanced filter and the e-mail branch of the name search name the
+     * e-mail field alone, whatever the platform displays. The criterion is
+     * recognised on the property the name resolves to, not on the name the
+     * caller sent.
+     */
+    @Test
+    public void testSearchByEmailMatchesEveryAddressForAdministrators() {
+        mockEmailSetting(false);
+
+        for (String key : List.of("email", "Email")) {
+            Assert.assertEquals(Collections.singletonList("email:*a*"), getQueryStrings(searchAndParse(emailCriterion(key, "a", true))));
+            Assert.assertEquals(Collections.singletonList(" email:*a* AND  email:*b*"),
+                                getQueryStrings(searchAndParse(emailCriterion(key, "a b", true))));
+        }
+        Assert.assertEquals("name.whitespace:*a* OR email:*a*", getEmailNameQueryString("a", true, false));
+        Assert.assertEquals("( name.whitespace:*a* OR email:*a*) AND ( name.whitespace:*b* OR email:*b*)",
+                            getEmailNameQueryString("a b", true, false));
+    }
+
+    /**
+     * The filter of any other viewer matches the addresses displayed to the
+     * viewer only: the platform displays addresses (the e-mail property is
+     * active and visible) and the index records that the owner did not hide
+     * theirs.
+     */
+    @Test
+    public void testSearchByEmailMatchesTheAddressesTheirOwnersShowForOtherViewers() {
+        mockEmailSetting(true);
+
+        for (String key : List.of("email", "Email")) {
+            Assert.assertEquals(Collections.singletonList("(email:*a* AND emailShown:true)"),
+                                getQueryStrings(searchAndParse(emailCriterion(key, "a", false))));
+            Assert.assertEquals(Collections.singletonList(" (email:*a* AND emailShown:true) AND  (email:*b* AND emailShown:true)"),
+                                getQueryStrings(searchAndParse(emailCriterion(key, "a b", false))));
+        }
+        Assert.assertEquals("name.whitespace:*a* OR (email:*a* AND emailShown:true)", getEmailNameQueryString("a", false, false));
+        Assert.assertEquals("( name.whitespace:*a* OR (email:*a* AND emailShown:true)) AND ( name.whitespace:*b* OR (email:*b* AND emailShown:true))",
+                            getEmailNameQueryString("a b", false, false));
+        Assert.assertEquals("name.whitespace:*a* OR (email:*a* AND emailShown:true) OR userName:*a*",
+                            getEmailNameQueryString("a", false, true));
+        Assert.assertEquals(ProfileIndexingServiceConnector.EMAIL_SHOWN_FIELD, "emailShown");
+    }
+
+    /**
+     * While the platform displays no address, because the e-mail property is
+     * not active, not visible or missing, the filter of another viewer matches
+     * none: the name search keeps its other branches, and the e-mail criterion
+     * of the advanced filter matches no profile, which is not the same as
+     * leaving the criterion out.
+     */
+    @Test
+    public void testSearchByEmailMatchesNothingForOtherViewersWhilePlatformDisplaysNoAddress() {
+        for (boolean[] displayed : new boolean[][] { { false, true }, { true, false }, { false, false } }) {
+            mockEmailSetting(displayed[0], displayed[1]);
+            assertEmailCriterionMatchesNothing(searchAndParse(emailCriterion("email", "a", false)));
+            assertEmailCriterionMatchesNothing(searchAndParse(emailCriterion("email", "a b", false)));
+            Assert.assertEquals("name.whitespace:*a*", getEmailNameQueryString("a", false, false));
+            Assert.assertEquals("( name.whitespace:*a*) AND ( name.whitespace:*b*)", getEmailNameQueryString("a b", false, false));
+        }
+
+        // no e-mail property at all: the criterion names no known property, so
+        // it is not applied, like any other unknown property, and no e-mail
+        // clause is sent for the name search
+        when(profilePropertyService.getProfileSettingByName("email")).thenReturn(null);
+        JsonNode request = searchAndParse(emailCriterion("email", "a", false));
+        Assert.assertEquals(Collections.emptyList(), getQueryStrings(request));
+        Assert.assertEquals(0, request.findValues("match_none").size());
+        Assert.assertEquals("name.whitespace:*a*", getEmailNameQueryString("a", false, false));
+    }
+
+    @Test
+    public void testSearchWithEmailProfileSettingKeepsTheOtherProfileSettings() {
+        mockEmailSetting(false);
+        ProfilePropertySetting otherSetting = mock(ProfilePropertySetting.class);
+        when(otherSetting.getPropertyName()).thenReturn("otherProperty");
+        when(profilePropertyService.getProfileSettingByName("otherProperty")).thenReturn(otherSetting);
+
+        Map<String, String> profileSettings = new LinkedHashMap<>();
+        profileSettings.put("email", "a");
+        profileSettings.put("otherProperty", "b");
+        ProfileFilter filter = new ProfileFilter();
+        filter.setProfileSettings(profileSettings);
+        JsonNode request = searchAndParse(filter);
+        Assert.assertEquals(Collections.singletonList("otherProperty.whitespace:*b*"), getQueryStrings(request));
+        Assert.assertEquals(1, request.findValues("match_none").size());
+    }
+
+    private void mockEmailSetting(boolean displayed) {
+        mockEmailSetting(displayed, displayed);
+    }
+
+    /**
+     * Mocks the e-mail setting the platform holds. An administrator's filter
+     * never reads it, so a test of that filter mocks it without stubbing what
+     * the strict runner would then flag as unused.
+     */
+    private void mockEmailSetting(boolean active, boolean visible) {
+        ProfilePropertySetting emailSetting = mock(ProfilePropertySetting.class);
+        lenient().when(emailSetting.getPropertyName()).thenReturn("email");
+        lenient().when(emailSetting.isActive()).thenReturn(active);
+        lenient().when(emailSetting.isVisible()).thenReturn(visible);
+        lenient().when(profilePropertyService.getProfileSettingByName("email")).thenReturn(emailSetting);
+        lenient().when(profilePropertyService.getProfileSettingByName("Email")).thenReturn(emailSetting);
+    }
+
+    private ProfileFilter emailCriterion(String key, String value, boolean administrator) {
+        ProfileFilter filter = new ProfileFilter();
+        filter.setSearchHiddenEmail(administrator);
+        filter.setProfileSettings(Collections.singletonMap(key, value));
+        return filter;
+    }
+
+    private String getEmailNameQueryString(String name, boolean administrator, boolean searchUserName) {
+        ProfileFilter filter = new ProfileFilter();
+        filter.setName(name);
+        filter.setSearchEmail(true);
+        filter.setSearchHiddenEmail(administrator);
+        filter.setSearchUserName(searchUserName);
+        return getQueryStrings(searchAndParse(filter)).getFirst();
+    }
+
+    private void assertEmailCriterionMatchesNothing(JsonNode request) {
+        Assert.assertEquals(Collections.emptyList(), getQueryStrings(request));
+        Assert.assertEquals(1, request.findValues("match_none").size());
+    }
+
     private List<String> getQueryStrings(JsonNode request) {
         return request.findValues("query_string").stream().map(queryString -> queryString.path("query").asString()).toList();
     }
@@ -1029,6 +1158,7 @@ public class ProfileSearchConnectorTest {
         ProfileFilter filter = new ProfileFilter();
         filter.setName(name);
         filter.setSearchEmail(searchEmailAndUserName);
+        filter.setSearchHiddenEmail(searchEmailAndUserName);
         filter.setSearchUserName(searchEmailAndUserName);
         JsonNode request = searchAndParse(filter);
         return request.findValues("query_string")
