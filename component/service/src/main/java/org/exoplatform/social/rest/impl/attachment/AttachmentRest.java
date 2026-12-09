@@ -96,19 +96,19 @@ public class AttachmentRest implements ResourceContainer {
 
   private static final CacheControl CACHE_CONTROL                           = new CacheControl();
 
-  // 7 days
-  private static final int          CACHE_IN_SECONDS                        = 7 * 86400;
-
-  private static final int          CACHE_IN_MILLI_SECONDS                  = CACHE_IN_SECONDS * 1000;
-
   private static final Log          LOG                                     = ExoLogger.getLogger(AttachmentRest.class);
+
+  static {
+    // The answer is read after a permission check: no shared cache stores it
+    // and a browser revalidates it, through its ETag, at each request
+    CACHE_CONTROL.setPrivate(true);
+    CACHE_CONTROL.setNoCache(true);
+  }
 
   private AttachmentService         attachmentService;
 
   public AttachmentRest(AttachmentService attachmentService) {
     this.attachmentService = attachmentService;
-
-    CACHE_CONTROL.setMaxAge(CACHE_IN_SECONDS);
   }
 
   @PUT
@@ -226,7 +226,7 @@ public class AttachmentRest implements ResourceContainer {
                                 @Parameter(description = "Identifier of attached file", required = true)
                                 @PathParam("fileId")
                                 String fileId,
-                                @Parameter(description = "The value of lastModified parameter will determine whether the query should be cached by browser or not. If not set, no 'expires HTTP Header will be sent'")
+                                @Parameter(description = "Optional value the client changes when the file changes, so that its URL changes with the content. The answer is private and revalidated at each request, whatever its value")
                                 @QueryParam("lastModified")
                                 String lastModified,
                                 @Parameter(description = "Resized avatar size. Use 0x0 for original size.")
@@ -274,20 +274,13 @@ public class AttachmentRest implements ResourceContainer {
                                           eTag);
       }
 
+      builder.cacheControl(CACHE_CONTROL);
       String fileName = URLEncoder.encode(attachmentDetail.getName(), StandardCharsets.UTF_8).replace("+", "%20");
       builder.header(CONTENT_TYPE_OPTIONS_HEADER, NO_SNIFF);
       if (download || !isInlineType(attachmentDetail.getMimetype())) {
         builder.header("Content-Disposition", "attachment; filename=\"" + fileName + "\"; filename*=UTF-8''" + fileName);
       } else {
         builder.header("Content-Disposition", "filename=\"" + fileName + "\"; filename*=UTF-8''" + fileName);
-      }
-
-      // If the query has a lastModified parameter, it means that the client
-      // will change the lastModified entry when it really changes
-      // Which means that we can cache the image in browser side
-      // for a long time
-      if (StringUtils.isNotBlank(lastModified)) {
-        builder.expires(new Date(System.currentTimeMillis() + CACHE_IN_MILLI_SECONDS));
       }
       return builder.build();
     } catch (IllegalAccessException e) {
@@ -404,7 +397,6 @@ public class AttachmentRest implements ResourceContainer {
       mimeType = MediaType.APPLICATION_OCTET_STREAM;
     }
     Response.ResponseBuilder builder = Response.ok(attachmentInputStream).type(mimeType);
-    builder.cacheControl(CACHE_CONTROL);
     builder.lastModified(new Date(lastUpdated));
     builder.tag(eTag);
     return builder;
