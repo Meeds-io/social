@@ -27,6 +27,10 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * The context of an HTML transformation: who reads the result, and in which
+ * locale.
+ */
 @AllArgsConstructor
 @NoArgsConstructor
 @Data
@@ -34,6 +38,13 @@ public class HtmlTransformerContext {
 
   private Identity userIdentity;
 
+  /**
+   * Whether the result is built for no particular reader. A transformation that
+   * depends on what its reader may view resolves nothing for a system context,
+   * so that the result is never more revealing than for any reader. The
+   * transformation of a content with no known reader (no identity, no
+   * conversation state) is a system one.
+   */
   private boolean  system;
 
   private Locale   locale;

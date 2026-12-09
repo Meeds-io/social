@@ -19,26 +19,47 @@
 package io.meeds.social.notification.service;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.mockito.MockitoAnnotations;
 
 import org.exoplatform.commons.api.notification.service.template.TemplateContext;
+import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.commons.utils.HTMLEntityEncoder;
+import org.exoplatform.container.PortalContainer;
 import org.exoplatform.services.cache.CacheService;
+import org.exoplatform.services.resources.ResourceBundleService;
 
+import io.meeds.social.cms.model.ContentLink;
+import io.meeds.social.cms.model.ContentLinkExtension;
+import io.meeds.social.cms.model.ContentLinkIdentifier;
+import io.meeds.social.cms.plugin.ContentLinkHtmlTransformerPlugin;
+import io.meeds.social.cms.plugin.ContentLinkPlugin;
+import io.meeds.social.cms.service.ContentLinkPluginService;
+import io.meeds.social.cms.service.ContentLinkService;
 import io.meeds.social.html.model.HtmlTransformerContext;
 import io.meeds.social.html.utils.HtmlUtils;
 
@@ -47,21 +68,63 @@ import io.meeds.social.html.utils.HtmlUtils;
  * context value and to a rendered mail: it resolves content links and relative
  * links, and it neither decodes nor encodes an entity, so that a value its
  * plugin or its template escaped once reaches the reader escaped once.
+ * <p>
+ * The rich text a mail quotes shows the title of an object it links to only
+ * when the mail's recipient may view that object. The tests of the recipient
+ * run the mail service and the content link transformer for real, over a
+ * content link service that answers by reader: the one that reads the title
+ * of any object for any reader answers a title for every object.
  */
 public class MailTemplateContentTransformerServiceTest {
 
-  private static final String         DOMAIN = "https://mail.test";
+  private static final String                 DOMAIN        = "https://mail.test";
 
-  private MockedStatic<CommonsUtils>  commonsUtils;
+  private static final String                 NOTE_TYPE     = "notes";
 
-  private MockedStatic<HtmlUtils>     htmlUtils;
+  private static final String                 VISIBLE_ID    = "11";
 
-  private TemplateContext             ctx;
+  private static final String                 HIDDEN_ID     = "12";
+
+  private static final String                 TITLE         = "Restructuring plan";
+
+  private static final String                 RESTRICTED    = "(Access is restricted)";
+
+  private static final String                 RECIPIENT_KEY = MailTemplateContentTransformerService.RECIPIENT_KEY;
+
+  private static final String                 MAIL_TEXT     =
+                                                        "<p>See <content-link contenteditable=\"false\" style=\"display: none;\">/notes:%s</content-link></p>";
+
+  @Mock
+  private ContentLinkService                  contentLinkService;
+
+  @Mock
+  private ContentLinkPluginService            contentLinkPluginService;
+
+  @Mock
+  private ContentLinkPlugin                   contentLinkPlugin;
+
+  @Mock
+  private ResourceBundleService               resourceBundleService;
+
+  @Mock
+  private PortalContainer                     portalContainer;
+
+  @InjectMocks
+  private ContentLinkHtmlTransformerPlugin    contentLinkHtmlTransformerPlugin;
+
+  private AutoCloseable                       mocks;
+
+  private MockedStatic<CommonsUtils>          commonsUtils;
+
+  private MockedStatic<HtmlUtils>             htmlUtils;
+
+  private TemplateContext                     ctx;
 
   private MailTemplateContentTransformerService service;
 
   @Before
-  public void setUp() {
+  public void setUp() throws Exception {
+    mocks = MockitoAnnotations.openMocks(this);
     commonsUtils = Mockito.mockStatic(CommonsUtils.class);
     commonsUtils.when(CommonsUtils::getCurrentDomain).thenReturn(DOMAIN);
     htmlUtils = Mockito.mockStatic(HtmlUtils.class);
@@ -69,12 +132,46 @@ public class MailTemplateContentTransformerServiceTest {
              .thenAnswer(invocation -> invocation.getArgument(0));
     ctx = new TemplateContext("TestPlugin", "fr");
     service = new MailTemplateContentTransformerService(mock(CacheService.class));
+
+    ContentLink visibleLink = new ContentLink(NOTE_TYPE, VISIBLE_ID, null, TITLE, "/portal/notes/" + VISIBLE_ID);
+    visibleLink.setIcon("fa-file");
+    ContentLink hiddenLink = new ContentLink(NOTE_TYPE, HIDDEN_ID, null, TITLE, "/portal/notes/" + HIDDEN_ID);
+    hiddenLink.setIcon("fa-file");
+    // The title of any object, for any reader
+    lenient().when(contentLinkService.getLink(any(ContentLinkIdentifier.class)))
+             .thenAnswer(invocation -> HIDDEN_ID.equals(invocation.<ContentLinkIdentifier> getArgument(0).getObjectId()) ? hiddenLink :
+                                                                                                                         visibleLink);
+    // john may view the first note, mary the none
+    lenient().when(contentLinkService.getLink(argThat(link -> link != null && VISIBLE_ID.equals(link.getObjectId())),
+                                              eq("john")))
+             .thenReturn(visibleLink);
+    lenient().when(contentLinkService.getLink(argThat(link -> link != null && HIDDEN_ID.equals(link.getObjectId())),
+                                              eq("john")))
+             .thenThrow(new IllegalAccessException("john can't view the note"));
+    lenient().when(contentLinkService.getLink(any(ContentLinkIdentifier.class), eq("mary")))
+             .thenThrow(new IllegalAccessException("mary can't view the note"));
+    lenient().when(contentLinkService.getLink(any(ContentLinkIdentifier.class), eq("ghost")))
+             .thenThrow(new ObjectNotFoundException("The note doesn't exist"));
+    lenient().when(contentLinkPluginService.getPlugin(NOTE_TYPE)).thenReturn(contentLinkPlugin);
+    lenient().when(contentLinkPlugin.getExtension()).thenReturn(new ContentLinkExtension(NOTE_TYPE, "notes", "fa-file", "note"));
   }
 
   @After
-  public void tearDown() {
+  public void tearDown() throws Exception {
     htmlUtils.close();
     commonsUtils.close();
+    mocks.close();
+  }
+
+  /**
+   * Runs the content links of the text through the real content link
+   * transformer, over the content link service of {@link #setUp()}, which
+   * answers by reader.
+   */
+  private void useTheContentLinkTransformer() {
+    htmlUtils.when(() -> HtmlUtils.transform(anyString(), any(HtmlTransformerContext.class)))
+             .thenAnswer(invocation -> contentLinkHtmlTransformerPlugin.transform(invocation.getArgument(0),
+                                                                                  invocation.getArgument(1)));
   }
 
   /**
@@ -208,6 +305,127 @@ public class MailTemplateContentTransformerServiceTest {
   @Test
   public void testTransformOfANullValueIsNull() {
     assertNull(service.transform(null, ctx));
+  }
+
+  /**
+   * A recipient who may view the linked object sees its title and its link.
+   */
+  @Test
+  public void testRecipientWhoMayViewSeesTheTitle() {
+    useTheContentLinkTransformer();
+    String text = service.transform(String.format(MAIL_TEXT, VISIBLE_ID), context("john"));
+
+    assertTrue(text, text.contains(TITLE));
+    assertTrue(text, text.contains("/portal/notes/" + VISIBLE_ID));
+    assertFalse(text, text.contains(RESTRICTED));
+  }
+
+  /**
+   * A recipient who may not view the linked object sees the generic restricted
+   * label, with neither its title nor its link.
+   */
+  @Test
+  public void testRecipientWhoMayNotViewSeesNoTitle() {
+    useTheContentLinkTransformer();
+    String text = service.transform(String.format(MAIL_TEXT, HIDDEN_ID), context("john"));
+
+    assertTrue(text, text.contains(RESTRICTED));
+    assertFalse(text, text.contains(TITLE));
+    assertFalse(text, text.contains("/portal/notes/"));
+  }
+
+  /**
+   * Another recipient is checked on her own: the title of an object a first
+   * recipient may view is not shown to one who may not.
+   */
+  @Test
+  public void testTheTitleIsCheckedForEachRecipient() {
+    useTheContentLinkTransformer();
+    String forJohn = service.transform(String.format(MAIL_TEXT, VISIBLE_ID), context("john"));
+    String forMary = service.transform(String.format(MAIL_TEXT, VISIBLE_ID), context("mary"));
+
+    assertTrue(forJohn, forJohn.contains(TITLE));
+    assertTrue(forMary, forMary.contains(RESTRICTED));
+    assertFalse(forMary, forMary.contains(TITLE));
+  }
+
+  /**
+   * A link to an object that does not exist is not told apart from a refused
+   * one in a mail: neither shows a title.
+   */
+  @Test
+  public void testRecipientSeesNoTitleOfAMissingObject() {
+    useTheContentLinkTransformer();
+    String text = service.transform(String.format(MAIL_TEXT, VISIBLE_ID), context("ghost"));
+
+    assertFalse(text, text.contains(TITLE));
+  }
+
+  /**
+   * A mail with no known recipient is transformed for no reader: the generic
+   * restricted label shows, whatever the object, and no title is read.
+   */
+  @Test
+  public void testNoRecipientSeesNoTitle() {
+    useTheContentLinkTransformer();
+    TemplateContext noRecipient = new TemplateContext("MyPlugin", "en");
+    TemplateContext blankRecipient = context(" ");
+    TemplateContext nullRecipient = context(null);
+
+    for (TemplateContext context : new TemplateContext[] { noRecipient, blankRecipient, nullRecipient }) {
+      for (String id : new String[] { VISIBLE_ID, HIDDEN_ID }) {
+        String text = service.transform(String.format(MAIL_TEXT, id), context);
+
+        assertTrue(text, text.contains(RESTRICTED));
+        assertFalse(text, text.contains(TITLE));
+        assertFalse(text, text.contains("/portal/notes/"));
+      }
+    }
+    verify(contentLinkService, never()).getLink(any(ContentLinkIdentifier.class));
+  }
+
+  /**
+   * The title read that has no reader is never used for a mail, whether its
+   * recipient is known or not.
+   */
+  @Test
+  public void testTitleOfAnyObjectIsNeverReadForAMail() {
+    useTheContentLinkTransformer();
+    service.transform(String.format(MAIL_TEXT, VISIBLE_ID), context("john"));
+    service.transform(String.format(MAIL_TEXT, HIDDEN_ID), context("mary"));
+    service.transform(String.format(MAIL_TEXT, HIDDEN_ID), new TemplateContext("MyPlugin", "en"));
+
+    verify(contentLinkService, never()).getLink(any(ContentLinkIdentifier.class));
+  }
+
+  /**
+   * The reader of the rich text is the recipient, with the language of the mail.
+   */
+  @Test
+  public void testReaderIsTheRecipientInTheMailsLanguage() {
+    List<HtmlTransformerContext> contexts = new ArrayList<>();
+    htmlUtils.when(() -> HtmlUtils.transform(anyString(), any(HtmlTransformerContext.class))).thenAnswer(invocation -> {
+      contexts.add(invocation.getArgument(1));
+      return invocation.getArgument(0);
+    });
+
+    TemplateContext context = new TemplateContext("MyPlugin", "fr");
+    context.put(RECIPIENT_KEY, "john");
+    service.transform("<p>Hello</p>", context);
+    service.transform("<p>Hello</p>", new TemplateContext("MyPlugin", "fr"));
+
+    assertEquals(2, contexts.size());
+    assertFalse(contexts.get(0).isSystem());
+    assertEquals("john", contexts.get(0).getUsername());
+    assertEquals("fr", contexts.get(0).getLocale().getLanguage());
+    assertTrue(contexts.get(1).isSystem());
+    assertNull(contexts.get(1).getUsername());
+  }
+
+  private TemplateContext context(String recipient) {
+    TemplateContext context = new TemplateContext("MyPlugin", "en");
+    context.put(RECIPIENT_KEY, recipient);
+    return context;
   }
 
 }

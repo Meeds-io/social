@@ -23,12 +23,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.LocaleUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import org.exoplatform.commons.api.notification.service.template.TemplateContext;
 import org.exoplatform.commons.notification.template.TemplateContentTransformerService;
 import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.services.cache.CacheService;
+import org.exoplatform.services.security.Identity;
 
 import io.meeds.social.html.model.HtmlTransformerContext;
 import io.meeds.social.html.utils.HtmlUtils;
@@ -42,6 +44,16 @@ import io.meeds.social.html.utils.HtmlUtils;
  */
 @Service
 public class MailTemplateContentTransformerService extends TemplateContentTransformerService {
+
+  /**
+   * The key of the {@link TemplateContext} entry holding the username of the
+   * recipient of the notification the template renders. The content links the
+   * rich text of the rendered notification holds directly are resolved for
+   * that reader: an object it links to shows its title only when the recipient
+   * may view it. A template rendered without it is transformed for no reader,
+   * which reveals nothing of the objects it links to.
+   */
+  public static final String   RECIPIENT_KEY                      = "RECIPIENT";
 
   private static final String  RELATIVE_PATH_LINK_PATTERN         = "href=\"/";
 
@@ -89,7 +101,7 @@ public class MailTemplateContentTransformerService extends TemplateContentTransf
    * names keep the entities the builder wrote.
    *
    * @param value a context value or a rendered mail
-   * @param ctx the template context, which gives the language
+   * @param ctx the template context, which gives the language and the recipient
    * @return the transformed value, null for a null value
    */
   @Override
@@ -98,12 +110,26 @@ public class MailTemplateContentTransformerService extends TemplateContentTransf
       return null;
     }
     Locale locale = LocaleUtils.toLocale(ctx.getLanguage());
-    value = HtmlUtils.transform(value, new HtmlTransformerContext(true, locale));
+    value = HtmlUtils.transform(value, getHtmlTransformerContext(ctx, locale));
     if (value.contains(RELATIVE_PATH_LINK_PATTERN)) {
       value = value.replace(RELATIVE_PATH_LINK_PATTERN, relativePathLinkReplacement);
     }
     value = ENCODED_RELATIVE_PATH_LINK_PATTERN.matcher(value).replaceAll(encodedRelativePathLinkReplacement);
     return value;
+  }
+
+  /**
+   * The reader of a rendered notification is its recipient, when the context
+   * names one, else nobody.
+   *
+   * @param ctx the template context of the notification
+   * @param locale the recipient's locale
+   * @return the HTML transformation context of the notification's rich text
+   */
+  private HtmlTransformerContext getHtmlTransformerContext(TemplateContext ctx, Locale locale) {
+    String recipient = ctx.get(RECIPIENT_KEY) instanceof String username ? username : null;
+    return StringUtils.isBlank(recipient) ? new HtmlTransformerContext(true, locale) :
+                                          new HtmlTransformerContext(new Identity(recipient), locale);
   }
 
 }
