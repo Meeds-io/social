@@ -113,7 +113,9 @@ public class ActivityContentLinkPluginTest extends AbstractSpringConfigurationTe
     assertNotNull(links);
     assertEquals(1, links.size());
 
-    String transformedActivityContent = HtmlUtils.transform(activity.getTitle(), new HtmlTransformerContext(true, null));
+    String transformedActivityContent = HtmlUtils.transform(activity.getTitle(),
+                                                            new HtmlTransformerContext(new org.exoplatform.services.security.Identity(SUPER_USER),
+                                                                                       null));
     assertEquals(EXPECTED_RESULT.trim(), transformedActivityContent.trim());
   }
 
