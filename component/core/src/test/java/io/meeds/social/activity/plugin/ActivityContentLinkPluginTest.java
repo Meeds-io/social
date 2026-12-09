@@ -19,15 +19,19 @@
 package io.meeds.social.activity.plugin;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.services.security.IdentityConstants;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivityImpl;
 import org.exoplatform.social.core.identity.model.Identity;
@@ -35,6 +39,7 @@ import org.exoplatform.social.core.manager.ActivityManager;
 
 import io.meeds.social.AbstractSpringConfigurationTest;
 import io.meeds.social.cms.model.ContentLink;
+import io.meeds.social.cms.model.ContentLinkIdentifier;
 import io.meeds.social.cms.model.ContentObject;
 import io.meeds.social.cms.service.ContentLinkService;
 import io.meeds.social.html.model.HtmlTransformerContext;
@@ -45,7 +50,7 @@ import lombok.SneakyThrows;
 public class ActivityContentLinkPluginTest extends AbstractSpringConfigurationTest {
 
   private static final String EXPECTED_RESULT =
-                                              "<a href=\"/portal/classic/activity?id=1\" data-object=\"activity:1\" contenteditable=\"false\" class=\"content-link\">" +
+                                              "<a href=\"/portal/classic/activity?id=%1$s\" data-object=\"activity:%1$s\" contenteditable=\"false\" class=\"content-link\">" +
                                                   "<i aria-hidden=\"true\" class=\"fa fa-stream v-icon notranslate theme--light icon-default-color\" style=\"font-size: 16px; margin: 0 4px;\"></i>Test Content" +
                                                   "</a>";
 
@@ -116,7 +121,57 @@ public class ActivityContentLinkPluginTest extends AbstractSpringConfigurationTe
     String transformedActivityContent = HtmlUtils.transform(activity.getTitle(),
                                                             new HtmlTransformerContext(new org.exoplatform.services.security.Identity(SUPER_USER),
                                                                                        null));
-    assertEquals(EXPECTED_RESULT.trim(), transformedActivityContent.trim());
+    assertEquals(String.format(EXPECTED_RESULT, activityToLink.getId()).trim(), transformedActivityContent.trim());
+  }
+
+  /**
+   * An anonymous user (a null user name) asking the link of an activity that
+   * exists and of one that doesn't gets the same answer, so that nothing tells
+   * which activities exist.
+   */
+  @Test
+  @SneakyThrows
+  public void testAnonymousUserGetsTheSameAnswerForAnExistingAndAMissingActivity() {
+    ExoSocialActivity activity = createActivity(TEST_CONTENT, identityManager.getOrCreateUserIdentity(SUPER_USER));
+    String missingId = "999999999";
+
+    ObjectNotFoundException existing = assertThrows(ObjectNotFoundException.class,
+                                                    () -> contentLinkService.getLink(activityIdentifier(activity.getId()), null));
+    ObjectNotFoundException missing = assertThrows(ObjectNotFoundException.class,
+                                                   () -> contentLinkService.getLink(activityIdentifier(missingId), null));
+
+    assertEquals(missing.getMessage().replace(missingId, activity.getId()), existing.getMessage());
+  }
+
+  /**
+   * An anonymous reader of a rendered content (a reader who is not signed in,
+   * not a system context) gets the same chip for a link to an activity that
+   * exists and for a link to one that doesn't, and the existing activity's
+   * title is not in it.
+   */
+  @Test
+  @SneakyThrows
+  public void testAnonymousReaderGetsTheSameChipForAnExistingAndAMissingActivity() {
+    ExoSocialActivity activity = createActivity(TEST_CONTENT, identityManager.getOrCreateUserIdentity(SUPER_USER));
+    String missingId = "999999999";
+    HtmlTransformerContext anonymousContext =
+                                            new HtmlTransformerContext(new org.exoplatform.services.security.Identity(IdentityConstants.ANONIM),
+                                                                       Locale.ENGLISH);
+
+    String existing = HtmlUtils.transform(contentLinkTag(activity.getId()), anonymousContext).trim();
+    String missing = HtmlUtils.transform(contentLinkTag(missingId), anonymousContext).trim();
+
+    assertTrue(existing.contains("data-object=\"activity:" + activity.getId() + "\""));
+    assertFalse(existing.contains(TEST_CONTENT));
+    assertEquals(missing.replace(missingId, activity.getId()), existing);
+  }
+
+  private ContentLinkIdentifier activityIdentifier(String activityId) {
+    return new ContentLinkIdentifier(ActivityContentLinkPlugin.OBJECT_TYPE, activityId, Locale.ENGLISH);
+  }
+
+  private String contentLinkTag(String activityId) {
+    return String.format("<content-link>/%s:%s</content-link>", ActivityContentLinkPlugin.OBJECT_TYPE, activityId);
   }
 
   private ExoSocialActivity createActivity(String title, Identity identity) {
