@@ -516,9 +516,13 @@ public class UserRest implements ResourceContainer, Startable {
     } else if (exportFile) {
       List<Long> exportSpaceIds = spaceIds;
       List<String> exportGroupIds = groupIds;
+      boolean exportExcludesCurrentUser = excludeCurrentUser;
       if (!isAdministrator && isGuest()) {
         // The export service refuses a non-administrator's export left with
-        // no group
+        // no group. It excludes the current user through a viewer identity,
+        // which sends a search without name to the viewer's relationships
+        // listing, which reads no group: the guest stays in their own export.
+        exportExcludesCurrentUser = false;
         List<Space> guestSpaces = getGuestSpaces(username, spaceIds, groupIds);
         exportSpaceIds = guestSpaces.stream()
                                     .map(space -> Long.valueOf(space.getId()))
@@ -541,7 +545,7 @@ public class UserRest implements ResourceContainer, Startable {
                                                                includeInheritedMemberships,
                                                                isDisabled,
                                                                enrollmentStatus,
-                                                               excludeCurrentUser,
+                                                               exportExcludesCurrentUser,
                                                                sortField,
                                                                sortDirection);
       try {

@@ -58,7 +58,12 @@ export default {
       this.exporting = true;
       return fetch(exportLink, {
         credentials: 'include',
-      }).then(resp => resp?.ok && resp.json())
+      }).then(resp => {
+        if (!resp?.ok) {
+          throw new Error(`Export of the group members refused with status ${resp?.status}`);
+        }
+        return resp.json();
+      })
         .then(exportResult => document.dispatchEvent(new CustomEvent('alert-message', {detail: {
           alertComponent: 'users-management-export-csv-result',
           alertComponentParams: {
@@ -71,7 +76,7 @@ export default {
           alertDismissible: false,
           alertTimeout: 864000000,
         }})))
-        .catch(error => this.$root.$emit('alert-message', error, 'error'))
+        .catch(() => this.$root.$emit('alert-message', this.$t('IDMManagement.error.UnknownServerError'), 'error'))
         .finally(() => this.exporting = false);
     },
     async openGroupMembersAdvancedFilter() {

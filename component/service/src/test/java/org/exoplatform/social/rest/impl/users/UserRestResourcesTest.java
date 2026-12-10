@@ -4811,8 +4811,15 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       assertEquals(List.of(spaceA.getGroupId()), exportFilter.getGroupIds());
       assertEquals(List.of(Long.valueOf(spaceB.getId())), exportFilter.getSpaceIds());
 
+      // the export would exclude the guest through a viewer identity, whose
+      // search without name reads no group: the guest stays in their export
+      exportFilter = getExportFilter("users?groupId=" + spaceA.getGroupId() + "&excludeCurrentUser=true&export=true", "mary");
+      assertFalse(exportFilter.isExcludeCurrentUser());
+      assertEquals(List.of(spaceA.getGroupId()), exportFilter.getGroupIds());
+
       startSessionAs("mary");
       assertEquals(List.of("/platform/users"), getExportFilter("users?groupId=/platform/users&export=true", "mary").getGroupIds());
+      assertTrue(getExportFilter("users?groupId=/platform/users&excludeCurrentUser=true&export=true", "mary").isExcludeCurrentUser());
     } finally {
       if (previousAclPlugin != null) {
         userACL.addAclPlugin(previousAclPlugin);
