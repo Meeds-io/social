@@ -521,8 +521,9 @@ public class UserRest implements ResourceContainer, Startable {
       List<String> restrictedGroupIds = spaceService.getUsersListGroupIds(username, spaceIds, groupIds);
       if (restrictedGroupIds != null) {
         // The export service refuses a non-administrator's export left with
-        // no group. The guest stays in their own export, so that the group
-        // restriction applies to the whole export.
+        // no group. The guest's export does not depend on the export
+        // service's handling of the caller: the guest stays in their own
+        // export.
         exportExcludesCurrentUser = false;
         exportSpaceIds = getSpacesOfGroups(restrictedGroupIds).stream()
                                                               .map(space -> Long.valueOf(space.getId()))

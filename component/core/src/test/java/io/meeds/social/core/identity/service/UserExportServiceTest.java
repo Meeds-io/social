@@ -24,8 +24,10 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -43,6 +45,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -69,7 +72,9 @@ import org.exoplatform.services.organization.OrganizationService;
 import org.exoplatform.services.organization.User;
 import org.exoplatform.services.organization.UserStatus;
 import org.exoplatform.services.organization.search.UserSearchService;
+import org.exoplatform.social.core.identity.ProfileFilterListAccess;
 import org.exoplatform.social.core.identity.model.Identity;
+import org.exoplatform.social.core.identity.model.IdentityWithRelationship;
 import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.manager.IdentityManager;
@@ -77,6 +82,7 @@ import org.exoplatform.social.core.profile.ProfileFilter;
 import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
 import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 import org.exoplatform.social.core.space.SpaceUtils;
+import org.exoplatform.social.core.storage.api.IdentityStorage;
 
 import io.meeds.social.core.identity.model.UserExportFilter;
 import io.meeds.social.core.identity.model.UserExportResult;
@@ -697,6 +703,188 @@ public class UserExportServiceTest {
 
   private String exportedMemberLine(String email) {
     return String.format("%s,%s,%s,%s,TRUE,Internal,%s", TEST_USER2, FIRST_NAME, LAST_NAME, email, ORGANIZATION_GROUP);
+  }
+
+  /**
+   * A groups manager who leaves themselves out of the export of a group they
+   * manage gets the other members of that group, while the export that keeps
+   * them is unchanged
+   */
+  @Test
+  @SneakyThrows
+  public void testManagerLeftOutOfAGroupExportGetsItsOtherMembers() {
+    viewerManages(MANAGER, ORGANIZATION_GROUP);
+    IdentityStorage databaseStorage = mockDatabaseSearch(MANAGER);
+    UserExportFilter filter = new UserExportFilter();
+    filter.setGroupIds(List.of(ORGANIZATION_GROUP));
+
+    filter.setExcludeCurrentUser(true);
+    assertEquals(List.of(TEST_USER2), exportUserNames(filter, MANAGER));
+    filter.setExcludeCurrentUser(false);
+    assertEquals(List.of(TEST_USER2, MANAGER), exportUserNames(filter, MANAGER));
+    verify(databaseStorage, never()).getIdentitiesWithRelationships(anyString(), any(), any(), anyInt(), anyInt());
+  }
+
+  /**
+   * An administrator who leaves themselves out of the export of the internal
+   * users gets the other internal users
+   */
+  @Test
+  @SneakyThrows
+  public void testAdministratorLeftOutOfTheInternalUsersExportGetsTheOthers() {
+    viewerIsAdministrator(TEST_USER1);
+    IdentityStorage databaseStorage = mockDatabaseSearch(TEST_USER1);
+    UserExportFilter filter = new UserExportFilter();
+    filter.setUserType("internal");
+
+    filter.setExcludeCurrentUser(true);
+    assertEquals(List.of(TEST_USER2, MANAGER), exportUserNames(filter, TEST_USER1));
+    filter.setExcludeCurrentUser(false);
+    assertEquals(List.of(TEST_USER1, TEST_USER2, MANAGER), exportUserNames(filter, TEST_USER1));
+    verify(databaseStorage, never()).getIdentitiesWithRelationships(anyString(), any(), any(), anyInt(), anyInt());
+  }
+
+  /**
+   * A groups manager who leaves themselves out of the export of a group whose
+   * members fill more than a page, the manager being in the first one, gets
+   * every other member
+   */
+  @Test
+  @SneakyThrows
+  public void testManagerLeftOutOfAGroupExportOverSeveralPagesGetsEveryOtherMember() {
+    viewerManages(MANAGER, ORGANIZATION_GROUP);
+    List<Identity> members = new ArrayList<>();
+    members.add(userIdentity("100", MANAGER, false));
+    for (int i = 1; i <= 11; i++) {
+      members.add(userIdentity(String.valueOf(100 + i), "member" + i, false));
+    }
+    when(identityManager.getOrCreateUserIdentity(MANAGER)).thenReturn(members.get(0));
+    IdentityStorage databaseStorage = mock(IdentityStorage.class);
+    when(databaseStorage.getIdentities(anyString(),
+                                       any(),
+                                       any(),
+                                       anyBoolean(),
+                                       any(),
+                                       any(),
+                                       any(),
+                                       any(),
+                                       eq(List.of(ORGANIZATION_GROUP)),
+                                       any(),
+                                       anyBoolean(),
+                                       anyLong(),
+                                       anyLong())).thenAnswer(invocation -> members.stream()
+                                                                                   .skip(invocation.<Long> getArgument(11))
+                                                                                   .limit(invocation.<Long> getArgument(12))
+                                                                                   .toList());
+    when(identityManager.getIdentitiesByProfileFilter(eq(OrganizationIdentityProvider.NAME),
+                                                      any(ProfileFilter.class),
+                                                      eq(true))).thenAnswer(invocation -> new ProfileFilterListAccess(databaseStorage,
+                                                                                                                      invocation.getArgument(0),
+                                                                                                                      invocation.getArgument(1),
+                                                                                                                      invocation.getArgument(2)));
+    Membership groupMembership = mock(Membership.class);
+    when(groupMembership.getGroupId()).thenReturn(ORGANIZATION_GROUP);
+    when(membershipHandler.findMembershipsByUser(anyString(), eq(false))).thenReturn(List.of(groupMembership));
+    UserExportFilter filter = new UserExportFilter();
+    filter.setGroupIds(List.of(ORGANIZATION_GROUP));
+    filter.setExcludeCurrentUser(true);
+
+    UserExportResult exportResult = prepareExportResult();
+    service.exportUsers(filter, MANAGER, exportResult);
+
+    List<String> exportedUserNames = readUserNames(exportResult);
+    assertEquals(members.stream().skip(1).map(Identity::getRemoteId).toList(), exportedUserNames);
+    assertEquals(exportedUserNames.size(), exportResult.getProcessedCount());
+    assertTrue(exportResult.isFinished());
+  }
+
+  /**
+   * Serves the export's search with the platform's own list access over a
+   * mocked database storage: root, john and mary are internal users, outsider
+   * an external one, and the members of the managed group are mary and john
+   *
+   * @param exporter the user exporting
+   * @return the mocked database storage
+   */
+  @SneakyThrows
+  private IdentityStorage mockDatabaseSearch(String exporter) {
+    List<Identity> users = List.of(userIdentity("1", TEST_USER1, false),
+                                   userIdentity("2", TEST_USER2, false),
+                                   userIdentity("3", MANAGER, false),
+                                   userIdentity("4", OUTSIDER, true));
+    users.stream()
+         .filter(identity -> identity.getRemoteId().equals(exporter))
+         .forEach(identity -> when(identityManager.getOrCreateUserIdentity(exporter)).thenReturn(identity));
+    IdentityStorage databaseStorage = mock(IdentityStorage.class);
+    lenient().when(databaseStorage.getIdentities(anyString(),
+                                                 any(),
+                                                 any(),
+                                                 anyBoolean(),
+                                                 any(),
+                                                 any(),
+                                                 any(),
+                                                 any(),
+                                                 any(),
+                                                 any(),
+                                                 anyBoolean(),
+                                                 anyLong(),
+                                                 anyLong()))
+             .thenAnswer(invocation -> {
+               String userType = invocation.getArgument(4);
+               List<String> groupIds = invocation.getArgument(8);
+               return users.stream()
+                           .filter(identity -> groupIds == null
+                                               || (groupIds.contains(ORGANIZATION_GROUP)
+                                                   && List.of(MANAGER, TEST_USER2).contains(identity.getRemoteId())))
+                           .filter(identity -> !"internal".equals(userType) || !identity.isExternal())
+                           .skip(invocation.<Long> getArgument(11))
+                           .limit(invocation.<Long> getArgument(12))
+                           .toList();
+             });
+    lenient().when(databaseStorage.getIdentitiesWithRelationships(anyString(), any(), any(), anyInt(), anyInt()))
+             .thenReturn(users.stream().map(IdentityWithRelationship::new).toList());
+    when(identityManager.getIdentitiesByProfileFilter(eq(OrganizationIdentityProvider.NAME),
+                                                      any(ProfileFilter.class),
+                                                      eq(true))).thenAnswer(invocation -> new ProfileFilterListAccess(databaseStorage,
+                                                                                                                      invocation.getArgument(0),
+                                                                                                                      invocation.getArgument(1),
+                                                                                                                      invocation.getArgument(2)));
+    Membership groupMembership = mock(Membership.class);
+    lenient().when(groupMembership.getGroupId()).thenReturn(ORGANIZATION_GROUP);
+    lenient().when(membershipHandler.findMembershipsByUser(anyString(), eq(false))).thenReturn(List.of(groupMembership));
+    return databaseStorage;
+  }
+
+  private Identity userIdentity(String id, String username, boolean external) {
+    Identity identity = new Identity(OrganizationIdentityProvider.NAME, username);
+    identity.setId(id);
+    identity.setEnable(true);
+    if (external) {
+      identity.getProfile().setProperty(Profile.EXTERNAL, "true");
+    }
+    return identity;
+  }
+
+  /**
+   * Exports the users the filter selects and gives the user name of each row
+   */
+  @SneakyThrows
+  private List<String> exportUserNames(UserExportFilter filter, String exporter) {
+    UserExportResult exportResult = prepareExportResult();
+    service.exportUsers(filter, exporter, exportResult);
+    return readUserNames(exportResult);
+  }
+
+  /**
+   * Gives the user name of each row of a written export
+   */
+  @SneakyThrows
+  private List<String> readUserNames(UserExportResult exportResult) {
+    try (InputStream in = new FileInputStream(exportResult.retrieveExportPath())) {
+      BufferedReader reader = new BufferedReader(new InputStreamReader(in));
+      reader.readLine();
+      return reader.lines().map(line -> line.substring(0, line.indexOf(','))).toList();
+    }
   }
 
   private ProfilePropertySetting emailSetting(boolean active, boolean visible) {
