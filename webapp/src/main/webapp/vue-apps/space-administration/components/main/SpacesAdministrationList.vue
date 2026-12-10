@@ -25,19 +25,24 @@
     class="d-flex flex-column"
     min-height="calc(var(--100vh, 100vh) - 220px)"
     flat>
-    <div id="spacesAdministrationListBody" class="flex-grow-1 flex-shrink-1 pt-2">
+    <div
+      id="spacesAdministrationListBody"
+      ref="listBody"
+      class="flex-grow-1 flex-shrink-1 overflow-x-auto pt-2"
+      @scroll.passive="followListScroll">
       <v-data-table
         v-if="$root.spacesSize || !$root.initialized"
         v-model="$root.selectedSpaces"
         :headers="headers"
         :items="$root.spaces"
+        :style="tableStyle"
         :loading="$root.loading && !$root.isMobile"
         :hide-default-header="$root.isMobile"
         :options.sync="options"
         :disable-sort="!canSort || $root.isMobile"
         :must-sort="sortEnabled"
         :show-select="!$root.isMobile"
-        class="spacesAdministrationTable full-width px-0"
+        class="spacesAdministrationTable px-0"
         disable-pagination
         hide-default-footer>
         <template slot="header.data-table-select" slot-scope="{on, props}">
@@ -68,11 +73,14 @@
           <tr>
             <td :colspan="headers.length + 1" class="px-0">
               <v-alert
+                ref="selectionAlert"
                 :icon="false"
+                :style="selectionAlertStyle"
                 class="ma-0 ps-5 no-border-radius"
                 border="left"
                 type="info"
-                colored-border>
+                colored-border
+                @hook:mounted="followListScroll">
                 <div v-html="selectionLabel"></div>
               </v-alert>
             </td>
@@ -139,9 +147,19 @@
   </v-card>
 </template>
 <script>
+// The width kept for the name column, its padding included: the avatar and
+// the space name, which truncates with an ellipsis, and its header on one
+// line with its sort arrow
+const NAME_COLUMN_MIN_WIDTH = 250;
+// The selection column: Vuetify's '1px' and its two 16px paddings
+const SELECTION_COLUMN_WIDTH = 33;
+// The horizontal padding a fixed-width column adds to its width ('px-1')
+const FIXED_COLUMN_PADDING = 8;
+
 export default {
   data: () => ({
     allowOptionsWatching: true,
+    listBodyWidth: 0,
     options: {
       sortBy: ['title'],
       sortDesc: [false],
@@ -191,7 +209,7 @@ export default {
           value: 'title',
           align: 'left',
           sortable: true,
-          class: 'space-name-header pe-0',
+          class: 'space-name-header pe-0 text-no-wrap',
           width: 'auto'
         },
         {
@@ -250,6 +268,31 @@ export default {
       }
       return headers;
     },
+    tableStyle() {
+      // The table's layout is fixed (platform-ui) and every column but the
+      // name has a fixed width, contributed columns included: below the sum
+      // of those widths the name column would get no width at all. The table
+      // keeps room for it, and the list scrolls horizontally instead
+      if (this.$root.isMobile) {
+        return null;
+      }
+      // The px width Vuetify renders, as its convertToUnit does: a number, or a
+      // string of one, is in px
+      const fixedWidth = width => {
+        if (width === null || typeof width === 'undefined' || width === '') {
+          return 0;
+        }
+        const cssWidth = isNaN(+width) ? String(width) : `${Number(width)}px`;
+        return /^\d+(\.\d+)?px$/.test(cssWidth) ? parseFloat(cssWidth) : 0;
+      };
+      const fixedColumnsWidth = this.headers
+        .map(header => fixedWidth(header.width))
+        .filter(width => width > 0)
+        .reduce((sum, width) => sum + width + FIXED_COLUMN_PADDING, 0);
+      return {
+        minWidth: `${SELECTION_COLUMN_WIDTH + NAME_COLUMN_MIN_WIDTH + fixedColumnsWidth}px`,
+      };
+    },
     headerExtensions() {
       // A contributed column names a registered component in headerComponentName:
       // its header slot renders the label, then that component with the Vuetify
@@ -258,6 +301,15 @@ export default {
       // component that handles a click stops it
       return this.$root.tableColumnExtensions
         .filter(extension => extension.headerComponentName && extension.header?.value);
+    },
+    selectionAlertStyle() {
+      // The alert spans the table, which may be wider than the list: it keeps
+      // to the list's visible width, and followListScroll moves it with the
+      // list's scroll, so that its select-all link stays in view
+      return this.listBodyWidth && {
+        maxWidth: `${this.listBodyWidth}px`,
+        boxSizing: 'border-box',
+      } || null;
     },
     selectionLabel() {
       if (this.$root.allSpacesSelected) {
@@ -331,10 +383,29 @@ export default {
     this.$root.searchSpaces();
     window.addEventListener('select-all-spaces', this.selectAllSpaces);
   },
+  mounted() {
+    // Read at the next frame: the alert that follows the width changes the
+    // list's height, which the observer would see again in the same frame
+    this.listBodyResizeObserver = new ResizeObserver(() => window.requestAnimationFrame(() => {
+      this.listBodyWidth = this.$refs.listBody?.clientWidth || 0;
+    }));
+    this.listBodyResizeObserver.observe(this.$refs.listBody);
+  },
   beforeDestroy() {
     window.removeEventListener('select-all-spaces', this.selectAllSpaces);
+    this.listBodyResizeObserver?.disconnect();
   },
   methods: {
+    followListScroll() {
+      // Written on the element rather than through the alert's style binding:
+      // a reactive scroll offset would render the whole table at each scroll.
+      // scrollLeft is negative in a right-to-left page, which moves the alert
+      // the other way, as the rows do
+      const alert = this.$refs.selectionAlert?.$el;
+      if (alert) {
+        alert.style.transform = `translateX(${this.$refs.listBody.scrollLeft}px)`;
+      }
+    },
     selectAllSpaces() {
       // Disabled while the page is busy, as the select-all checkbox
       if (!this.$root.isBusy) {
