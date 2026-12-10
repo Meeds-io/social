@@ -411,7 +411,7 @@ public class SpaceRest implements ResourceContainer {
                               SpaceEntity model) {
     String authenticatedUser = ConversationState.getCurrent().getIdentity().getUserId();
     Space space = new Space();
-    fillSpaceFromModel(space, model);
+    fillSpaceFromModel(space, model, authenticatedUser);
     space.setEditor(authenticatedUser);
     Long parentSpaceId = model.getParentSpaceId();
     try {
@@ -852,7 +852,7 @@ public class SpaceRest implements ResourceContainer {
     }
 
     inviteExternalUsers(uriInfo, model, space, authenticatedUser);
-    fillSpaceFromModel(space, model);
+    fillSpaceFromModel(space, model, authenticatedUser);
     space.setEditor(authenticatedUser);
     space = spaceService.updateSpace(space, model.getInvitedMembers());
 
@@ -1088,7 +1088,7 @@ public class SpaceRest implements ResourceContainer {
   }
 
   @SneakyThrows
-  private void fillSpaceFromModel(Space space, SpaceEntity model) {
+  private void fillSpaceFromModel(Space space, SpaceEntity model, String authenticatedUser) {
     if (StringUtils.isNotBlank(model.getDisplayName())) {
       space.setDisplayName(model.getDisplayName());
       space.setDescription(model.getDescription());
@@ -1127,9 +1127,7 @@ public class SpaceRest implements ResourceContainer {
       space.setSovereign(model.getSovereign().booleanValue());
     }
 
-    if (model.getExtendedProperties() != null && !model.getExtendedProperties().isEmpty()) {
-      space.setExtendedProperties(model.getExtendedProperties());
-    }
+    fillSpaceExtendedProperties(space, model.getExtendedProperties(), authenticatedUser);
 
     if (StringUtils.equalsIgnoreCase(Space.HIDDEN, model.getVisibility())) {
       space.setVisibility(Space.HIDDEN);
@@ -1150,6 +1148,40 @@ public class SpaceRest implements ResourceContainer {
     } else if (StringUtils.isBlank(model.getSubscription()) && space.getId() == null) {
       space.setRegistration(Space.VALIDATION);
     }
+  }
+
+  /**
+   * Applies the extended properties a payload carries. They hold the settings
+   * that belong to the platform administration (ex: whether the chat is
+   * authorized for the space), which
+   * {@link io.meeds.social.space.rest.SpaceAdministrationRest} writes: only an
+   * administrator's payload is applied, on update (the Service stores none at
+   * creation). The administrator is the one
+   * {@link SpaceService#isSuperManager(String)} recognizes, the super user and
+   * the managers of the administrators group, a narrower set than the audience
+   * of the space administration. The payload of any other user leaves the
+   * properties as they are. The properties of an administrator's payload are
+   * merged into the stored ones, so a property it doesn't send is never
+   * deleted.
+   *
+   * @param space {@link Space} to update
+   * @param extendedProperties extended properties of the payload
+   * @param authenticatedUser the user who sends the payload
+   */
+  private void fillSpaceExtendedProperties(Space space,
+                                           Map<String, String> extendedProperties,
+                                           String authenticatedUser) {
+    if (extendedProperties == null || extendedProperties.isEmpty()) {
+      return;
+    }
+    if (!spaceService.isSuperManager(authenticatedUser)) {
+      LOG.debug("User {} isn't an administrator, the extended properties of the space payload are ignored", authenticatedUser);
+      return;
+    }
+    Map<String, String> mergedProperties = space.getExtendedProperties() == null ? new HashMap<>()
+                                                                                 : new HashMap<>(space.getExtendedProperties());
+    mergedProperties.putAll(extendedProperties);
+    space.setExtendedProperties(mergedProperties);
   }
 
   private void updateProfileField(Space space,
