@@ -195,12 +195,13 @@ public class PeopleDirectoryGroupFilterServiceTest {
     group(LYON, "lyon", "Lyon office");
     group(HR, "hr", "Human resources");
     group(ADMIN_GROUP, "x", "Board");
-    lenient().when(spaceService.getSpaceGroupIdsByDisplayName(anyString()))
+    lenient().when(spaceService.getSpaceGroupIdsByDisplayName(anyString(), anyInt()))
              .thenAnswer(invocation -> spaceNames.entrySet()
                                                  .stream()
                                                  .filter(entry -> StringUtils.containsIgnoreCase(entry.getValue(),
                                                                                                  invocation.getArgument(0)))
                                                  .map(Map.Entry::getKey)
+                                                 .limit(invocation.<Integer> getArgument(1))
                                                  .toList());
     space(PARIS, "3", "Paris office");
     space(LYON, "4", "Lyon office");
@@ -529,7 +530,7 @@ public class PeopleDirectoryGroupFilterServiceTest {
     assertEquals(List.of(),
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "office", null, MANAGER));
     // the platform-wide space name search is the administrator's only
-    verify(spaceService, never()).getSpaceGroupIdsByDisplayName(anyString());
+    verify(spaceService, never()).getSpaceGroupIdsByDisplayName(anyString(), anyInt());
   }
 
   @Test
@@ -598,6 +599,39 @@ public class PeopleDirectoryGroupFilterServiceTest {
     // a space group no space holds is found by its group label
     assertEquals(List.of(new PeopleDirectoryGroup(renamed, "Harbour team"), new PeopleDirectoryGroup(orphan, "Phantom team")),
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "team", null, ADMIN));
+  }
+
+  @Test
+  public void selectableGroupsOfAnAdministratorSearchTheSpaceNamesWithinTheHeldAndSuggestedBound() throws Exception {
+    when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
+    List<Group> groups = List.of(groupHandler.findGroupById(PARIS));
+    when(groupHandler.getAllGroups()).thenReturn(groups);
+
+    peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "paris", null, ADMIN);
+
+    verify(spaceService).getSpaceGroupIdsByDisplayName("paris",
+                                                       PeopleDirectoryService.MAX_GROUPS
+                                                           + PeopleDirectoryService.MAX_GROUPS_SUGGESTED);
+  }
+
+  @Test
+  public void selectableGroupsOfAnAdministratorMatchASpaceTheNameSearchMissedOnItsLabelAndCurrentName() throws Exception {
+    when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
+    String renamed = "/spaces/marseille";
+    group(renamed, "marseille", "Old name");
+    space(renamed, "5", "Harbour team");
+    List<Group> groups = List.of(groupHandler.findGroupById(PARIS), groupHandler.findGroupById(renamed));
+    when(groupHandler.getAllGroups()).thenReturn(groups);
+    // the bounded or database-collated name search returned neither space
+    when(spaceService.getSpaceGroupIdsByDisplayName(anyString(), anyInt())).thenReturn(List.of());
+
+    // a space whose group label and current name both match, and not its id,
+    // is still found
+    assertEquals(List.of(new PeopleDirectoryGroup(PARIS, "Paris office")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "OFFICE", null, ADMIN));
+    // a space renamed since is not found by its group's old label
+    assertEquals(List.of(),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "old", null, ADMIN));
   }
 
   @Test
