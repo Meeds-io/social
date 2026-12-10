@@ -33,6 +33,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -85,6 +86,7 @@ import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.utils.IOUtil;
 import org.exoplatform.commons.utils.ListAccess;
+import org.exoplatform.commons.utils.ListAccessImpl;
 import org.exoplatform.container.PortalContainer;
 import org.exoplatform.commons.utils.HTMLSanitizer;
 import org.exoplatform.portal.Constants;
@@ -543,7 +545,10 @@ public class UserRest implements ResourceContainer, Startable {
     Identity[] identities;
     int totalSize = 0;
 
-    if (StringUtils.isNotBlank(status) && ONLINE.equals(status)) {
+    List<Space> guestSpaces = !isAdministrator && isGuest() ? getGuestSpaces(username, spaceIds, groupIds) : null;
+    if (guestSpaces != null && StringUtils.isNotBlank(status) && ONLINE.equals(status)) {
+      identities = getOnlineIdentitiesOfSpaces(username, guestSpaces, limit);
+    } else if (StringUtils.isNotBlank(status) && ONLINE.equals(status)) {
       Space space = null;
       if (CollectionUtils.isNotEmpty(spaceIds)) {
         List<Identity> allIdentities = new ArrayList<>();
@@ -563,6 +568,8 @@ public class UserRest implements ResourceContainer, Startable {
       } else {
         identities = getOnlineIdentities(userStateService, username, limit);
       }
+    } else if (guestSpaces != null && guestSpaces.isEmpty()) {
+      identities = new Identity[0];
     } else {
       Identity target = identityManager.getOrCreateUserIdentity(username);
       ProfileFilter filter = new ProfileFilter();
@@ -572,13 +579,17 @@ public class UserRest implements ResourceContainer, Startable {
       filter.setSearchUserName(searchUsername);
       filter.setEnabled(!isDisabled);
       Set<String> allGroupIds = new LinkedHashSet<>();
-      if (CollectionUtils.isNotEmpty(spaceIds)) {
-        List<String> spaceIdsString = spaceIds.stream().map(String::valueOf).toList();
-        allGroupIds.addAll(SpaceUtils.getSpaceGroupIds(target.getRemoteId(), spaceIdsString));
-      }
-      if (CollectionUtils.isNotEmpty(groupIds)) {
-        allGroupIds.addAll(groupIds);
-        filter.setIncludeInheritedMemberships(includeInheritedMemberships);
+      if (guestSpaces != null) {
+        guestSpaces.forEach(space -> allGroupIds.add(space.getGroupId()));
+      } else {
+        if (CollectionUtils.isNotEmpty(spaceIds)) {
+          List<String> spaceIdsString = spaceIds.stream().map(String::valueOf).toList();
+          allGroupIds.addAll(SpaceUtils.getSpaceGroupIds(target.getRemoteId(), spaceIdsString));
+        }
+        if (CollectionUtils.isNotEmpty(groupIds)) {
+          allGroupIds.addAll(groupIds);
+          filter.setIncludeInheritedMemberships(includeInheritedMemberships);
+        }
       }
       if (CollectionUtils.isNotEmpty(allGroupIds)) {
         filter.setGroupIds(new ArrayList<>(allGroupIds));
@@ -591,7 +602,11 @@ public class UserRest implements ResourceContainer, Startable {
         }
         filter.setSorting(new Sorting(sortBy, orderBy));
       }
-      if (target != null && excludeCurrentUser) {
+      if (target != null && excludeCurrentUser && guestSpaces != null) {
+        // A viewer identity sends a filter without name nor property to the
+        // viewer's relationships listing, which ignores the group filter
+        filter.setExcludedIdentityList(Collections.singletonList(target));
+      } else if (target != null && excludeCurrentUser) {
         filter.setViewerIdentity(target);
       }
       filter.setUserType(userType);
@@ -714,12 +729,18 @@ public class UserRest implements ResourceContainer, Startable {
       if (StringUtils.isNotBlank(wildcardSearch)) {
         filter.setWildcardSearch(Boolean.parseBoolean(wildcardSearch));
       }
-      ListAccess<Identity> list =
-                                filterType.equals("all") ?
-                                                         identityManager.getIdentitiesByProfileFilter(OrganizationIdentityProvider.NAME,
-                                                                                                      filter,
-                                                                                                      true) :
-                                                         relationshipManager.getConnectionsByFilter(target, filter);
+      List<Space> guestSpaces = filterType.equals("all") && !isAdministrator && isGuest() ? getGuestSpaces(userId, null, null) : null;
+      ListAccess<Identity> list;
+      if (guestSpaces != null && guestSpaces.isEmpty()) {
+        list = new ListAccessImpl<>(Identity.class, Collections.emptyList());
+      } else if (filterType.equals("all")) {
+        if (guestSpaces != null) {
+          filter.setGroupIds(guestSpaces.stream().map(Space::getGroupId).toList());
+        }
+        list = identityManager.getIdentitiesByProfileFilter(OrganizationIdentityProvider.NAME, filter, true);
+      } else {
+        list = relationshipManager.getConnectionsByFilter(target, filter);
+      }
       identities = list.load(offset, limit);
       if (returnSize) {
         totalSize = list.getSize();
@@ -2663,6 +2684,47 @@ public class UserRest implements ResourceContainer, Startable {
   private boolean isExternalStoreUser(String username) throws Exception {
     User user = organizationService.getUserHandler().findUserByName(username, UserStatus.ANY);
     return user != null && !user.isInternalStore();
+  }
+
+  /**
+   * A guest is a member of the externals group: outside administrators, a
+   * guest lists only the members of the spaces the guest is a member of
+   */
+  private boolean isGuest() {
+    return ConversationState.getCurrent().getIdentity().isMemberOf(SpaceUtils.PLATFORM_EXTERNALS_GROUP);
+  }
+
+  /**
+   * The spaces whose members a guest may list: the spaces the guest is a member
+   * of, a space the guest may only view excluded, kept only when the request
+   * names them by space id or by group id when it names any
+   */
+  private List<Space> getGuestSpaces(String username, List<Long> spaceIds, List<String> groupIds) {
+    boolean requested = CollectionUtils.isNotEmpty(spaceIds) || CollectionUtils.isNotEmpty(groupIds);
+    return spaceService.getMemberSpacesIds(username, 0, -1)
+                       .stream()
+                       .map(spaceService::getSpaceById)
+                       .filter(Objects::nonNull)
+                       .filter(space -> !requested
+                                        || (spaceIds != null && spaceIds.contains(Long.valueOf(space.getId())))
+                                        || (groupIds != null && groupIds.contains(space.getGroupId())))
+                       .toList();
+  }
+
+  /**
+   * The online members of the given spaces, each once, at most {@code limit}
+   */
+  private Identity[] getOnlineIdentitiesOfSpaces(String username, List<Space> spaces, int limit) {
+    Map<String, Identity> identities = new LinkedHashMap<>();
+    for (Space space : spaces) {
+      for (Identity identity : getOnlineIdentitiesOfSpace(userStateService, username, space, limit)) {
+        identities.putIfAbsent(identity.getId(), identity);
+        if (identities.size() >= limit) {
+          return identities.values().toArray(new Identity[0]);
+        }
+      }
+    }
+    return identities.values().toArray(new Identity[0]);
   }
 
   /**

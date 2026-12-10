@@ -107,6 +107,8 @@ import org.exoplatform.social.core.jpa.storage.dao.jpa.ProfilePropertyOptionDAO;
 import org.exoplatform.social.core.jpa.storage.dao.jpa.ProfilePropertySettingDAO;
 import org.exoplatform.social.core.storage.api.IdentityStorage;
 import org.exoplatform.social.core.service.LinkProvider;
+import org.exoplatform.services.security.MembershipEntry;
+import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
 import org.exoplatform.social.rest.api.ErrorResource;
@@ -4532,5 +4534,283 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       }
       endSession();
     }
+  }
+
+  /**
+   * A guest's users list searches only the groups of the spaces the guest is a
+   * member of: all of them without a space id, the requested ones the guest is
+   * a member of otherwise, and nothing when none is left
+   */
+  public void testGuestListsOnlyTheMembersOfTheGuestSpaces() throws Exception {
+    Space spaceA = createSpaceWithMembers(1, "mary", "john");
+    Space spaceB = createSpaceWithMembers(2, "mary");
+    Space spaceC = createSpaceWithMembers(3, "demo");
+    IdentityManager searchIdentityManager = registerUserRestWithMockedSearch(relationshipManager);
+    try {
+      startGuestSessionAs("mary");
+      assertFalse(spaceService.isMember(spaceC, "mary"));
+
+      List<String> searchedGroupIds = getSearchFilter(searchIdentityManager, "users?limit=10&offset=0", "mary").getGroupIds();
+      assertNotNull(searchedGroupIds);
+      assertEquals(Set.of(spaceA.getGroupId(), spaceB.getGroupId()), new HashSet<>(searchedGroupIds));
+      assertEquals(List.of(spaceA.getGroupId()),
+                   getSearchFilter(searchIdentityManager,
+                                   "users?spaceId=" + spaceA.getId() + "&limit=10&offset=0",
+                                   "mary").getGroupIds());
+      assertEquals(List.of(spaceA.getGroupId()),
+                   getSearchFilter(searchIdentityManager,
+                                   "users?spaceId=" + spaceA.getId() + "&spaceId=" + spaceC.getId() + "&limit=10&offset=0",
+                                   "mary").getGroupIds());
+      assertEmptyPageWithoutSearch(searchIdentityManager,
+                                   () -> service("GET",
+                                                 getURLResource("users?spaceId=" + spaceC.getId() + "&limit=10&offset=0&returnSize=true"),
+                                                 "",
+                                                 null,
+                                                 null,
+                                                 "mary"));
+    } finally {
+      endSession();
+    }
+  }
+
+  /**
+   * A guest who excludes themselves keeps the group filter: with a viewer
+   * identity, a search without name nor property is answered by the viewer's
+   * relationships listing, which reads no group
+   */
+  public void testGuestExcludingThemselvesKeepsTheGroupFilter() throws Exception {
+    Space spaceA = createSpaceWithMembers(1, "mary", "john");
+    createSpaceWithMembers(2, "demo");
+    IdentityManager searchIdentityManager = registerUserRestWithMockedSearch(relationshipManager);
+    try {
+      startGuestSessionAs("mary");
+      ProfileFilter filter = getSearchFilter(searchIdentityManager, "users?excludeCurrentUser=true&limit=10&offset=0", "mary");
+      assertNull(filter.getViewerIdentity());
+      assertEquals(List.of(maryIdentity.getId()), filter.getExcludedIdentityList().stream().map(Identity::getId).toList());
+      assertEquals(List.of(spaceA.getGroupId()), filter.getGroupIds());
+    } finally {
+      endSession();
+    }
+  }
+
+  /**
+   * A guest who is a member of no space gets an empty page from both lists,
+   * and no search is made
+   */
+  public void testGuestInNoSpaceGetsAnEmptyPage() throws Exception {
+    createSpaceWithMembers(1, "mary", "john");
+    IdentityManager searchIdentityManager = registerUserRestWithMockedSearch(relationshipManager);
+    try {
+      startGuestSessionAs("demo");
+      assertEmptyPageWithoutSearch(searchIdentityManager,
+                                   () -> service("GET",
+                                                 getURLResource("users?limit=10&offset=0&returnSize=true"),
+                                                 "",
+                                                 null,
+                                                 null,
+                                                 "demo"));
+      assertEmptyPageWithoutSearch(searchIdentityManager,
+                                   () -> getResponseAs("POST",
+                                                       getURLResource("users/advancedfilter?filterType=all&limit=10&offset=0&returnSize=true"),
+                                                       "{}",
+                                                       "demo"));
+    } finally {
+      endSession();
+    }
+  }
+
+  /**
+   * A guest's online users are the online members of the guest's spaces, each
+   * once and within the limit, while an internal user still lists every online
+   * user
+   */
+  public void testGuestOnlineListHoldsOnlyTheMembersOfTheGuestSpaces() throws Exception {
+    Space spaceA = createSpaceWithMembers(1, "mary", "john");
+    Space spaceB = createSpaceWithMembers(2, "mary", "john");
+    Space spaceC = createSpaceWithMembers(3, "demo");
+    when(continuationService.isPresent("john")).thenReturn(true);
+    when(continuationService.isPresent("demo")).thenReturn(true);
+    when(continuationService.getConnectedUserIds()).thenReturn(new LinkedHashSet<>(Arrays.asList("john", "demo")));
+    try {
+      startGuestSessionAs("mary");
+      assertEquals(List.of("john"), getUsernames("users?status=online&limit=10", "mary"));
+      assertEquals(List.of(), getUsernames("users?status=online&spaceId=" + spaceC.getId() + "&limit=10", "mary"));
+      assertEquals(List.of("john"),
+                   getUsernames("users?status=online&spaceId=" + spaceA.getId() + "&spaceId=" + spaceC.getId() + "&limit=10",
+                                "mary"));
+
+      startSessionAs("mary");
+      assertEquals(Set.of("john", "demo"), new HashSet<>(getUsernames("users?status=online&limit=10", "mary")));
+
+      spaceB.setMembers(new String[] { "root", "mary", "john", "demo" });
+      spaceService.updateSpace(spaceB);
+      startGuestSessionAs("mary");
+      assertEquals(Set.of("john", "demo"), new HashSet<>(getUsernames("users?status=online&limit=10", "mary")));
+      assertEquals(1, getUsernames("users?status=online&limit=1", "mary").size());
+    } finally {
+      endSession();
+    }
+  }
+
+  /**
+   * The advanced filter of all users restricts a guest to the groups of the
+   * guest's spaces; the connections filter, which lists the viewer's own
+   * connections, is unchanged
+   */
+  public void testGuestAdvancedFilterHoldsOnlyTheMembersOfTheGuestSpaces() throws Exception {
+    Space spaceA = createSpaceWithMembers(1, "mary", "john");
+    createSpaceWithMembers(2, "demo");
+    RelationshipManager connectionsManager = mock(RelationshipManager.class);
+    when(connectionsManager.getConnectionsByFilter(any(), any())).thenReturn(listAccessOf());
+    IdentityManager searchIdentityManager = registerUserRestWithMockedSearch(connectionsManager);
+    try {
+      startGuestSessionAs("mary");
+      assertEquals(List.of(spaceA.getGroupId()), getAdvancedFilterSearchFilter(searchIdentityManager, "mary").getGroupIds());
+
+      clearInvocations(searchIdentityManager);
+      assertEquals(200,
+                   getResponseAs("POST",
+                                 getURLResource("users/advancedfilter?filterType=connections&limit=10&offset=0"),
+                                 "{}",
+                                 "mary").getStatus());
+      ArgumentCaptor<ProfileFilter> filter = ArgumentCaptor.forClass(ProfileFilter.class);
+      verify(connectionsManager).getConnectionsByFilter(argThat(identity -> "mary".equals(identity.getRemoteId())), filter.capture());
+      assertNull(filter.getValue().getGroupIds());
+      verify(searchIdentityManager, never()).getIdentitiesByProfileFilter(anyString(), any(), anyBoolean());
+    } finally {
+      endSession();
+    }
+  }
+
+  /**
+   * An internal user and an administrator, even one who is also a member of
+   * the externals group, keep their lists: no group filter is added
+   */
+  public void testGuestRestrictionLeavesInternalUsersAndAdministratorsUnchanged() throws Exception {
+    Space spaceA = createSpaceWithMembers(1, "mary", "john");
+    createSpaceWithMembers(2, "demo");
+    IdentityManager searchIdentityManager = registerUserRestWithMockedSearch(relationshipManager);
+    try {
+      startSessionAs("mary");
+      assertNull(getSearchFilter(searchIdentityManager, "users?limit=10&offset=0", "mary").getGroupIds());
+      assertEquals(List.of(spaceA.getGroupId()),
+                   getSearchFilter(searchIdentityManager,
+                                   "users?spaceId=" + spaceA.getId() + "&limit=10&offset=0",
+                                   "mary").getGroupIds());
+      ProfileFilter filter = getSearchFilter(searchIdentityManager, "users?excludeCurrentUser=true&limit=10&offset=0", "mary");
+      assertEquals(maryIdentity.getId(), filter.getViewerIdentity().getId());
+      assertNull(filter.getGroupIds());
+      assertNull(getAdvancedFilterSearchFilter(searchIdentityManager, "mary").getGroupIds());
+
+      startSessionAs("root",
+                     Set.of(new MembershipEntry("/platform/administrators", "*"),
+                            new MembershipEntry("/platform/users", "*"),
+                            new MembershipEntry(SpaceUtils.PLATFORM_EXTERNALS_GROUP, "*")));
+      assertNull(getSearchFilter(searchIdentityManager, "users?limit=10&offset=0", "root").getGroupIds());
+      assertNull(getAdvancedFilterSearchFilter(searchIdentityManager, "root").getGroupIds());
+    } finally {
+      endSession();
+    }
+  }
+
+  private void startGuestSessionAs(String user) {
+    startSessionAs(user,
+                   Set.of(new MembershipEntry("/platform/users", "*"),
+                          new MembershipEntry(SpaceUtils.PLATFORM_EXTERNALS_GROUP, "*")));
+  }
+
+  private Space createSpaceWithMembers(int number, String... members) throws Exception {
+    Space space = getSpaceInstance(number, "root");
+    String[] spaceMembers = Arrays.copyOf(members, members.length + 1);
+    spaceMembers[members.length] = "root";
+    space.setMembers(spaceMembers);
+    spaceService.updateSpace(space);
+    return spaceService.getSpaceById(space.getId());
+  }
+
+  /**
+   * Registers a users resource whose profile search is a mock answering
+   * john, the other identity calls going to the real identity manager
+   */
+  private IdentityManager registerUserRestWithMockedSearch(RelationshipManager connectionsManager) throws Exception {
+    IdentityManager realIdentityManager = identityManager;
+    IdentityManager searchIdentityManager = mock(IdentityManager.class);
+    when(searchIdentityManager.getOrCreateUserIdentity(anyString())).thenAnswer(invocation -> realIdentityManager.getOrCreateUserIdentity(invocation.getArgument(0)));
+    when(searchIdentityManager.getIdentitiesByProfileFilter(anyString(), any(), anyBoolean())).thenAnswer(invocation -> listAccessOf(johnIdentity));
+    removeResource(UserRest.class);
+    registry(new UserRest(userACL,
+                          organizationService,
+                          searchIdentityManager,
+                          connectionsManager,
+                          userStateService,
+                          spaceService,
+                          uploadService,
+                          userExportService,
+                          userImportService,
+                          imageThumbnailService,
+                          profilePropertyServiceSpy,
+                          passwordRecoveryService,
+                          localeConfigService,
+                          settingService,
+                          otpService,
+                          accountKindService,
+                          profileFormFieldService,
+                          cookieTokenService,
+                          remindPasswordTokenService,
+                          onboardingTokenService));
+    return searchIdentityManager;
+  }
+
+  private ProfileFilter getSearchFilter(IdentityManager searchIdentityManager, String path, String viewer) throws Exception {
+    clearInvocations(searchIdentityManager);
+    ContainerResponse response = service("GET", getURLResource(path), "", null, null, viewer);
+    assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+    ArgumentCaptor<ProfileFilter> filter = ArgumentCaptor.forClass(ProfileFilter.class);
+    verify(searchIdentityManager).getIdentitiesByProfileFilter(eq(OrganizationIdentityProvider.NAME), filter.capture(), eq(true));
+    return filter.getValue();
+  }
+
+  private ProfileFilter getAdvancedFilterSearchFilter(IdentityManager searchIdentityManager, String viewer) throws Exception {
+    clearInvocations(searchIdentityManager);
+    ContainerResponse response = getResponseAs("POST",
+                                               getURLResource("users/advancedfilter?filterType=all&limit=10&offset=0"),
+                                               "{}",
+                                               viewer);
+    assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+    ArgumentCaptor<ProfileFilter> filter = ArgumentCaptor.forClass(ProfileFilter.class);
+    verify(searchIdentityManager).getIdentitiesByProfileFilter(eq(OrganizationIdentityProvider.NAME), filter.capture(), eq(true));
+    return filter.getValue();
+  }
+
+  private void assertEmptyPageWithoutSearch(IdentityManager searchIdentityManager,
+                                            Callable<ContainerResponse> request) throws Exception {
+    clearInvocations(searchIdentityManager);
+    ContainerResponse response = request.call();
+    assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+    CollectionEntity collection = (CollectionEntity) response.getEntity();
+    assertTrue(collection.getEntities().isEmpty());
+    assertEquals(0, collection.getSize());
+    verify(searchIdentityManager, never()).getIdentitiesByProfileFilter(anyString(), any(), anyBoolean());
+  }
+
+  private List<String> getUsernames(String path, String viewer) throws Exception {
+    ContainerResponse response = service("GET", getURLResource(path), "", null, null, viewer);
+    assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+    return ((CollectionEntity) response.getEntity()).getEntities()
+                                                     .stream()
+                                                     .map(user -> String.valueOf(user.get("username")))
+                                                     .toList();
+  }
+
+  private static ListAccess<Identity> listAccessOf(Identity... identities) {
+    return new ListAccess<Identity>() {
+      public Identity[] load(int index, int length) {
+        return identities;
+      }
+
+      public int getSize() {
+        return identities.length;
+      }
+    };
   }
 }
