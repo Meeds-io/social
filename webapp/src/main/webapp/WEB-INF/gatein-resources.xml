@@ -2847,6 +2847,9 @@
     <depends>
       <module>purify</module>
     </depends>
+    <depends>
+      <module>videoEmbed</module>
+    </depends>
   </module>
 
   <module>
