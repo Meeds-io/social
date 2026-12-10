@@ -4780,26 +4780,9 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     Space spaceA = createSpaceWithMembers(1, "mary", "john");
     Space spaceB = createSpaceWithMembers(2, "mary");
     Space spaceC = createSpaceWithMembers(3, "demo");
-    AclPlugin previousAclPlugin = userACL.hasAclPlugin(GroupAclPlugin.OBJECT_TYPE) ?
-                                                                                   userACL.getAclPlugin(GroupAclPlugin.OBJECT_TYPE) :
-                                                                                   null;
     // mary manages the organizational unit /platform/users and the group of
     // space A
-    userACL.addAclPlugin(new AclPlugin() {
-      @Override
-      public String getObjectType() {
-        return GroupAclPlugin.OBJECT_TYPE;
-      }
-
-      @Override
-      public boolean hasPermission(String objectId,
-                                   String permissionType,
-                                   org.exoplatform.services.security.Identity identity) {
-        return identity != null
-               && StringUtils.equals("mary", identity.getUserId())
-               && Set.of("/platform/users", spaceA.getGroupId()).contains(objectId);
-      }
-    });
+    AclPlugin previousAclPlugin = grantGroupMembersListing("mary", Set.of("/platform/users", spaceA.getGroupId()));
     try {
       startGuestSessionAs("mary");
       UserExportFilter exportFilter = getExportFilter("users?groupId=/platform/users&export=true", "mary");
@@ -4826,6 +4809,70 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       }
       endSession();
     }
+  }
+
+  /**
+   * A guest who manages an organizational unit lists only the guest's own
+   * spaces: a requested group that is not one of them leaves the search, a
+   * request left with none searches nothing, and the online list keeps no
+   * user of it
+   */
+  public void testGuestUnitManagerListsOnlyTheGuestSpaces() throws Exception {
+    Space spaceA = createSpaceWithMembers(1, "mary", "john");
+    createSpaceWithMembers(2, "demo");
+    when(continuationService.isPresent("john")).thenReturn(true);
+    when(continuationService.isPresent("demo")).thenReturn(true);
+    when(continuationService.getConnectedUserIds()).thenReturn(new LinkedHashSet<>(Arrays.asList("john", "demo")));
+    // mary manages the organizational unit /platform/users and the group of
+    // space A
+    AclPlugin previousAclPlugin = grantGroupMembersListing("mary", Set.of("/platform/users", spaceA.getGroupId()));
+    IdentityManager searchIdentityManager = registerUserRestWithMockedSearch(relationshipManager);
+    try {
+      startGuestSessionAs("mary");
+      assertEmptyPageWithoutSearch(searchIdentityManager,
+                                   () -> service("GET",
+                                                 getURLResource("users?groupId=/platform/users&limit=10&offset=0&returnSize=true"),
+                                                 "",
+                                                 null,
+                                                 null,
+                                                 "mary"));
+      assertEquals(List.of(spaceA.getGroupId()),
+                   getSearchFilter(searchIdentityManager,
+                                   "users?groupId=/platform/users&groupId=" + spaceA.getGroupId() + "&limit=10&offset=0",
+                                   "mary").getGroupIds());
+      assertEquals(List.of(), getUsernames("users?status=online&groupId=/platform/users&limit=10", "mary"));
+    } finally {
+      if (previousAclPlugin != null) {
+        userACL.addAclPlugin(previousAclPlugin);
+      }
+      endSession();
+    }
+  }
+
+  /**
+   * Lets the given user list the members of the given groups, as the manager
+   * of an organizational unit does, and returns the plugin it replaces
+   */
+  private AclPlugin grantGroupMembersListing(String user, Set<String> groupIds) {
+    AclPlugin previousAclPlugin = userACL.hasAclPlugin(GroupAclPlugin.OBJECT_TYPE) ?
+                                                                                   userACL.getAclPlugin(GroupAclPlugin.OBJECT_TYPE) :
+                                                                                   null;
+    userACL.addAclPlugin(new AclPlugin() {
+      @Override
+      public String getObjectType() {
+        return GroupAclPlugin.OBJECT_TYPE;
+      }
+
+      @Override
+      public boolean hasPermission(String objectId,
+                                   String permissionType,
+                                   org.exoplatform.services.security.Identity identity) {
+        return identity != null
+               && StringUtils.equals(user, identity.getUserId())
+               && groupIds.contains(objectId);
+      }
+    });
+    return previousAclPlugin;
   }
 
   private List<Identity> databaseSearch(Space space, List<String> groupIds, List<String> remoteIds) {
