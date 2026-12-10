@@ -3685,6 +3685,133 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     }
   }
 
+  /**
+   * The account update applies to the first and last names it stores the
+   * rule the other name writes apply: a name outside it is refused with 400
+   * before anything is written, markup included, a refusal of one name
+   * keeps the other unwritten, and a name the update ignores, null or empty,
+   * or that it receives as stored, is not checked: an account whose stored name
+   * is outside the rule stays editable until that name changes
+   */
+  public void testAccountUpdateAppliesTheNameRule() throws Exception {
+    User mary = organizationService.getUserHandler().findUserByName("mary");
+    String storedFirstName = mary.getFirstName();
+    String storedLastName = mary.getLastName();
+    Profile maryProfile = identityManager.getOrCreateUserIdentity("mary").getProfile();
+    Object profileFirstName = maryProfile.getProperty(Profile.FIRST_NAME);
+    Object profileLastName = maryProfile.getProperty(Profile.LAST_NAME);
+    try {
+      startSessionAs("mary");
+      ContainerResponse response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"<b>x</b>\"}", "mary");
+      assertEquals(400, response.getStatus());
+      assertTrue(String.valueOf(response.getEntity()), String.valueOf(response.getEntity()).startsWith("FIRSTNAME:"));
+      assertMaryNames(storedFirstName, storedLastName, profileFirstName, profileLastName);
+
+      response = getResponseAs("PUT", "/v1/social/users/mary", "{\"lastname\":\"<i>y</i>\"}", "mary");
+      assertEquals(400, response.getStatus());
+      assertTrue(String.valueOf(response.getEntity()), String.valueOf(response.getEntity()).startsWith("LASTNAME:"));
+      assertMaryNames(storedFirstName, storedLastName, profileFirstName, profileLastName);
+
+      response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"Marie\",\"lastname\":\"<i>y</i>\"}", "mary");
+      assertEquals(400, response.getStatus());
+      assertTrue(String.valueOf(response.getEntity()), String.valueOf(response.getEntity()).startsWith("LASTNAME:"));
+      assertMaryNames(storedFirstName, storedLastName, profileFirstName, profileLastName);
+
+      response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"   \"}", "mary");
+      assertEquals(400, response.getStatus());
+      assertMaryNames(storedFirstName, storedLastName, profileFirstName, profileLastName);
+
+      response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"\",\"lastname\":\"Smith-O'Neil\"}", "mary");
+      assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+      assertMaryNames(storedFirstName, "Smith-O'Neil", storedFirstName, "Smith-O'Neil");
+
+      response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"Marie Claire\"}", "mary");
+      assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+      assertMaryNames("Marie Claire", "Smith-O'Neil", "Marie Claire", "Smith-O'Neil");
+
+      response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"Anna\",\"lastname\":\"\"}", "mary");
+      assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+      assertMaryNames("Anna", "Smith-O'Neil", "Anna", "Smith-O'Neil");
+
+      // names stored outside the rule, as an account created before it holds them
+      storeMaryNames("R2D2 stored", "L4 stored");
+      response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"R2D2 stored\",\"lastname\":\"Jones\"}", "mary");
+      assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+      assertMaryNames("R2D2 stored", "Jones", "R2D2 stored", "Jones");
+
+      storeMaryNames("R2D2 stored", "L4 stored");
+      response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"Anna\",\"lastname\":\"L4 stored\"}", "mary");
+      assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+      assertMaryNames("Anna", "L4 stored", "Anna", "L4 stored");
+
+      response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"R2D2 changed\"}", "mary");
+      assertEquals(400, response.getStatus());
+      assertTrue(String.valueOf(response.getEntity()), String.valueOf(response.getEntity()).startsWith("FIRSTNAME:"));
+      assertMaryNames("Anna", "L4 stored", "Anna", "L4 stored");
+
+      response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"Anna\",\"lastname\":\"L4 changed\"}", "mary");
+      assertEquals(400, response.getStatus());
+      assertTrue(String.valueOf(response.getEntity()), String.valueOf(response.getEntity()).startsWith("LASTNAME:"));
+      assertMaryNames("Anna", "L4 stored", "Anna", "L4 stored");
+    } finally {
+      storeMaryNames(storedFirstName, storedLastName);
+    }
+  }
+
+  /**
+   * A name outside the rule sent to a first or last name the administrator made
+   * non-editable is answered 401, as any change of it, and not 400: the name
+   * rule is checked after the non-editable settings
+   */
+  public void testAccountUpdateAnswers401BeforeTheNameRule() throws Exception {
+    ProfilePropertySetting firstName = getStoredSetting(Profile.FIRST_NAME);
+    ProfilePropertySetting lastName = getStoredSetting(Profile.LAST_NAME);
+    boolean firstNameEditable = firstName.isEditable();
+    boolean lastNameEditable = lastName.isEditable();
+    User mary = organizationService.getUserHandler().findUserByName("mary");
+    String storedFirstName = mary.getFirstName();
+    String storedLastName = mary.getLastName();
+    Profile maryProfile = identityManager.getOrCreateUserIdentity("mary").getProfile();
+    Object profileFirstName = maryProfile.getProperty(Profile.FIRST_NAME);
+    Object profileLastName = maryProfile.getProperty(Profile.LAST_NAME);
+    try {
+      startSessionAs("mary");
+      setEditable(firstName, false);
+      ContainerResponse response = getResponseAs("PUT", "/v1/social/users/mary", "{\"firstname\":\"<b>x</b>\"}", "mary");
+      assertEquals(String.valueOf(response.getEntity()), 401, response.getStatus());
+      assertMaryNames(storedFirstName, storedLastName, profileFirstName, profileLastName);
+
+      setEditable(getStoredSetting(Profile.FIRST_NAME), true);
+      setEditable(getStoredSetting(Profile.LAST_NAME), false);
+      response = getResponseAs("PUT", "/v1/social/users/mary", "{\"lastname\":\"<i>y</i>\"}", "mary");
+      assertEquals(String.valueOf(response.getEntity()), 401, response.getStatus());
+      assertMaryNames(storedFirstName, storedLastName, profileFirstName, profileLastName);
+    } finally {
+      setEditable(getStoredSetting(Profile.FIRST_NAME), firstNameEditable);
+      setEditable(getStoredSetting(Profile.LAST_NAME), lastNameEditable);
+      storeMaryNames(storedFirstName, storedLastName);
+    }
+  }
+
+  private void storeMaryNames(String firstName, String lastName) throws Exception {
+    User user = organizationService.getUserHandler().findUserByName("mary");
+    user.setFirstName(firstName);
+    user.setLastName(lastName);
+    organizationService.getUserHandler().saveUser(user, true);
+  }
+
+  private void assertMaryNames(String userFirstName,
+                               String userLastName,
+                               Object profileFirstName,
+                               Object profileLastName) throws Exception {
+    User user = organizationService.getUserHandler().findUserByName("mary");
+    assertEquals(userFirstName, user.getFirstName());
+    assertEquals(userLastName, user.getLastName());
+    Profile profile = identityManager.getOrCreateUserIdentity("mary").getProfile();
+    assertEquals(profileFirstName, profile.getProperty(Profile.FIRST_NAME));
+    assertEquals(profileLastName, profile.getProperty(Profile.LAST_NAME));
+  }
+
   /** SOC_IDENTITY_PROPERTIES.VALUE holds 2000 characters */
   private static final int STORED_LIMIT = 2000;
 
