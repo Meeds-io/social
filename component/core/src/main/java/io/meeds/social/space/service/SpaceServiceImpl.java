@@ -210,8 +210,8 @@ public class SpaceServiceImpl implements SpaceService {
   }
 
   @Override
-  public List<String> getSpaceGroupIdsByDisplayName(String text) {
-    return spaceStorage.getSpaceGroupIdsByDisplayName(text);
+  public List<String> getSpaceGroupIdsByDisplayName(String text, int limit) {
+    return spaceStorage.getSpaceGroupIdsByDisplayName(text, limit);
   }
 
   @Override

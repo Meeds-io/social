@@ -523,7 +523,8 @@ public class PeopleDirectoryService {
     if (text.isEmpty()) {
       spaceGroupIdsByName = Collections.emptySet();
     } else if (administrator) {
-      spaceGroupIdsByName = new HashSet<>(spaceService.getSpaceGroupIdsByDisplayName(text));
+      spaceGroupIdsByName = new HashSet<>(spaceService.getSpaceGroupIdsByDisplayName(text,
+                                                                                    MAX_GROUPS + MAX_GROUPS_SUGGESTED));
     } else {
       spaceGroupIdsByName = getSpaceGroupIdsByDisplayName(candidates, text);
     }
@@ -556,12 +557,18 @@ public class PeopleDirectoryService {
   /**
    * Whether the label {@link #toDirectoryGroup} gives a group, or its id,
    * contains the text, ignoring case, without reading the space of every space
-   * group: a space group is read only when its own label matches and no space
-   * named after the text holds it, to tell a space renamed since from a group
-   * no space holds.
+   * group: a space group is read only when its own label matches and it is not
+   * among the groups of the spaces found by name, to tell a space renamed
+   * since from a group no space holds, and from a space the bounded,
+   * database-collated search by name did not return. A known limit of an
+   * administrator's search, whose name search is bounded: a space whose group
+   * label no longer matches its display name (a rename whose label update has
+   * not run or failed, or older data) is found only by that search, so not
+   * when as many rows as its bound, of spaces created before it, come first,
+   * nor when the database's LIKE misses its name. A manager's search reads
+   * the current name of each managed space and has no such limit.
    *
-   * @param spaceGroupIds the groups of the spaces whose display name contains
-   *          the text
+   * @param spaceGroupIds groups of spaces whose display name contains the text
    */
   private boolean matchesGroupQuery(Group group, String text, Set<String> spaceGroupIds) {
     String groupId = group.getId();
@@ -580,7 +587,8 @@ public class PeopleDirectoryService {
       return false;
     }
     Space space = spaceService.getSpaceByGroupId(groupId);
-    return space == null || StringUtils.isBlank(space.getDisplayName());
+    return space == null || StringUtils.isBlank(space.getDisplayName())
+        || StringUtils.containsIgnoreCase(space.getDisplayName(), text);
   }
 
   /**
