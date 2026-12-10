@@ -21,6 +21,7 @@ package org.exoplatform.social.notification.channel.template;
 import java.util.Locale;
 
 import io.meeds.social.notification.plugin.JoinedSpaceByInvitationLinkPlugin;
+import io.meeds.social.notification.service.MailTemplateContentTransformerService;
 import io.meeds.social.notification.util.NotificationUtils;
 import io.meeds.social.report.notification.plugin.PostReportPlugin;
 import org.apache.commons.text.StringEscapeUtils;
@@ -95,7 +96,7 @@ public class MailTemplateProvider extends TemplateProvider {
       ExoSocialActivity commentActivity = Utils.getActivityManager().getActivity(commentId);
       ExoSocialActivity parentCommentActivity = Utils.getActivityManager().getActivity(commentActivity.getParentCommentId());
       Identity identity = Utils.getIdentityManager().getIdentity(commentActivity.getPosterId(), true);
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       templateContext.put("USER", Utils.addExternalFlag(identity));
       String subject = TemplateUtils.processSubject(templateContext);
 
@@ -146,7 +147,7 @@ public class MailTemplateProvider extends TemplateProvider {
       }
       Identity identity = Utils.getIdentityManager().getIdentity(comment.getPosterId(), true);
 
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       templateContext.put("USER", Utils.addExternalFlag(identity));
       String subject = TemplateUtils.processSubject(templateContext);
 
@@ -196,7 +197,7 @@ public class MailTemplateProvider extends TemplateProvider {
         }
         Identity identity = Utils.getIdentityManager().getIdentity(comment.getPosterId(), true);
 
-        TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+        TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
         templateContext.put("USER", Utils.addExternalFlag(identity));
         String subject = TemplateUtils.processSubject(templateContext);
 
@@ -235,7 +236,7 @@ public class MailTemplateProvider extends TemplateProvider {
 
             Identity identity = Utils.getIdentityManager().getIdentity(activity.getPosterId(), true);
 
-            TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+            TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
             templateContext.put("USER", Utils.addExternalFlag(identity));
             String subject = TemplateUtils.processSubject(templateContext);
 
@@ -266,7 +267,7 @@ public class MailTemplateProvider extends TemplateProvider {
       NotificationInfo notification = ctx.getNotificationInfo();
       String language = getLanguage(notification);
 
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       SocialNotificationUtils.addFooterAndFirstName(notification.getTo(), templateContext);
 
       String activityId = notification.getValueOwnerParameter(SocialNotificationUtils.ACTIVITY_ID.getKey());
@@ -315,7 +316,7 @@ public class MailTemplateProvider extends TemplateProvider {
       NotificationInfo notification = ctx.getNotificationInfo();
 
       String language = getLanguage(notification);
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       SocialNotificationUtils.addFooterAndFirstName(notification.getTo(), templateContext);
 
       String activityId = notification.getValueOwnerParameter(SocialNotificationUtils.ACTIVITY_ID.getKey());
@@ -354,7 +355,7 @@ public class MailTemplateProvider extends TemplateProvider {
       NotificationInfo notification = ctx.getNotificationInfo();
 
       String language = getLanguage(notification);
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       SocialNotificationUtils.addFooterAndFirstName(notification.getTo(), templateContext);
 
       String activityId = notification.getValueOwnerParameter(SocialNotificationUtils.ACTIVITY_ID.getKey());
@@ -413,7 +414,7 @@ public class MailTemplateProvider extends TemplateProvider {
       NotificationInfo notification = ctx.getNotificationInfo();
 
       String language = getLanguage(notification);
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       SocialNotificationUtils.addFooterAndFirstName(notification.getTo(), templateContext);
 
       String activityId = notification.getValueOwnerParameter(SocialNotificationUtils.ACTIVITY_ID.getKey());
@@ -454,7 +455,7 @@ public class MailTemplateProvider extends TemplateProvider {
     protected MessageInfo makeMessage(NotificationContext ctx) {
       NotificationInfo notification = ctx.getNotificationInfo();
       String language = getLanguage(notification);
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       SocialNotificationUtils.addFooterAndFirstName(notification.getTo(), templateContext);
 
       String remoteId = notification.getValueOwnerParameter(SocialNotificationUtils.REMOTE_ID.getKey());
@@ -485,7 +486,7 @@ public class MailTemplateProvider extends TemplateProvider {
       NotificationInfo notification = ctx.getNotificationInfo();
 
       String language = getLanguage(notification);
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       SocialNotificationUtils.addFooterAndFirstName(notification.getTo(), templateContext);
 
       String remoteId = notification.getValueOwnerParameter(SocialNotificationUtils.REMOTE_ID.getKey());
@@ -521,7 +522,7 @@ public class MailTemplateProvider extends TemplateProvider {
       NotificationInfo notification = ctx.getNotificationInfo();
 
       String language = getLanguage(notification);
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       SocialNotificationUtils.addFooterAndFirstName(notification.getTo(), templateContext);
 
       String activityId = notification.getValueOwnerParameter(SocialNotificationUtils.ACTIVITY_ID.getKey());
@@ -558,7 +559,7 @@ public class MailTemplateProvider extends TemplateProvider {
       NotificationInfo notification = ctx.getNotificationInfo();
 
       String language = getLanguage(notification);
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       SocialNotificationUtils.addFooterAndFirstName(notification.getTo(), templateContext);
 
       String activityId = notification.getValueOwnerParameter(SocialNotificationUtils.ACTIVITY_ID.getKey());
@@ -605,7 +606,7 @@ public class MailTemplateProvider extends TemplateProvider {
       NotificationInfo notification = ctx.getNotificationInfo();
 
       String language = getLanguage(notification);
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       SocialNotificationUtils.addFooterAndFirstName(notification.getTo(), templateContext);
 
       String activityId = notification.getValueOwnerParameter(SocialNotificationUtils.ACTIVITY_ID.getKey());
@@ -656,7 +657,7 @@ public class MailTemplateProvider extends TemplateProvider {
       NotificationInfo notification = ctx.getNotificationInfo();
 
       String language = getLanguage(notification);
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
 
       String sender = notification.getValueOwnerParameter("sender");
       String toUser = notification.getTo();
@@ -689,7 +690,7 @@ public class MailTemplateProvider extends TemplateProvider {
       NotificationInfo notification = ctx.getNotificationInfo();
 
       String language = getLanguage(notification);
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       SocialNotificationUtils.addFooterAndFirstName(notification.getTo(), templateContext);
 
       String spaceId = notification.getValueOwnerParameter(SocialNotificationUtils.SPACE_ID.getKey());
@@ -730,7 +731,7 @@ public class MailTemplateProvider extends TemplateProvider {
       NotificationInfo notification = ctx.getNotificationInfo();
 
       String language = getLanguage(notification);
-      TemplateContext templateContext = new TemplateContext(notification.getKey().getId(), language);
+      TemplateContext templateContext = SocialNotificationUtils.newTemplateContext(notification.getKey().getId(), notification, language);
       SocialNotificationUtils.addFooterAndFirstName(notification.getTo(), templateContext);
 
       String spaceId = notification.getValueOwnerParameter(SocialNotificationUtils.SPACE_ID.getKey());
@@ -770,6 +771,7 @@ public class MailTemplateProvider extends TemplateProvider {
     Identity inviterIdentity = Utils.getIdentityManager().getOrCreateUserIdentity(inviterId);
     String language = getLanguage(notificationInfo);
     TemplateContext templateContext = TemplateContext.newChannelInstance(getChannelKey(), pluginId, language);
+    templateContext.put(MailTemplateContentTransformerService.RECIPIENT_KEY, notificationInfo.getTo());
     SocialNotificationUtils.addFooterAndFirstName(notificationInfo.getTo(), templateContext);
 
 

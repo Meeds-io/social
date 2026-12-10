@@ -44,6 +44,22 @@ public class SocialNotificationUtilsTest extends TestCase {
         assertEquals(SocialNotificationUtils.processImageTitle(edgeNotification, placeHolder), edgeNotificationProcessed);
     }
 
+    /**
+     * The template context of a mail names the notification's recipient, the
+     * reader its rich text is transformed for.
+     */
+    public void testTemplateContextNamesTheRecipient() {
+        org.exoplatform.commons.api.notification.model.NotificationInfo notification =
+            org.exoplatform.commons.api.notification.model.NotificationInfo.instance().setTo("john");
+
+        org.exoplatform.commons.api.notification.service.template.TemplateContext context =
+            SocialNotificationUtils.newTemplateContext("MyPlugin", notification, "fr");
+
+        assertEquals("john", context.get(io.meeds.social.notification.service.MailTemplateContentTransformerService.RECIPIENT_KEY));
+        assertEquals("MyPlugin", context.getPluginId());
+        assertEquals("fr", context.getLanguage());
+    }
+
     public void testAttachedFileLabelIsOnlyShownWhenThereIsNoText() {
         org.exoplatform.social.core.activity.model.ExoSocialActivityImpl comment = new org.exoplatform.social.core.activity.model.ExoSocialActivityImpl();
         comment.setId("12");

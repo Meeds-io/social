@@ -67,7 +67,10 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
 
   private static final String                 CONTENT_LINK_TITLE             = "contentTitle";
 
-  private static final HtmlTransformerContext CONTENT_LINK_CONTEXT           = new HtmlTransformerContext(Locale.ENGLISH);
+  private static final HtmlTransformerContext CONTENT_LINK_VIEWER_CONTEXT    = new HtmlTransformerContext(new Identity("root"),
+                                                                                                          Locale.ENGLISH);
+
+  private static final HtmlTransformerContext CONTENT_LINK_SYSTEM_CONTEXT    = new HtmlTransformerContext(true, Locale.ENGLISH);
 
   private static final HtmlTransformerContext CONTENT_LINK_USER_CONTEXT      = new HtmlTransformerContext(new Identity("test"),
                                                                                                           Locale.ENGLISH);
@@ -99,6 +102,12 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
                                                                                  "<a data-object=\"testContentLink:5875\" contenteditable=\"false\" class=\"content-link\">" +
                                                                                  "<i aria-hidden=\"true\" class=\"v-icon notranslate fa %s theme--light error--text\" style=\"font-size: 16px; margin: 0 4px;\"></i>(Access is restricted)" +
                                                                                  "</a>";
+
+  private static final String                 RESTRICTED_CHIP                =
+                                                              ADDITIONAL_CONTENT +
+                                                                  "<a data-object=\"%s\" contenteditable=\"false\" class=\"content-link\">" +
+                                                                  "<i aria-hidden=\"true\" class=\"v-icon notranslate fa pluginIcon theme--light error--text\" style=\"font-size: 16px; margin: 0 4px;\"></i>(Access is restricted)" +
+                                                                  "</a>";
 
   private static final String                 CONTENT_LINK_OBJECT_NOT_FOUND  =
                                                                             ADDITIONAL_CONTENT +
@@ -252,7 +261,63 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
         + "<a href=\"linkToContent\" is=\"content-link-drawer\" data-object=\"privateTestContentLink:5874\" contenteditable=\"false\" class=\"content-link\">"
         + "<i aria-hidden=\"true\" class=\"pluginIcon v-icon notranslate theme--light icon-default-color\" style=\"font-size: 16px; margin: 0 4px;\"></i>contentTitle"
         + "</a>",
-                 HtmlUtils.transform(String.format(PRIVATE_LINK_TAG, CONTENT_LINK_ID), CONTENT_LINK_CONTEXT).trim());
+                 HtmlUtils.transform(String.format(PRIVATE_LINK_TAG, CONTENT_LINK_ID), CONTENT_LINK_VIEWER_CONTEXT).trim());
+  }
+
+  /**
+   * A system context has no reader: the chip of an object that exists and that
+   * a viewer sees with its title and link is the generic restricted one, with
+   * neither, whatever way the context is system: explicitly, by default or
+   * with no context at all.
+   */
+  @Test
+  @SneakyThrows
+  public void testSystemContextNeverShowsATitle() {
+    String expected = String.format(RESTRICTED_CHIP, CONTENT_LINK_TYPE + ":" + CONTENT_LINK_ID);
+
+    assertEquals(CONTENT_LINK_RESULT.trim(), HtmlUtils.transform(CONTENT_LINK, CONTENT_LINK_VIEWER_CONTEXT).trim());
+    assertEquals(expected, HtmlUtils.transform(CONTENT_LINK, CONTENT_LINK_SYSTEM_CONTEXT).trim());
+    assertEquals(expected, HtmlUtils.transform(CONTENT_LINK, new HtmlTransformerContext(Locale.ENGLISH)).trim());
+    assertEquals(expected, HtmlUtils.transform(CONTENT_LINK, null).trim());
+  }
+
+  /**
+   * A system context renders an object that exists and one that does not alike:
+   * the chip tells nothing of whether the object exists.
+   */
+  @Test
+  @SneakyThrows
+  public void testSystemContextDoesNotTellAMissingObject() {
+    String existing = HtmlUtils.transform(CONTENT_LINK, CONTENT_LINK_SYSTEM_CONTEXT).trim();
+    String missing = HtmlUtils.transform(CONTENT_LINK_NOT_FOUND, CONTENT_LINK_SYSTEM_CONTEXT).trim();
+
+    assertEquals(String.format(RESTRICTED_CHIP, CONTENT_LINK_TYPE + ":89665"), missing);
+    assertEquals(existing, missing.replace("89665", CONTENT_LINK_ID));
+  }
+
+  /**
+   * A system context shows the private label of a type declaring one, with the
+   * type's icon and no link, and the same chip for a missing object.
+   */
+  @Test
+  @SneakyThrows
+  public void testSystemContextShowsThePrivateLabelOfAPrivateType() {
+    assertEquals(String.format(PRIVATE_LINK_CHIP, CONTENT_LINK_ID),
+                 HtmlUtils.transform(String.format(PRIVATE_LINK_TAG, CONTENT_LINK_ID), CONTENT_LINK_SYSTEM_CONTEXT).trim());
+    assertEquals(String.format(PRIVATE_LINK_CHIP, "89665"),
+                 HtmlUtils.transform(String.format(PRIVATE_LINK_TAG, "89665"), CONTENT_LINK_SYSTEM_CONTEXT).trim());
+  }
+
+  /**
+   * A link written as the chip a previous transformation stored, with its title
+   * baked in, is resolved again: the stored title never reaches a system
+   * context.
+   */
+  @Test
+  @SneakyThrows
+  public void testSystemContextDropsAStoredTitle() {
+    assertEquals(String.format(RESTRICTED_CHIP, CONTENT_LINK_TYPE + ":" + CONTENT_LINK_ID),
+                 HtmlUtils.transform(CONTENT_LINK_OLD, CONTENT_LINK_SYSTEM_CONTEXT).trim());
   }
 
   @Test
@@ -272,19 +337,19 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
   @SneakyThrows
   public void testContentLinkPluginNotFound() {
     assertEquals(String.format(CONTENT_LINK_OBJECT_NOT_FOUND, PLUGIN_ICON).trim(),
-                 HtmlUtils.transform(CONTENT_LINK_NOT_FOUND, CONTENT_LINK_CONTEXT).trim());
+                 HtmlUtils.transform(CONTENT_LINK_NOT_FOUND, CONTENT_LINK_VIEWER_CONTEXT).trim());
   }
 
   @Test
   @SneakyThrows
   public void testContentLinkPlugin() {
-    assertEquals(CONTENT_LINK_RESULT.trim(), HtmlUtils.transform(CONTENT_LINK, CONTENT_LINK_CONTEXT).trim());
+    assertEquals(CONTENT_LINK_RESULT.trim(), HtmlUtils.transform(CONTENT_LINK, CONTENT_LINK_VIEWER_CONTEXT).trim());
   }
 
   @Test
   @SneakyThrows
   public void testContentLinkPluginWhenRefresh() {
-    assertEquals(CONTENT_LINK_RESULT.trim(), HtmlUtils.transform(CONTENT_LINK_OLD, CONTENT_LINK_CONTEXT).trim());
+    assertEquals(CONTENT_LINK_RESULT.trim(), HtmlUtils.transform(CONTENT_LINK_OLD, CONTENT_LINK_VIEWER_CONTEXT).trim());
   }
 
 
@@ -305,7 +370,7 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
         <div>Generated draft block 814</div><div>%s</div><div>Intermediate text 263</div><div>%s</div><div>Reference task %s</div>
         """.formatted(expectedContentLink, expectedContentLink, externalLink).replace("\n", "").trim();
 
-    assertEquals(expected, HtmlUtils.transform(html, CONTENT_LINK_CONTEXT).trim());
+    assertEquals(expected, HtmlUtils.transform(html, CONTENT_LINK_VIEWER_CONTEXT).trim());
   }
 
   @Test
@@ -319,7 +384,7 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
         <div>Data object marker outside an anchor data-object="testContentLink:5874" should stay untouched 419</div><div><span data-object="testContentLink:5874">Unexpected span marker</span></div><div><a href="linkToContent" data-object="testContentLink:5874" contenteditable="false" class="content-link"><i aria-hidden="true" class="pluginIcon v-icon notranslate theme--light icon-default-color" style="font-size: 16px; margin: 0 4px;"></i>contentTitle</a></div>
         """.replace("\n", "").trim();
 
-    assertEquals(expected, HtmlUtils.transform(html, CONTENT_LINK_CONTEXT).trim());
+    assertEquals(expected, HtmlUtils.transform(html, CONTENT_LINK_VIEWER_CONTEXT).trim());
   }
 
   /**
@@ -330,7 +395,7 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
   @Test
   @SneakyThrows
   public void testContentLinkPluginEscapesTheValuesItWrites() {
-    String chip = HtmlUtils.transform(String.format(MARKUP_LINK_TAG, MARKUP_LINK_TYPE, "1"), CONTENT_LINK_CONTEXT).trim();
+    String chip = HtmlUtils.transform(String.format(MARKUP_LINK_TAG, MARKUP_LINK_TYPE, "1"), CONTENT_LINK_VIEWER_CONTEXT).trim();
 
     assertEquals(String.format(MARKUP_LINK_CHIP, "/portal/s/1?a=1&amp;b=2", "1", "fa-r&amp;d", "Tom &amp; Jerry: &quot;l'été&quot; &lt;b&gt;"), chip);
     assertEquals(String.format(MARKUP_LINK_CHIP, MARKUP_LINK_URI, "1", MARKUP_LINK_ICON, MARKUP_LINK_TITLE), StringEscapeUtils.unescapeHtml4(chip));
@@ -345,9 +410,9 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
   @SneakyThrows
   public void testContentLinkPluginEscapesTheReference() {
     assertEquals(String.format(MARKUP_LINK_CHIP, "/portal/s/1?a=1&amp;b=2", "4&quot;2&gt;", "fa-r&amp;d", "Tom &amp; Jerry: &quot;l'été&quot; &lt;b&gt;"),
-                 HtmlUtils.transform(String.format(MARKUP_LINK_TAG, MARKUP_LINK_TYPE, "4\"2>"), CONTENT_LINK_CONTEXT).trim());
+                 HtmlUtils.transform(String.format(MARKUP_LINK_TAG, MARKUP_LINK_TYPE, "4\"2>"), CONTENT_LINK_VIEWER_CONTEXT).trim());
     assertEquals(String.format(NOT_FOUND_CHIP, "testContentLink:4&quot;2&gt;"),
-                 HtmlUtils.transform(String.format(MARKUP_LINK_TAG, CONTENT_LINK_TYPE, "4\"2>"), CONTENT_LINK_CONTEXT).trim());
+                 HtmlUtils.transform(String.format(MARKUP_LINK_TAG, CONTENT_LINK_TYPE, "4\"2>"), CONTENT_LINK_VIEWER_CONTEXT).trim());
   }
 
   /**
@@ -381,7 +446,7 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
     assertEquals(ADDITIONAL_CONTENT + "<a data-object=\"markupContentLink:404\" contenteditable=\"false\" class=\"content-link\">"
         + "<i aria-hidden=\"true\" class=\"v-icon notranslate fa fa-r&amp;d theme--light error--text\" style=\"font-size: 16px; margin: 0 4px;\"></i>Deleted &amp; gone"
         + "</a>",
-                 HtmlUtils.transform(String.format(MARKUP_LINK_TAG, MARKUP_LINK_TYPE, MARKUP_MISSING_ID), CONTENT_LINK_CONTEXT).trim());
+                 HtmlUtils.transform(String.format(MARKUP_LINK_TAG, MARKUP_LINK_TYPE, MARKUP_MISSING_ID), CONTENT_LINK_VIEWER_CONTEXT).trim());
     assertEquals(ADDITIONAL_CONTENT + "<a data-object=\"markupPrivateContentLink:5875\" contenteditable=\"false\" class=\"content-link\">"
         + "<i aria-hidden=\"true\" class=\"fa-r&amp;d v-icon notranslate theme--light icon-default-color\" style=\"font-size: 16px; margin: 0 4px;\"></i>Q&amp;A &lt;draft&gt;"
         + "</a>",

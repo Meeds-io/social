@@ -26,6 +26,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+
 import org.exoplatform.commons.api.notification.NotificationContext;
 import org.exoplatform.commons.api.notification.channel.AbstractChannel;
 import org.exoplatform.commons.api.notification.channel.template.AbstractTemplateBuilder;
@@ -58,6 +61,8 @@ import org.exoplatform.social.notification.plugin.RelationshipReceivedRequestPlu
 import org.exoplatform.social.notification.plugin.RequestJoinSpacePlugin;
 import org.exoplatform.social.notification.plugin.SpaceInvitationPlugin;
 
+import io.meeds.social.html.model.HtmlTransformerContext;
+import io.meeds.social.html.utils.HtmlUtils;
 import io.meeds.social.notification.service.MailTemplateContentTransformerService;
 
 public abstract class AbstractPluginTest extends AbstractCoreTest {
@@ -407,9 +412,39 @@ public abstract class AbstractPluginTest extends AbstractCoreTest {
     if (templateBuilder == null) {
       templateBuilder = getTemplateBuilder(ctx);
     }
-    MessageInfo massage = templateBuilder.buildMessage(ctx);
+    List<HtmlTransformerContext> transformerContexts = new ArrayList<>();
+    MessageInfo massage;
+    try (MockedStatic<HtmlUtils> htmlUtils = Mockito.mockStatic(HtmlUtils.class, invocation -> {
+      if ("transform".equals(invocation.getMethod().getName())
+          && invocation.getArguments().length == 2
+          && invocation.getArgument(1) instanceof HtmlTransformerContext transformerContext) {
+        transformerContexts.add(transformerContext);
+      }
+      return invocation.callRealMethod();
+    })) {
+      massage = templateBuilder.buildMessage(ctx);
+    }
     assertNotNull(massage);
+    assertRichTextIsTransformedForTheRecipient(ctx.getNotificationInfo().getTo(), transformerContexts);
     return massage;
+  }
+
+  /**
+   * The rich text of a mail is transformed for its recipient, never for a
+   * system context that has no reader to check the content links against.
+   *
+   * @param recipient username the mail is sent to
+   * @param transformerContexts the contexts the mail's rich text was
+   *          transformed with
+   */
+  private void assertRichTextIsTransformedForTheRecipient(String recipient, List<HtmlTransformerContext> transformerContexts) {
+    assertFalse("The mail's rich text was not transformed", transformerContexts.isEmpty());
+    for (HtmlTransformerContext transformerContext : transformerContexts) {
+      assertFalse("The mail's rich text is transformed for no reader", transformerContext.isSystem());
+      assertEquals("The mail's rich text is transformed for another reader than its recipient",
+                   recipient,
+                   transformerContext.getUsername());
+    }
   }
 
   public abstract AbstractTemplateBuilder getTemplateBuilder();
