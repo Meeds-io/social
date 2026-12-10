@@ -79,6 +79,7 @@ import org.exoplatform.web.security.security.CookieTokenService;
 import org.exoplatform.portal.config.UserACL;
 
 import io.meeds.common.ContainerTransactional;
+import io.meeds.portal.security.service.SessionRevocationService;
 import io.meeds.social.core.identity.model.UserImportResult;
 import io.meeds.social.util.JsonUtils;
 
@@ -223,6 +224,9 @@ public class UserImportService {
   @Autowired
   @Qualifier("org.exoplatform.web.security.security.CookieTokenService")
   private CookieTokenService                    cookieTokenService;
+
+  @Autowired
+  private SessionRevocationService              sessionRevocationService;
 
   private Group                                 externalsGroup                    = null;
 
@@ -421,6 +425,7 @@ public class UserImportService {
             // around its listeners, so a failure they raise may follow a
             // stored email
             endLinksOfFormerEmail(existingUser.getUserName());
+            endSessionsOfFormerEmail(existingUser.getUserName());
           }
         }
         onboardUser = onboardUser
@@ -781,6 +786,20 @@ public class UserImportService {
     deleteTokens(username, CookieTokenService.FORGOT_PASSWORD_TOKEN, "password reset links");
     deleteTokens(username, CookieTokenService.ONBOARD_TOKEN, "onboarding links");
     deleteTokens(username, CookieTokenService.REMEMBER_ME_TOKEN, "remember-me tokens");
+  }
+
+  /**
+   * Ends every session of the account, as the account's own email change
+   * ends the other ones: the sessions opened with the former email stop being
+   * served. A failure is logged and does not stop the import. The login is
+   * the stored one, under which the sessions are kept.
+   */
+  private void endSessionsOfFormerEmail(String username) {
+    try {
+      sessionRevocationService.revokeSessions(username, null);
+    } catch (Exception e) {
+      LOG.warn("The sessions of user {} could not be ended after the email change", username, e);
+    }
   }
 
   private void deleteTokens(String username, String tokenType, String description) {
