@@ -56,6 +56,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import java.util.Map;
 
 import javax.imageio.ImageIO;
@@ -87,6 +88,7 @@ import org.exoplatform.services.rest.impl.MultivaluedMapImpl;
 import org.exoplatform.services.thumbnail.ImageThumbnailService;
 import org.exoplatform.services.user.UserStateService;
 import org.exoplatform.social.core.identity.model.Identity;
+import org.exoplatform.social.core.identity.model.IdentityWithRelationship;
 import org.exoplatform.social.core.profile.ProfileLifeCycleEvent;
 import org.exoplatform.social.core.profile.ProfileListener;
 import org.exoplatform.social.core.identity.model.Profile;
@@ -4703,7 +4705,8 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                                    "users?spaceId=" + spaceA.getId() + "&limit=10&offset=0",
                                    "mary").getGroupIds());
       ProfileFilter filter = getSearchFilter(searchIdentityManager, "users?excludeCurrentUser=true&limit=10&offset=0", "mary");
-      assertEquals(maryIdentity.getId(), filter.getViewerIdentity().getId());
+      assertNull(filter.getViewerIdentity());
+      assertEquals(List.of(maryIdentity.getId()), filter.getExcludedIdentityList().stream().map(Identity::getId).toList());
       assertNull(filter.getGroupIds());
       assertNull(getAdvancedFilterSearchFilter(searchIdentityManager, "mary").getGroupIds());
 
@@ -4726,37 +4729,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   public void testGuestExcludingThemselvesIsLeftOutOfTheDatabaseSearch() throws Exception {
     Space spaceA = createSpaceWithMembers(1, "mary", "john");
     createSpaceWithMembers(2, "demo");
-    IdentityStorage databaseStorage = mock(IdentityStorage.class);
-    when(databaseStorage.getIdentities(anyString(),
-                                       any(),
-                                       any(),
-                                       anyBoolean(),
-                                       any(),
-                                       any(),
-                                       any(),
-                                       any(),
-                                       any(),
-                                       any(),
-                                       anyBoolean(),
-                                       anyLong(),
-                                       anyLong())).thenAnswer(invocation -> databaseSearch(spaceA,
-                                                                                           invocation.getArgument(4),
-                                                                                           invocation.getArgument(8),
-                                                                                           invocation.getArgument(7)).stream()
-                                                                                                                     .skip(invocation.<Long> getArgument(11))
-                                                                                                                     .limit(invocation.<Long> getArgument(12))
-                                                                                                                     .toList());
-    when(databaseStorage.getIdentitiesByProfileFilterCount(anyString(), any())).thenAnswer(invocation -> {
-      ProfileFilter filter = invocation.getArgument(1);
-      return databaseSearch(spaceA, filter.getUserType(), filter.getGroupIds(), filter.getRemoteIds()).size();
-    });
-    IdentityManager searchIdentityManager = registerUserRestWithMockedSearch(relationshipManager);
-    when(searchIdentityManager.getIdentitiesByProfileFilter(anyString(),
-                                                            any(),
-                                                            anyBoolean())).thenAnswer(invocation -> new ProfileFilterListAccess(databaseStorage,
-                                                                                                                                invocation.getArgument(0),
-                                                                                                                                invocation.getArgument(1),
-                                                                                                                                invocation.getArgument(2)));
+    IdentityStorage databaseStorage = registerUserRestWithDatabaseSearch(spaceA, "mary");
     // mary manages the group of space A, which allows her to search every
     // user type in it
     AclPlugin previousAclPlugin = grantGroupMembersListing("mary", Set.of(spaceA.getGroupId()));
@@ -4778,6 +4751,47 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       assertEquals(1, others.getSize());
       assertEquals(List.of("john"), getUsernames(getCollection(everyUserType + "&excludeCurrentUser=true&limit=1&offset=0", "mary")));
       assertEquals(List.of(), getUsernames(getCollection(everyUserType + "&excludeCurrentUser=true&limit=1&offset=1", "mary")));
+      verify(databaseStorage, never()).getIdentitiesWithRelationships(anyString(), any(), any(), anyInt(), anyInt());
+    } finally {
+      if (previousAclPlugin != null) {
+        userACL.addAclPlugin(previousAclPlugin);
+      }
+      endSession();
+    }
+  }
+
+  /**
+   * An internal user who leaves themselves out of a users list narrowed to a
+   * space, a group or the internal users gets the other users of that list,
+   * with its size, from the database search
+   */
+  public void testInternalUserLeftOutKeepsTheSpaceAndGroupFilters() throws Exception {
+    Space spaceA = createSpaceWithMembers(1, "mary", "john");
+    createSpaceWithMembers(2, "demo");
+    IdentityStorage databaseStorage = registerUserRestWithDatabaseSearch(spaceA, "demo");
+    // mary manages the group of space A
+    AclPlugin previousAclPlugin = grantGroupMembersListing("mary", Set.of(spaceA.getGroupId()));
+    try {
+      startSessionAs("mary");
+      String spaceMembers = "users?spaceId=" + spaceA.getId() + "&limit=10&offset=0&returnSize=true";
+      CollectionEntity members = getCollection(spaceMembers, "mary");
+      assertEquals(List.of("mary", "john"), getUsernames(members));
+      assertEquals(2, members.getSize());
+      CollectionEntity others = getCollection(spaceMembers + "&excludeCurrentUser=true", "mary");
+      assertEquals(List.of("john"), getUsernames(others));
+      assertEquals(1, others.getSize());
+
+      String groupMembers = "users?groupId=" + spaceA.getGroupId() + "&limit=10&offset=0&returnSize=true";
+      members = getCollection(groupMembers, "mary");
+      assertEquals(List.of("mary", "john"), getUsernames(members));
+      assertEquals(2, members.getSize());
+      others = getCollection(groupMembers + "&excludeCurrentUser=true", "mary");
+      assertEquals(List.of("john"), getUsernames(others));
+      assertEquals(1, others.getSize());
+
+      others = getCollection("users?excludeCurrentUser=true&limit=10&offset=0&returnSize=true", "mary");
+      assertEquals(List.of("root", "john"), getUsernames(others));
+      assertEquals(2, others.getSize());
       verify(databaseStorage, never()).getIdentitiesWithRelationships(anyString(), any(), any(), anyInt(), anyInt());
     } finally {
       if (previousAclPlugin != null) {
@@ -4894,10 +4908,70 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   }
 
   /**
-   * The database search of the users: mary is an external user, whom a search
-   * of internal users does not find
+   * Registers a users REST service whose search is the platform's own list
+   * access over a mocked database storage
+   *
+   * @param space the space whose members are mary and john
+   * @param externalUser the user that is external, null when none is
+   * @return the mocked database storage
    */
-  private List<Identity> databaseSearch(Space space, String userType, List<String> groupIds, List<String> remoteIds) {
+  private IdentityStorage registerUserRestWithDatabaseSearch(Space space, String externalUser) throws Exception {
+    IdentityStorage databaseStorage = mock(IdentityStorage.class);
+    when(databaseStorage.getIdentities(anyString(),
+                                       any(),
+                                       any(),
+                                       anyBoolean(),
+                                       any(),
+                                       any(),
+                                       any(),
+                                       any(),
+                                       any(),
+                                       any(),
+                                       anyBoolean(),
+                                       anyLong(),
+                                       anyLong())).thenAnswer(invocation -> databaseSearch(space,
+                                                                                           externalUser,
+                                                                                           invocation.getArgument(4),
+                                                                                           invocation.getArgument(8),
+                                                                                           invocation.getArgument(7)).stream()
+                                                                                                                     .skip(invocation.<Long> getArgument(11))
+                                                                                                                     .limit(invocation.<Long> getArgument(12))
+                                                                                                                     .toList());
+    when(databaseStorage.getIdentitiesByProfileFilterCount(anyString(), any())).thenAnswer(invocation -> {
+      ProfileFilter filter = invocation.getArgument(1);
+      return databaseSearch(space, externalUser, filter.getUserType(), filter.getGroupIds(), filter.getRemoteIds()).size();
+    });
+    when(databaseStorage.getIdentitiesWithRelationships(anyString(),
+                                                        any(),
+                                                        any(),
+                                                        anyInt(),
+                                                        anyInt())).thenReturn(Stream.of(rootIdentity,
+                                                                                        johnIdentity,
+                                                                                        maryIdentity,
+                                                                                        demoIdentity)
+                                                                                    .map(IdentityWithRelationship::new)
+                                                                                    .toList());
+    when(databaseStorage.countIdentitiesWithRelationships(anyString())).thenReturn(4);
+    IdentityManager searchIdentityManager = registerUserRestWithMockedSearch(relationshipManager);
+    when(searchIdentityManager.getIdentitiesByProfileFilter(anyString(),
+                                                            any(),
+                                                            anyBoolean())).thenAnswer(invocation -> new ProfileFilterListAccess(databaseStorage,
+                                                                                                                                invocation.getArgument(0),
+                                                                                                                                invocation.getArgument(1),
+                                                                                                                                invocation.getArgument(2)));
+    return databaseStorage;
+  }
+
+  /**
+   * The database search of the users: the external user is not found by a
+   * search of internal users, and is the only one found by a search of
+   * external users
+   */
+  private List<Identity> databaseSearch(Space space,
+                                        String externalUser,
+                                        String userType,
+                                        List<String> groupIds,
+                                        List<String> remoteIds) {
     List<Identity> found;
     if (groupIds == null) {
       found = List.of(rootIdentity, johnIdentity, maryIdentity, demoIdentity);
@@ -4910,7 +4984,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     boolean internal = "internal".equals(userType);
     return found.stream()
                 .filter(identity -> remoteIds == null || remoteIds.contains(identity.getRemoteId()))
-                .filter(identity -> !(internal || external) || maryIdentity.getId().equals(identity.getId()) == external)
+                .filter(identity -> !(internal || external) || identity.getRemoteId().equals(externalUser) == external)
                 .toList();
   }
 

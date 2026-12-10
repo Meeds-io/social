@@ -620,19 +620,23 @@ public class UserRest implements ResourceContainer, Startable {
         }
         filter.setSorting(new Sorting(sortBy, orderBy));
       }
-      boolean excludeGuest = target != null && excludeCurrentUser && restrictedGroupIds != null;
-      if (excludeGuest) {
-        // No viewer identity is set: the group restriction must apply to the
-        // search, and the guest is left out of the page and the size below
+      filter.setUserType(userType);
+      filter.setConnected(isConnected != null ? isConnected.equals(CONNECTED) : null);
+      filter.setEnrollmentStatus(enrollmentStatus);
+      boolean leaveOutCaller = target != null
+                               && excludeCurrentUser
+                               && (CollectionUtils.isNotEmpty(filter.getGroupIds())
+                                   || StringUtils.isNotBlank(filter.getUserType()));
+      if (leaveOutCaller) {
+        // No viewer identity is set: the groups and the user type must apply
+        // to the search, and the caller is left out of the page and the size
+        // below
         filter.setExcludedIdentityList(Collections.singletonList(target));
       } else if (target != null && excludeCurrentUser) {
         filter.setViewerIdentity(target);
       }
-      filter.setUserType(userType);
-      filter.setConnected(isConnected != null ? isConnected.equals(CONNECTED) : null);
-      filter.setEnrollmentStatus(enrollmentStatus);
       ListAccess<Identity> list = identityManager.getIdentitiesByProfileFilter(OrganizationIdentityProvider.NAME, filter, true);
-      if (excludeGuest) {
+      if (leaveOutCaller) {
         identities = loadWithout(list, target, offset, limit);
         if (returnSize) {
           totalSize = getSizeWithout(list, filter, target);
