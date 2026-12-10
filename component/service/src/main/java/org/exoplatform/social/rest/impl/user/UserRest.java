@@ -87,6 +87,7 @@ import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.utils.IOUtil;
 import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.commons.utils.ListAccessImpl;
+import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.container.PortalContainer;
 import org.exoplatform.commons.utils.HTMLSanitizer;
 import org.exoplatform.portal.Constants;
@@ -148,6 +149,7 @@ import org.exoplatform.web.security.security.CookieTokenService;
 import org.exoplatform.web.security.security.OnboardingTokenService;
 import org.exoplatform.web.security.security.RemindPasswordTokenService;
 
+import io.meeds.portal.security.service.SessionRevocationService;
 import io.meeds.social.core.identity.model.UserExportFilter;
 import io.meeds.social.core.identity.model.UserExportResult;
 import io.meeds.social.core.identity.model.UserImportResult;
@@ -173,6 +175,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import lombok.SneakyThrows;
 
 /**
@@ -1415,7 +1418,7 @@ public class UserRest implements ResourceContainer, Startable {
       } else {
         updateProfileField(profile, fieldName, value, true,currentUser);
         if (Profile.EMAIL.equals(fieldName)) {
-          completeEmailChange(username, formerEmail, value, otpCode, currentOtpCode);
+          completeEmailChange(request, username, formerEmail, value, otpCode, currentOtpCode);
         }
       }
     } catch (IllegalAccessException e) {
@@ -1504,7 +1507,7 @@ public class UserRest implements ResourceContainer, Startable {
       Map<String, Object> userProfileProperties = extractPropertiesFromEntities(profileEntity);
       saveProfile(username, userProfileProperties, currentUser);
       if (emailChange) {
-        completeEmailChange(username, formerEmail, email, otpCode, currentOtpCode);
+        completeEmailChange(request, username, formerEmail, email, otpCode, currentOtpCode);
       }
     } catch (IllegalAccessException e) {
       LOG.error("User {} is not allowed to update attributes", currentUser);
@@ -2676,7 +2679,7 @@ public class UserRest implements ResourceContainer, Startable {
    * address never confirms a change to another. The code sent to the current
    * address is validated first ({@link #checkCurrentEmailCode(String, String)}).
    * Both codes are consumed by
-   * {@link #completeEmailChange(String, String, String, String, String)} once
+   * {@link #completeEmailChange(HttpServletRequest, String, String, String, String, String)} once
    * the change is written.
    */
   private Response checkEmail(String username,
@@ -2791,11 +2794,17 @@ public class UserRest implements ResourceContainer, Startable {
    * validated the same codes concurrently each write their change, and the last
    * write stands. Deletes the password reset links and the onboarding links of
    * the account, and its remember-me tokens (a password reset deletes the
-   * remember-me tokens and the links of its own type); each deletion that
+   * remember-me tokens and the links of its own type), then ends the other
+   * sessions of the account, the one of the request going on; each step that
    * fails is logged and does not stop the others. Then tells the former
    * address of the change when the address really changed.
+   *
+   * @param request the request of the change, whose HTTP session is the
+   *          browser that made it and is kept; none when the request has no
+   *          session, which ends every session of the account
    */
-  private void completeEmailChange(String username,
+  private void completeEmailChange(HttpServletRequest request,
+                                   String username,
                                    String formerEmail,
                                    String email,
                                    String otpCode,
@@ -2815,6 +2824,11 @@ public class UserRest implements ResourceContainer, Startable {
     } catch (Exception e) {
       LOG.warn("The remember-me tokens of user {} could not be deleted after the email change", username, e);
     }
+    try {
+      getSessionRevocationService().revokeSessions(username, getSessionId(request));
+    } catch (Exception e) {
+      LOG.warn("The other sessions of user {} could not be ended after the email change", username, e);
+    }
     if (!otpService.consumeOtp(username, EmailChangeOtpPlugin.NAME, EmailChangeOtpPlugin.bindCode(otpCode, email))) {
       LOG.warn("The email change code of user {} was consumed by another request, or replaced by a newer code, "
           + "while this change was written", username);
@@ -2829,6 +2843,24 @@ public class UserRest implements ResourceContainer, Startable {
         emailChangeOtpPlugin.sendChangeNotice(username, formerEmail);
       }
     }
+  }
+
+  /**
+   * The service is implemented in the web security module and registered in
+   * the container at runtime by the Kernel-Spring bridge: it is resolved by
+   * type at call time
+   */
+  private SessionRevocationService getSessionRevocationService() {
+    return ExoContainerContext.getService(SessionRevocationService.class);
+  }
+
+  /**
+   * The id of the HTTP session of the request, which is not opened when it
+   * does not exist: null when the request is null or has no session
+   */
+  private String getSessionId(HttpServletRequest request) {
+    HttpSession session = request == null ? null : request.getSession(false);
+    return session == null ? null : session.getId();
   }
 
   /**
