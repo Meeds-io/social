@@ -20,6 +20,9 @@ package org.exoplatform.social.notification.channel.template;
 
 import java.util.List;
 
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
+
 import org.exoplatform.commons.api.notification.NotificationContext;
 import org.exoplatform.commons.api.notification.channel.AbstractChannel;
 import org.exoplatform.commons.api.notification.channel.ChannelManager;
@@ -29,8 +32,12 @@ import org.exoplatform.commons.api.notification.model.MessageInfo;
 import org.exoplatform.commons.api.notification.model.NotificationInfo;
 import org.exoplatform.commons.api.notification.model.PluginKey;
 import org.exoplatform.commons.api.notification.plugin.BaseNotificationPlugin;
+import org.exoplatform.commons.api.notification.service.template.TemplateContext;
 import org.exoplatform.commons.notification.channel.MailChannel;
 import org.exoplatform.commons.notification.impl.NotificationContextImpl;
+import org.exoplatform.commons.notification.template.TemplateUtils;
+import org.exoplatform.commons.utils.CommonsUtils;
+import org.exoplatform.commons.utils.HTMLEntityEncoder;
 import org.exoplatform.social.notification.AbstractPluginTest;
 import org.exoplatform.social.notification.plugin.PostActivityPlugin;
 
@@ -77,6 +84,64 @@ public class PostActivityMailBuilderTest extends AbstractPluginTest {
     assertSubject(info, getFullName("demo") + " posted on your activity stream");
     assertBody(info, "New post on your activity stream");
     assertBody(info, "demo post activity on activity stream of root");
+  }
+
+  /**
+   * A value a plugin escaped before putting it in the context, which the
+   * template writes as it is, reaches the mail escaped once: neither
+   * {@code processSubject}, which visits every value of the context, nor
+   * {@code processGroovy}, which transforms the rendered mail, decodes it, and
+   * it is not escaped a second time. The rendered mail is still transformed: its
+   * relative links are made absolute.
+   */
+  public void testEscapedContextValueReachesTheMailEscapedOnce() {
+    TemplateContext templateContext = new TemplateContext(PostActivityPlugin.ID, "en");
+    templateContext.put("FIRSTNAME", "&lt;b&gt;Mary&lt;/b&gt; &amp; &lt;img src=&quot;x&quot;&gt;");
+    templateContext.put("USER", "demo");
+    templateContext.put("PROFILE_URL", "https://mail.test/profile");
+    templateContext.put("ACTIVITY", "an activity");
+    templateContext.put("OPEN_URL", "/portal/open");
+    templateContext.put("REPLY_ACTION_URL", "https://mail.test/reply");
+    templateContext.put("VIEW_FULL_DISCUSSION_ACTION_URL", "https://mail.test/view");
+    templateContext.put("FOOTER_LINK", "https://mail.test/settings");
+
+    TemplateUtils.processSubject(templateContext);
+    String body = TemplateUtils.processGroovy(templateContext);
+
+    assertTrue(body, body.contains("href=\"" + CommonsUtils.getCurrentDomain() + "/portal/open\""));
+    assertTrue(body, body.contains("Hi &lt;b&gt;Mary&lt;/b&gt; &amp; &lt;img src=&quot;x&quot;&gt;,"));
+    assertFalse(body, body.contains("<b>Mary</b>"));
+    assertFalse(body, body.contains("<img src=\"x\">"));
+    assertFalse(body, body.contains("&amp;lt;"));
+    assertFalse(body, body.contains("&amp;amp;"));
+  }
+
+  /**
+   * A relative profile URL that a builder encodes with {@code HTMLEntityEncoder}
+   * before putting it in the context, as the processes and the documents
+   * builders do, and that the template prints in an {@code href} as it is, is
+   * made absolute in the mail: the link still points to the platform once the
+   * mail client decodes the attribute.
+   */
+  public void testEncodedRelativeProfileLinkReachesTheMailAbsolute() throws Exception {
+    TemplateContext templateContext = new TemplateContext(PostActivityPlugin.ID, "en");
+    templateContext.put("FIRSTNAME", "Mary");
+    templateContext.put("USER", "demo");
+    templateContext.put("PROFILE_URL", HTMLEntityEncoder.getInstance().encode("/portal/dw/profile/demo"));
+    templateContext.put("ACTIVITY", "an activity");
+    templateContext.put("OPEN_URL", "https://mail.test/open");
+    templateContext.put("REPLY_ACTION_URL", "https://mail.test/reply");
+    templateContext.put("VIEW_FULL_DISCUSSION_ACTION_URL", "https://mail.test/view");
+    templateContext.put("FOOTER_LINK", "https://mail.test/settings");
+
+    TemplateUtils.processSubject(templateContext);
+    String body = TemplateUtils.processGroovy(templateContext);
+
+    Element profileLink = Jsoup.parse(body).selectFirst("strong > a");
+    assertNotNull(body, profileLink);
+    assertEquals("demo", profileLink.text());
+    assertEquals(CommonsUtils.getCurrentDomain() + "/portal/dw/profile/demo", profileLink.attr("href"));
+    assertFalse(body, body.contains("href=\"&#x2f;"));
   }
   
 }
