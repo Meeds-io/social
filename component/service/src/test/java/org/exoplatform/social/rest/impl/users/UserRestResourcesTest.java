@@ -107,6 +107,8 @@ import org.exoplatform.social.core.jpa.storage.dao.jpa.ProfilePropertyOptionDAO;
 import org.exoplatform.social.core.jpa.storage.dao.jpa.ProfilePropertySettingDAO;
 import org.exoplatform.social.core.storage.api.IdentityStorage;
 import org.exoplatform.social.core.service.LinkProvider;
+import org.exoplatform.services.security.ConversationState;
+import org.exoplatform.services.security.IdentityRegistry;
 import org.exoplatform.services.security.MembershipEntry;
 import org.exoplatform.social.core.identity.ProfileFilterListAccess;
 import org.exoplatform.social.core.space.SpaceUtils;
@@ -222,6 +224,8 @@ public class UserRestResourcesTest extends AbstractResourceTest {
 
   private List<ProfilePropertySetting> tearDownProfilePropertyList = new ArrayList<>();
 
+  private Set<String>                  aclSessionUsers             = new HashSet<>();
+
   private UserAccountConfirmationSettings confirmationSettings;
 
   private ProfilePropertyService       profilePropertyServiceSpy;
@@ -313,6 +317,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   }
 
   public void tearDown() throws Exception {
+    clearAclSessionUsers();
     getContainer().unregisterComponent(UserAccountConfirmationSettings.class);
     confirmedSessionUser = null;
     Identity mary = identityManager.getOrCreateUserIdentity("mary");
@@ -4703,10 +4708,10 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       assertNull(filter.getGroupIds());
       assertNull(getAdvancedFilterSearchFilter(searchIdentityManager, "mary").getGroupIds());
 
-      startSessionAs("root",
-                     Set.of(new MembershipEntry("/platform/administrators", "*"),
-                            new MembershipEntry("/platform/users", "*"),
-                            new MembershipEntry(SpaceUtils.PLATFORM_EXTERNALS_GROUP, "*")));
+      startAclSessionAs("root",
+                        Set.of(new MembershipEntry("/platform/administrators", "*"),
+                               new MembershipEntry("/platform/users", "*"),
+                               new MembershipEntry(SpaceUtils.PLATFORM_EXTERNALS_GROUP, "*")));
       assertNull(getSearchFilter(searchIdentityManager, "users?limit=10&offset=0", "root").getGroupIds());
       assertNull(getAdvancedFilterSearchFilter(searchIdentityManager, "root").getGroupIds());
     } finally {
@@ -4907,9 +4912,32 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   }
 
   private void startGuestSessionAs(String user) {
-    startSessionAs(user,
-                   Set.of(new MembershipEntry("/platform/users", "*"),
-                          new MembershipEntry(SpaceUtils.PLATFORM_EXTERNALS_GROUP, "*")));
+    startAclSessionAs(user,
+                      Set.of(new MembershipEntry("/platform/users", "*"),
+                             new MembershipEntry(SpaceUtils.PLATFORM_EXTERNALS_GROUP, "*")));
+  }
+
+  /**
+   * Starts a session whose identity is also the user's ACL identity, from which
+   * the space service tells a guest, until the next session or the end of the
+   * test
+   */
+  private void startAclSessionAs(String user, Set<MembershipEntry> memberships) {
+    startSessionAs(user, memberships);
+    getContainer().getComponentInstanceOfType(IdentityRegistry.class).register(ConversationState.getCurrent().getIdentity());
+    aclSessionUsers.add(user);
+  }
+
+  @Override
+  protected void startSessionAs(String user, Collection<MembershipEntry> memberships) {
+    clearAclSessionUsers();
+    super.startSessionAs(user, memberships);
+  }
+
+  private void clearAclSessionUsers() {
+    IdentityRegistry identityRegistry = getContainer().getComponentInstanceOfType(IdentityRegistry.class);
+    aclSessionUsers.forEach(identityRegistry::unregister);
+    aclSessionUsers.clear();
   }
 
   private Space createSpaceWithMembers(int number, String... members) throws Exception {
