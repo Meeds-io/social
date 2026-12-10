@@ -38,6 +38,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
@@ -94,6 +95,7 @@ import org.exoplatform.upload.UploadService;
 import org.exoplatform.web.login.recovery.PasswordRecoveryService;
 import org.exoplatform.web.security.security.CookieTokenService;
 
+import io.meeds.portal.security.service.SessionRevocationService;
 import io.meeds.social.core.identity.model.UserImportResult;
 import io.meeds.social.core.identity.plugin.AccountKindPlugin;
 
@@ -177,6 +179,9 @@ public class UserImportServiceTest {
 
   @Mock
   private CookieTokenService      cookieTokenService;
+
+  @Mock
+  private SessionRevocationService sessionRevocationService;
 
   @InjectMocks
   private UserImportService       service;
@@ -398,6 +403,52 @@ public class UserImportServiceTest {
   }
 
   /**
+   * A line that gives an existing account another email ends every session
+   * of the account, none kept, once the new email is saved and the links and
+   * tokens are ended; the login is the stored one
+   */
+  @Test
+  public void testImportUsersEndsEverySessionOfAnAccountWhoseEmailChanges() throws Exception {
+    File f = csv("emailChangeSessions.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
+    User stored = storedAccount("John", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertNull(r.getErrorMessages());
+    InOrder order = inOrder(userHandler, cookieTokenService, sessionRevocationService);
+    order.verify(userHandler).saveUser(argThat(u -> "john.new@ex.com".equals(u.getEmail())), eq(true));
+    order.verify(cookieTokenService).deleteTokensByUsernameAndType("John", CookieTokenService.REMEMBER_ME_TOKEN);
+    order.verify(sessionRevocationService).revokeSessions("John", null);
+    verify(sessionRevocationService, times(1)).revokeSessions(anyString(), any());
+  }
+
+  /**
+   * A sessions revocation that fails is logged and does not fail the import
+   * of the line: the account stays saved with its new email, its links and
+   * tokens end, and its profile is still updated
+   */
+  @Test
+  public void testImportUsersGoesOnWhenTheSessionsRevocationFails() throws Exception {
+    File f = csv("revocationFails.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
+    User stored = storedAccount("john", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+    doThrow(new IllegalStateException("sessions store down")).when(sessionRevocationService).revokeSessions("john", null);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertNull(r.getErrorMessages());
+    verify(userHandler).saveUser(argThat(u -> "john.new@ex.com".equals(u.getEmail())), eq(true));
+    verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.REMEMBER_ME_TOKEN);
+    verify(sessionRevocationService).revokeSessions("john", null);
+    verify(identityManager, atLeastOnce()).updateProfile(any(Profile.class), eq(TEST_USER_2), eq(true));
+  }
+
+  /**
    * A line that keeps the stored email deletes nothing, and the account is
    * saved as before
    */
@@ -414,6 +465,7 @@ public class UserImportServiceTest {
     verify(userHandler).saveUser(argThat(u -> "Johnny".equals(u.getFirstName())), eq(true));
     verify(userHandler, never()).findUsersByQuery(any(Query.class), any());
     verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+    verifyNoInteractions(sessionRevocationService);
   }
 
   /**
@@ -431,6 +483,7 @@ public class UserImportServiceTest {
     assertTrue(r.getErrorMessages().containsKey("john"));
     verify(userHandler, never()).saveUser(any(User.class), anyBoolean());
     verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+    verifyNoInteractions(sessionRevocationService);
   }
 
   /**
@@ -477,6 +530,7 @@ public class UserImportServiceTest {
     verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.FORGOT_PASSWORD_TOKEN);
     verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.ONBOARD_TOKEN);
     verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.REMEMBER_ME_TOKEN);
+    verify(sessionRevocationService).revokeSessions("john", null);
   }
 
   /**
@@ -501,6 +555,7 @@ public class UserImportServiceTest {
     verify(identityManager, never()).updateProfile(any(Profile.class), anyString(), anyBoolean());
     verify(membershipHandler, never()).linkMembership(any(User.class), any(Group.class), any(), anyBoolean());
     verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+    verifyNoInteractions(sessionRevocationService);
   }
 
   /**
@@ -539,6 +594,7 @@ public class UserImportServiceTest {
     verify(userHandler).saveUser(argThat(u -> "Johnny".equals(u.getFirstName())), eq(true));
     verify(userHandler, never()).findUsersByQuery(any(Query.class), any());
     verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+    verifyNoInteractions(sessionRevocationService);
   }
 
   /**
@@ -562,6 +618,7 @@ public class UserImportServiceTest {
     verify(identityManager, never()).updateProfile(any(Profile.class), anyString(), anyBoolean());
     verify(membershipHandler, never()).linkMembership(any(User.class), any(Group.class), any(), anyBoolean());
     verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+    verifyNoInteractions(sessionRevocationService);
   }
 
   /**
