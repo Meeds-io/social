@@ -378,7 +378,8 @@ public class UserRest implements ResourceContainer, Startable {
       "Using the query param \"status\" to filter the target users, ex: \"status=online*\" returns the visible online users." +
       "Using the query params \"status\" and \"spaceId\" together to filter the target users, ex: \"status=online*\" and \"spaceId=1*\" returns the visible online users who are member of space with id=1." +
       "The params \"status\" and \"spaceId\" cannot be used with \"q\" param since it will falsify the \"limit\" param which is 20 by default. If these 3 parameters are used together, the parameter \"q\" will be ignored," +
-      "the current user \"excludeCurrentUser\" will be excluded")
+      "the current user \"excludeCurrentUser\" will be excluded." +
+      " The lists of a guest hold only the members of the guest's own spaces.")
   @ApiResponses(value = {
     @ApiResponse(responseCode = "200", description = "Request fulfilled"),
     @ApiResponse(responseCode = "404", description = "Resource not found"),
@@ -520,9 +521,8 @@ public class UserRest implements ResourceContainer, Startable {
       List<String> restrictedGroupIds = spaceService.getUsersListGroupIds(username, spaceIds, groupIds);
       if (restrictedGroupIds != null) {
         // The export service refuses a non-administrator's export left with
-        // no group. It excludes the current user through a viewer identity,
-        // which sends a search without name to the viewer's relationships
-        // listing, which reads no group: the guest stays in their own export.
+        // no group. The guest stays in their own export, so that the group
+        // restriction applies to the whole export.
         exportExcludesCurrentUser = false;
         exportSpaceIds = getSpacesOfGroups(restrictedGroupIds).stream()
                                                               .map(space -> Long.valueOf(space.getId()))
@@ -622,8 +622,8 @@ public class UserRest implements ResourceContainer, Startable {
       }
       boolean excludeGuest = target != null && excludeCurrentUser && restrictedGroupIds != null;
       if (excludeGuest) {
-        // A viewer identity sends a filter without name nor property to the
-        // viewer's relationships listing, which ignores the group filter
+        // No viewer identity is set: the group restriction must apply to the
+        // search, and the guest is left out of the page and the size below
         filter.setExcludedIdentityList(Collections.singletonList(target));
       } else if (target != null && excludeCurrentUser) {
         filter.setViewerIdentity(target);
@@ -2720,10 +2720,9 @@ public class UserRest implements ResourceContainer, Startable {
   }
 
   /**
-   * A page of the search without the given identity. The database search, which
-   * serves a filter without name nor property, does not read the excluded
-   * identities, so the identity is removed here; the page is read from the
-   * first result so that removing it shifts no later page.
+   * A page of the search without the given identity, whichever search serves
+   * the filter: the page is read from the first result so that removing the
+   * identity shifts no later page.
    */
   private Identity[] loadWithout(ListAccess<Identity> list, Identity excluded, int offset, int limit) throws Exception {
     int length = (int) Math.min(Integer.MAX_VALUE, (long) offset + limit + 1);
@@ -2736,8 +2735,7 @@ public class UserRest implements ResourceContainer, Startable {
 
   /**
    * The size of the search without the given identity: the same search
-   * restricted to that identity counts it once when the engine did not exclude
-   * it already
+   * restricted to that identity tells whether the size counts it
    */
   private int getSizeWithout(ListAccess<Identity> list, ProfileFilter filter, Identity excluded) throws Exception {
     ProfileFilter excludedOnlyFilter = filter.clone();

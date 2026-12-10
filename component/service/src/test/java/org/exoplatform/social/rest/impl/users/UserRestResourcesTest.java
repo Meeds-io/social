@@ -4580,9 +4580,8 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   }
 
   /**
-   * A guest who excludes themselves keeps the group filter: with a viewer
-   * identity, a search without name nor property is answered by the viewer's
-   * relationships listing, which reads no group
+   * A guest who excludes themselves keeps the group filter: no viewer identity
+   * is set, the group restriction must apply to the search
    */
   public void testGuestExcludingThemselvesKeepsTheGroupFilter() throws Exception {
     Space spaceA = createSpaceWithMembers(1, "mary", "john");
@@ -4720,9 +4719,9 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   }
 
   /**
-   * A guest who excludes themselves is left out of the page and of the size
-   * on the database search the platform takes for a filter without name nor
-   * property: that storage reads the group filter, not the excluded identities
+   * A guest who excludes themselves is left out of the page and of the size of
+   * the database search, whether the search finds the guest or not: the default
+   * search of internal users does not find an external guest
    */
   public void testGuestExcludingThemselvesIsLeftOutOfTheDatabaseSearch() throws Exception {
     Space spaceA = createSpaceWithMembers(1, "mary", "john");
@@ -4741,6 +4740,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                                        anyBoolean(),
                                        anyLong(),
                                        anyLong())).thenAnswer(invocation -> databaseSearch(spaceA,
+                                                                                           invocation.getArgument(4),
                                                                                            invocation.getArgument(8),
                                                                                            invocation.getArgument(7)).stream()
                                                                                                                      .skip(invocation.<Long> getArgument(11))
@@ -4748,7 +4748,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                                                                                                                      .toList());
     when(databaseStorage.getIdentitiesByProfileFilterCount(anyString(), any())).thenAnswer(invocation -> {
       ProfileFilter filter = invocation.getArgument(1);
-      return databaseSearch(spaceA, filter.getGroupIds(), filter.getRemoteIds()).size();
+      return databaseSearch(spaceA, filter.getUserType(), filter.getGroupIds(), filter.getRemoteIds()).size();
     });
     IdentityManager searchIdentityManager = registerUserRestWithMockedSearch(relationshipManager);
     when(searchIdentityManager.getIdentitiesByProfileFilter(anyString(),
@@ -4757,19 +4757,32 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                                                                                                                                 invocation.getArgument(0),
                                                                                                                                 invocation.getArgument(1),
                                                                                                                                 invocation.getArgument(2)));
+    // mary manages the group of space A, which allows her to search every
+    // user type in it
+    AclPlugin previousAclPlugin = grantGroupMembersListing("mary", Set.of(spaceA.getGroupId()));
     try {
       startGuestSessionAs("mary");
       CollectionEntity members = getCollection("users?limit=10&offset=0&returnSize=true", "mary");
-      assertEquals(List.of("mary", "john"), getUsernames(members));
-      assertEquals(2, members.getSize());
-
+      assertEquals(List.of("john"), getUsernames(members));
+      assertEquals(1, members.getSize());
       CollectionEntity others = getCollection("users?excludeCurrentUser=true&limit=10&offset=0&returnSize=true", "mary");
       assertEquals(List.of("john"), getUsernames(others));
       assertEquals(1, others.getSize());
-      assertEquals(List.of("john"), getUsernames(getCollection("users?excludeCurrentUser=true&limit=1&offset=0", "mary")));
-      assertEquals(List.of(), getUsernames(getCollection("users?excludeCurrentUser=true&limit=1&offset=1", "mary")));
+
+      String everyUserType = "users?groupId=" + spaceA.getGroupId() + "&userType=";
+      members = getCollection(everyUserType + "&limit=10&offset=0&returnSize=true", "mary");
+      assertEquals(List.of("mary", "john"), getUsernames(members));
+      assertEquals(2, members.getSize());
+      others = getCollection(everyUserType + "&excludeCurrentUser=true&limit=10&offset=0&returnSize=true", "mary");
+      assertEquals(List.of("john"), getUsernames(others));
+      assertEquals(1, others.getSize());
+      assertEquals(List.of("john"), getUsernames(getCollection(everyUserType + "&excludeCurrentUser=true&limit=1&offset=0", "mary")));
+      assertEquals(List.of(), getUsernames(getCollection(everyUserType + "&excludeCurrentUser=true&limit=1&offset=1", "mary")));
       verify(databaseStorage, never()).getIdentitiesWithRelationships(anyString(), any(), any(), anyInt(), anyInt());
     } finally {
+      if (previousAclPlugin != null) {
+        userACL.addAclPlugin(previousAclPlugin);
+      }
       endSession();
     }
   }
@@ -4799,8 +4812,8 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       assertEquals(List.of(spaceA.getGroupId()), exportFilter.getGroupIds());
       assertEquals(List.of(Long.valueOf(spaceB.getId())), exportFilter.getSpaceIds());
 
-      // the export would exclude the guest through a viewer identity, whose
-      // search without name reads no group: the guest stays in their export
+      // the guest stays in their own export, so that the group restriction
+      // applies to the whole export
       exportFilter = getExportFilter("users?groupId=" + spaceA.getGroupId() + "&excludeCurrentUser=true&export=true", "mary");
       assertFalse(exportFilter.isExcludeCurrentUser());
       assertEquals(List.of(spaceA.getGroupId()), exportFilter.getGroupIds());
@@ -4880,7 +4893,11 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     return previousAclPlugin;
   }
 
-  private List<Identity> databaseSearch(Space space, List<String> groupIds, List<String> remoteIds) {
+  /**
+   * The database search of the users: mary is an external user, whom a search
+   * of internal users does not find
+   */
+  private List<Identity> databaseSearch(Space space, String userType, List<String> groupIds, List<String> remoteIds) {
     List<Identity> found;
     if (groupIds == null) {
       found = List.of(rootIdentity, johnIdentity, maryIdentity, demoIdentity);
@@ -4889,7 +4906,12 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     } else {
       found = List.of();
     }
-    return found.stream().filter(identity -> remoteIds == null || remoteIds.contains(identity.getRemoteId())).toList();
+    boolean external = "external".equals(userType);
+    boolean internal = "internal".equals(userType);
+    return found.stream()
+                .filter(identity -> remoteIds == null || remoteIds.contains(identity.getRemoteId()))
+                .filter(identity -> !(internal || external) || maryIdentity.getId().equals(identity.getId()) == external)
+                .toList();
   }
 
   private CollectionEntity getCollection(String path, String viewer) throws Exception {

@@ -1234,8 +1234,9 @@ public interface SpaceService {
    * a member of that the request names, by space technical identifier or by
    * group identifier. A space they are not a member of, and a group that is
    * not the group of one of their spaces, are dropped silently;</li>
-   * <li>viewer whose identity cannot be resolved: an empty list, since such a
-   * viewer must not be treated as an internal one.</li>
+   * <li>viewer whose identity cannot be resolved, an unknown or a deleted user
+   * included: an empty list, since such a viewer must not be treated as an
+   * internal one.</li>
    * </ol>
    * An empty list means that nothing is left to list: the caller returns an
    * empty result, never a search without group.

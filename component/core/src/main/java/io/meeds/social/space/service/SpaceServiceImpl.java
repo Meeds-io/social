@@ -454,8 +454,11 @@ public class SpaceServiceImpl implements SpaceService {
 
   @Override
   public List<String> getUsersListGroupIds(String viewerUsername, List<Long> spaceIds, List<String> groupIds) {
-    org.exoplatform.services.security.Identity viewerAclIdentity = userAcl.getUserIdentity(viewerUsername);
+    Identity viewerIdentity = StringUtils.isBlank(viewerUsername) ? null : identityManager.getOrCreateUserIdentity(viewerUsername);
+    org.exoplatform.services.security.Identity viewerAclIdentity = viewerIdentity == null || viewerIdentity.isDeleted() ? null :
+                                                                                                                         userAcl.getUserIdentity(viewerUsername);
     if (viewerAclIdentity == null) {
+      // An unknown or deleted viewer must not be treated as an internal one
       return Collections.emptyList();
     }
     if (!viewerAclIdentity.isMemberOf(PLATFORM_EXTERNALS_GROUP) || userAcl.isAdministrator(viewerAclIdentity)) {

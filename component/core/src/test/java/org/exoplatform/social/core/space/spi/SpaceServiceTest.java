@@ -2673,6 +2673,20 @@ public class SpaceServiceTest extends AbstractCoreTest {
     assertEquals(List.of(), spaceService.getUsersListGroupIds(IdentityConstants.ANONIM, null, null));
   }
 
+  public void testGetUsersListGroupIdsGivesNothingToAnUnknownOrDeletedViewer() {
+    String unknownUsername = "unknownListViewer";
+    assertNull(identityManager.getOrCreateUserIdentity(unknownUsername));
+    assertEquals(List.of(), spaceService.getUsersListGroupIds(unknownUsername, null, null));
+
+    String deletedUsername = "deletedListViewer";
+    Identity deletedViewer = new Identity(OrganizationIdentityProvider.NAME, deletedUsername);
+    identityStorage.saveIdentity(deletedViewer);
+    identityStorage.hardDeleteIdentity(deletedViewer);
+    restartTransaction();
+    assertTrue(identityManager.getOrCreateUserIdentity(deletedUsername).isDeleted());
+    assertEquals(List.of(), spaceService.getUsersListGroupIds(deletedUsername, null, null));
+  }
+
   /**
    * Drops the user's cached ACL identity, so that the next read rebuilds it
    * from the user's current memberships
