@@ -108,6 +108,7 @@ import org.exoplatform.social.core.jpa.storage.dao.jpa.ProfilePropertySettingDAO
 import org.exoplatform.social.core.storage.api.IdentityStorage;
 import org.exoplatform.social.core.service.LinkProvider;
 import org.exoplatform.services.security.MembershipEntry;
+import org.exoplatform.social.core.identity.ProfileFilterListAccess;
 import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
@@ -4711,6 +4712,144 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     } finally {
       endSession();
     }
+  }
+
+  /**
+   * A guest who excludes themselves is left out of the page and of the size
+   * on the database search the platform takes for a filter without name nor
+   * property: that storage reads the group filter, not the excluded identities
+   */
+  public void testGuestExcludingThemselvesIsLeftOutOfTheDatabaseSearch() throws Exception {
+    Space spaceA = createSpaceWithMembers(1, "mary", "john");
+    createSpaceWithMembers(2, "demo");
+    IdentityStorage databaseStorage = mock(IdentityStorage.class);
+    when(databaseStorage.getIdentities(anyString(),
+                                       any(),
+                                       any(),
+                                       anyBoolean(),
+                                       any(),
+                                       any(),
+                                       any(),
+                                       any(),
+                                       any(),
+                                       any(),
+                                       anyBoolean(),
+                                       anyLong(),
+                                       anyLong())).thenAnswer(invocation -> databaseSearch(spaceA,
+                                                                                           invocation.getArgument(8),
+                                                                                           invocation.getArgument(7)).stream()
+                                                                                                                     .skip(invocation.<Long> getArgument(11))
+                                                                                                                     .limit(invocation.<Long> getArgument(12))
+                                                                                                                     .toList());
+    when(databaseStorage.getIdentitiesByProfileFilterCount(anyString(), any())).thenAnswer(invocation -> {
+      ProfileFilter filter = invocation.getArgument(1);
+      return databaseSearch(spaceA, filter.getGroupIds(), filter.getRemoteIds()).size();
+    });
+    IdentityManager searchIdentityManager = registerUserRestWithMockedSearch(relationshipManager);
+    when(searchIdentityManager.getIdentitiesByProfileFilter(anyString(),
+                                                            any(),
+                                                            anyBoolean())).thenAnswer(invocation -> new ProfileFilterListAccess(databaseStorage,
+                                                                                                                                invocation.getArgument(0),
+                                                                                                                                invocation.getArgument(1),
+                                                                                                                                invocation.getArgument(2)));
+    try {
+      startGuestSessionAs("mary");
+      CollectionEntity members = getCollection("users?limit=10&offset=0&returnSize=true", "mary");
+      assertEquals(List.of("mary", "john"), getUsernames(members));
+      assertEquals(2, members.getSize());
+
+      CollectionEntity others = getCollection("users?excludeCurrentUser=true&limit=10&offset=0&returnSize=true", "mary");
+      assertEquals(List.of("john"), getUsernames(others));
+      assertEquals(1, others.getSize());
+      assertEquals(List.of("john"), getUsernames(getCollection("users?excludeCurrentUser=true&limit=1&offset=0", "mary")));
+      assertEquals(List.of(), getUsernames(getCollection("users?excludeCurrentUser=true&limit=1&offset=1", "mary")));
+      verify(databaseStorage, never()).getIdentitiesWithRelationships(anyString(), any(), any(), anyInt(), anyInt());
+    } finally {
+      endSession();
+    }
+  }
+
+  /**
+   * A guest's export holds only the guest's own spaces: a requested group or
+   * space that is not one of them leaves the export filter, which the export
+   * service refuses once no group is left
+   * (UserExportServiceTest#testExportWithNoGroupIsRefused); an internal
+   * manager's export keeps the groups requested
+   */
+  public void testGuestExportHoldsOnlyTheGuestSpaces() throws Exception {
+    Space spaceA = createSpaceWithMembers(1, "mary", "john");
+    Space spaceB = createSpaceWithMembers(2, "mary");
+    Space spaceC = createSpaceWithMembers(3, "demo");
+    AclPlugin previousAclPlugin = userACL.hasAclPlugin(GroupAclPlugin.OBJECT_TYPE) ?
+                                                                                   userACL.getAclPlugin(GroupAclPlugin.OBJECT_TYPE) :
+                                                                                   null;
+    // mary manages the organizational unit /platform/users and the group of
+    // space A
+    userACL.addAclPlugin(new AclPlugin() {
+      @Override
+      public String getObjectType() {
+        return GroupAclPlugin.OBJECT_TYPE;
+      }
+
+      @Override
+      public boolean hasPermission(String objectId,
+                                   String permissionType,
+                                   org.exoplatform.services.security.Identity identity) {
+        return identity != null
+               && StringUtils.equals("mary", identity.getUserId())
+               && Set.of("/platform/users", spaceA.getGroupId()).contains(objectId);
+      }
+    });
+    try {
+      startGuestSessionAs("mary");
+      UserExportFilter exportFilter = getExportFilter("users?groupId=/platform/users&export=true", "mary");
+      assertEquals(List.of(), exportFilter.getGroupIds());
+      assertEquals(List.of(), exportFilter.getSpaceIds());
+
+      exportFilter = getExportFilter("users?groupId=/platform/users&groupId=" + spaceA.getGroupId() + "&spaceId=" + spaceB.getId()
+          + "&spaceId=" + spaceC.getId() + "&export=true", "mary");
+      assertEquals(List.of(spaceA.getGroupId()), exportFilter.getGroupIds());
+      assertEquals(List.of(Long.valueOf(spaceB.getId())), exportFilter.getSpaceIds());
+
+      startSessionAs("mary");
+      assertEquals(List.of("/platform/users"), getExportFilter("users?groupId=/platform/users&export=true", "mary").getGroupIds());
+    } finally {
+      if (previousAclPlugin != null) {
+        userACL.addAclPlugin(previousAclPlugin);
+      }
+      endSession();
+    }
+  }
+
+  private List<Identity> databaseSearch(Space space, List<String> groupIds, List<String> remoteIds) {
+    List<Identity> found;
+    if (groupIds == null) {
+      found = List.of(rootIdentity, johnIdentity, maryIdentity, demoIdentity);
+    } else if (groupIds.contains(space.getGroupId())) {
+      found = List.of(maryIdentity, johnIdentity);
+    } else {
+      found = List.of();
+    }
+    return found.stream().filter(identity -> remoteIds == null || remoteIds.contains(identity.getRemoteId())).toList();
+  }
+
+  private CollectionEntity getCollection(String path, String viewer) throws Exception {
+    ContainerResponse response = service("GET", getURLResource(path), "", null, null, viewer);
+    assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+    return (CollectionEntity) response.getEntity();
+  }
+
+  private List<String> getUsernames(CollectionEntity collection) {
+    return collection.getEntities().stream().map(user -> String.valueOf(user.get("username"))).toList();
+  }
+
+  private UserExportFilter getExportFilter(String path, String viewer) throws Exception {
+    clearInvocations(userExportService);
+    ContainerResponse response = service("GET", getURLResource(path), "", null, null, viewer);
+    assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+    ArgumentCaptor<UserExportFilter> exportFilter = ArgumentCaptor.forClass(UserExportFilter.class);
+    verify(userExportService).exportUsers(exportFilter.capture(), eq(viewer));
+    return exportFilter.getValue();
   }
 
   private void startGuestSessionAs(String user) {

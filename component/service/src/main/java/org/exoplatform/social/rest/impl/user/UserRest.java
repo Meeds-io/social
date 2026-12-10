@@ -514,6 +514,21 @@ public class UserRest implements ResourceContainer, Startable {
         return Response.status(Response.Status.NOT_FOUND).entity(UPLOAD_ID_PROGRESS_NOT_FOUND).build();
       }
     } else if (exportFile) {
+      List<Long> exportSpaceIds = spaceIds;
+      List<String> exportGroupIds = groupIds;
+      if (!isAdministrator && isGuest()) {
+        // The export service refuses a non-administrator's export left with
+        // no group
+        List<Space> guestSpaces = getGuestSpaces(username, spaceIds, groupIds);
+        exportSpaceIds = guestSpaces.stream()
+                                    .map(space -> Long.valueOf(space.getId()))
+                                    .filter(spaceId -> spaceIds != null && spaceIds.contains(spaceId))
+                                    .toList();
+        exportGroupIds = guestSpaces.stream()
+                                    .map(Space::getGroupId)
+                                    .filter(groupId -> groupIds != null && groupIds.contains(groupId))
+                                    .toList();
+      }
       UserExportFilter userExportFilter = new UserExportFilter(q,
                                                                includeUsers,
                                                                searchEmail,
@@ -521,8 +536,8 @@ public class UserRest implements ResourceContainer, Startable {
                                                                status,
                                                                userType,
                                                                isConnected,
-                                                               spaceIds,
-                                                               groupIds,
+                                                               exportSpaceIds,
+                                                               exportGroupIds,
                                                                includeInheritedMemberships,
                                                                isDisabled,
                                                                enrollmentStatus,
@@ -602,7 +617,8 @@ public class UserRest implements ResourceContainer, Startable {
         }
         filter.setSorting(new Sorting(sortBy, orderBy));
       }
-      if (target != null && excludeCurrentUser && guestSpaces != null) {
+      boolean excludeGuest = target != null && excludeCurrentUser && guestSpaces != null;
+      if (excludeGuest) {
         // A viewer identity sends a filter without name nor property to the
         // viewer's relationships listing, which ignores the group filter
         filter.setExcludedIdentityList(Collections.singletonList(target));
@@ -613,9 +629,16 @@ public class UserRest implements ResourceContainer, Startable {
       filter.setConnected(isConnected != null ? isConnected.equals(CONNECTED) : null);
       filter.setEnrollmentStatus(enrollmentStatus);
       ListAccess<Identity> list = identityManager.getIdentitiesByProfileFilter(OrganizationIdentityProvider.NAME, filter, true);
-      identities = list.load(offset, limit);
-      if (returnSize) {
+      if (excludeGuest) {
+        identities = loadWithout(list, target, offset, limit);
+        if (returnSize) {
+          totalSize = getSizeWithout(list, filter, target);
+        }
+      } else {
+        identities = list.load(offset, limit);
+        if (returnSize) {
           totalSize = list.getSize();
+        }
       }
     }
     List<DataEntity> profileInfos = new ArrayList<>();
@@ -2709,6 +2732,34 @@ public class UserRest implements ResourceContainer, Startable {
                                         || (spaceIds != null && spaceIds.contains(Long.valueOf(space.getId())))
                                         || (groupIds != null && groupIds.contains(space.getGroupId())))
                        .toList();
+  }
+
+  /**
+   * A page of the search without the given identity. The database search, which
+   * serves a filter without name nor property, does not read the excluded
+   * identities, so the identity is removed here; the page is read from the
+   * first result so that removing it shifts no later page.
+   */
+  private Identity[] loadWithout(ListAccess<Identity> list, Identity excluded, int offset, int limit) throws Exception {
+    int length = (int) Math.min(Integer.MAX_VALUE, (long) offset + limit + 1);
+    return Arrays.stream(list.load(0, length))
+                 .filter(identity -> identity != null && !excluded.getId().equals(identity.getId()))
+                 .skip(offset)
+                 .limit(limit)
+                 .toArray(Identity[]::new);
+  }
+
+  /**
+   * The size of the search without the given identity: the same search
+   * restricted to that identity counts it once when the engine did not exclude
+   * it already
+   */
+  private int getSizeWithout(ListAccess<Identity> list, ProfileFilter filter, Identity excluded) throws Exception {
+    ProfileFilter excludedOnlyFilter = filter.clone();
+    excludedOnlyFilter.setRemoteIds(Collections.singletonList(excluded.getRemoteId()));
+    int excludedCount = identityManager.getIdentitiesByProfileFilter(OrganizationIdentityProvider.NAME, excludedOnlyFilter, true)
+                                       .getSize();
+    return list.getSize() - excludedCount;
   }
 
   /**
