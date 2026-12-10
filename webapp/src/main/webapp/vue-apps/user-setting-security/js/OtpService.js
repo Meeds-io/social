@@ -20,8 +20,11 @@
 
 export async function sendOtpCode(optMethod) {
   const resp = await fetch(`/social/rest/otp?method=${optMethod}`, {
-    method: 'GET',
-    credentials: 'include'
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
   });
   if (!resp?.ok) {
     throw new Error(String(resp?.status || 'error'));
