@@ -385,6 +385,12 @@ public class ProfileIndexingServiceConnector extends ElasticIndexingServiceConne
     return toIndexedValue(setting, storedValue, multiValued, translationService);
   }
 
+  private boolean isPropertyHidden(String propertyName, long userIdentityId) {
+    ProfilePropertySetting propertySetting = profilePropertyService.getProfileSettingByName(propertyName);
+    return propertySetting != null
+        && profilePropertyService.getHiddenProfilePropertyIds(userIdentityId).contains(propertySetting.getId());
+  }
+
   private static String removeAccents(String string) {
     if (StringUtils.isNotBlank(string)) {
       string = Normalizer.normalize(string, Normalizer.Form.NFD);
