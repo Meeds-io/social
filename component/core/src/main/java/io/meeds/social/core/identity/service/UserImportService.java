@@ -419,13 +419,17 @@ public class UserImportService {
           userImportResult.addErrorMessage(userName, "UPDATE_USER_ERROR:" + e.getMessage());
           return userName;
         } finally {
-          RequestLifeCycle.restartTransaction();
-          if (emailChanged) {
-            // Whether or not the store reports the write as done: it commits
-            // around its listeners, so a failure they raise may follow a
-            // stored email
-            endLinksOfFormerEmail(existingUser.getUserName());
-            endSessionsOfFormerEmail(existingUser.getUserName());
+          try {
+            RequestLifeCycle.restartTransaction();
+          } finally {
+            if (emailChanged) {
+              // Whether or not the store reports the write as done, and
+              // whether or not the commit succeeds: the store commits around
+              // its listeners, so a failure they raise may follow a stored
+              // email
+              endLinksOfFormerEmail(existingUser.getUserName());
+              endSessionsOfFormerEmail(existingUser.getUserName());
+            }
           }
         }
         onboardUser = onboardUser

@@ -35,6 +35,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -46,6 +47,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
@@ -64,6 +66,7 @@ import org.junit.runner.RunWith;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.mockito.junit.MockitoRule;
@@ -71,6 +74,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.utils.ListAccess;
+import org.exoplatform.container.component.RequestLifeCycle;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.organization.Group;
 import org.exoplatform.services.organization.GroupHandler;
@@ -104,6 +108,12 @@ import lombok.SneakyThrows;
 @SuppressWarnings("unchecked")
 @RunWith(MockitoJUnitRunner.Silent.class)
 public class UserImportServiceTest {
+
+  private static final String     END_SESSIONS  = "sessions";
+
+  private static final String     COMMIT_EVENT  = "commit";
+
+  private static final String     WRITE_EVENT   = "write";
 
   private static final String     UPLOAD_ID     = "id";
 
@@ -534,6 +544,68 @@ public class UserImportServiceTest {
   }
 
   /**
+   * The links, tokens and sessions of an account whose email changes end after
+   * the write and after the commit that follows it, in that order
+   */
+  @Test
+  public void testImportUsersEndsTheLinksAndSessionsAfterTheCommit() throws Exception {
+    File f = csv("emailChangeOrder.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
+    User stored = storedAccount("John", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+    List<String> events = recordWriteAndEnds();
+
+    UserImportResult r = new UserImportResult();
+    try (MockedStatic<RequestLifeCycle> lifeCycle = mockStatic(RequestLifeCycle.class)) {
+      lifeCycle.when(() -> RequestLifeCycle.restartTransaction()).thenAnswer(invocation -> {
+        events.add(COMMIT_EVENT);
+        return null;
+      });
+      service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+    }
+
+    assertNull(r.getErrorMessages());
+    assertEquals(expectedEventsOfAnEmailChange(), events.stream().limit(expectedEventsOfAnEmailChange().size()).toList());
+  }
+
+  /**
+   * A commit that fails, after the write of an account whose email changes,
+   * does not keep the links, tokens and sessions of the account from ending:
+   * they end once, after the commit, in the same order, and the import goes
+   * on with the next line
+   */
+  @Test
+  public void testImportUsersEndsTheLinksAndSessionsWhenTheCommitFails() throws Exception {
+    File f = csv("emailChangeCommitFails.csv",
+                 HEADER_LINE_1,
+                 "john,Secret123,true,john.new@ex.com,John,Doe",
+                 "mary,Secret123,true,mary@ex.com,Mary,Doe");
+    givenAccountsHoldingTheEmail();
+    User stored = storedAccount("John", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+    User secondStored = storedAccount("mary", "mary@ex.com", true);
+    when(userHandler.findUserByName("mary", UserStatus.ANY)).thenReturn(secondStored);
+    List<String> events = recordWriteAndEnds();
+
+    UserImportResult r = new UserImportResult();
+    try (MockedStatic<RequestLifeCycle> lifeCycle = mockStatic(RequestLifeCycle.class)) {
+      lifeCycle.when(() -> RequestLifeCycle.restartTransaction()).thenAnswer(invocation -> {
+        events.add(COMMIT_EVENT);
+        throw new IllegalStateException("restart failed");
+      }).thenAnswer(invocation -> {
+        events.add(COMMIT_EVENT);
+        return null;
+      });
+      service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+    }
+
+    assertEquals(expectedEventsOfAnEmailChange(), events.stream().limit(expectedEventsOfAnEmailChange().size()).toList());
+    verify(cookieTokenService, times(3)).deleteTokensByUsernameAndType(eq("John"), anyString());
+    verify(sessionRevocationService, times(1)).revokeSessions("John", null);
+    verify(userHandler).saveUser(argThat(u -> "mary@ex.com".equals(u.getEmail())), eq(true));
+  }
+
+  /**
    * The email of an account synchronized from a directory is changed in the
    * directory: a line that gives it another email is reported in error and
    * nothing of the line is written, memberships and profile included, even
@@ -671,6 +743,36 @@ public class UserImportServiceTest {
     Qualifier qualifier = UserImportService.class.getDeclaredField("cookieTokenService").getAnnotation(Qualifier.class);
     assertNotNull(qualifier);
     assertEquals(CookieTokenService.class.getName(), qualifier.value());
+  }
+
+  /**
+   * Records, in the order they happen, the write of the account and the
+   * deletions and revocation that end its links, tokens and sessions
+   */
+  private List<String> recordWriteAndEnds() throws Exception {
+    List<String> events = new ArrayList<>();
+    doAnswer(invocation -> {
+      events.add(WRITE_EVENT);
+      return null;
+    }).when(userHandler).saveUser(any(User.class), eq(true));
+    doAnswer(invocation -> {
+      events.add("links:" + invocation.getArgument(1));
+      return null;
+    }).when(cookieTokenService).deleteTokensByUsernameAndType(anyString(), anyString());
+    doAnswer(invocation -> {
+      events.add(END_SESSIONS);
+      return null;
+    }).when(sessionRevocationService).revokeSessions(anyString(), any());
+    return events;
+  }
+
+  private List<String> expectedEventsOfAnEmailChange() {
+    return List.of(WRITE_EVENT,
+                   COMMIT_EVENT,
+                   "links:" + CookieTokenService.FORGOT_PASSWORD_TOKEN,
+                   "links:" + CookieTokenService.ONBOARD_TOKEN,
+                   "links:" + CookieTokenService.REMEMBER_ME_TOKEN,
+                   END_SESSIONS);
   }
 
   /**
