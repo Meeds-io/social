@@ -73,6 +73,8 @@ import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.ObjectAlreadyExistsException;
 import org.exoplatform.commons.utils.IOUtil;
 import org.exoplatform.commons.utils.ListAccess;
+import org.exoplatform.container.component.ComponentRequestLifecycle;
+import org.exoplatform.container.component.RequestLifeCycle;
 import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.container.xml.ValueParam;
 import org.exoplatform.portal.config.UserACL;
@@ -2646,6 +2648,71 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     registerUserRestAnswering("John", "john");
     startSessionAs("John", true);
     changeEmailOnBothEndpoints("john", "john.new@platform.com", "john.other@platform.com");
+    verify(sessionRevocationService, times(2)).revokeSessions("john", "MockSessionId");
+    verifyNoMoreInteractions(sessionRevocationService);
+  }
+
+  /**
+   * What the request wrote is committed before the sessions end, on both
+   * endpoints: the new email and the deleted links, so that every sign-in the
+   * former address allowed precedes the revocation
+   */
+  public void testTheNewEmailIsCommittedBeforeTheSessionsEnd() throws Exception {
+    List<String> events = new ArrayList<>();
+    ComponentRequestLifecycle transaction = mock(ComponentRequestLifecycle.class);
+    doAnswer(invocation -> events.add("commit")).when(transaction).endRequest(any());
+    IdentityManager recordingIdentityManager = spy(identityManager);
+    doAnswer(invocation -> {
+      events.add("write");
+      return invocation.callRealMethod();
+    }).when(recordingIdentityManager).updateProfile(any(Profile.class), anyString(), anyBoolean());
+    doAnswer(invocation -> events.add("links")).when(remindPasswordTokenService).deleteTokensByUsernameAndType(anyString(),
+                                                                                                           anyString());
+    doAnswer(invocation -> events.add("links")).when(onboardingTokenService).deleteTokensByUsernameAndType(anyString(),
+                                                                                                         anyString());
+    doAnswer(invocation -> events.add("links")).when(cookieTokenService).deleteTokensByUsernameAndType(anyString(), anyString());
+    doAnswer(invocation -> events.add("revoke")).when(sessionRevocationService)
+                                                .revokeSessions(anyString(), nullable(String.class));
+    getContainer().registerComponentInstance("emailChangeTransaction", transaction);
+    try {
+      // The request's life cycle takes the component in
+      end();
+      begin();
+      events.clear();
+      registerUserRestWith(passwordRecoveryService, organizationService, recordingIdentityManager);
+      startSessionAs("john");
+      changeEmailOnBothEndpoints("john", "john.new@platform.com", "john.other@platform.com");
+
+      List<String> change = List.of("write", "links", "links", "links", "commit", "revoke");
+      List<String> bothChanges = new ArrayList<>(change);
+      bothChanges.addAll(change);
+      assertEquals(bothChanges, events);
+    } finally {
+      getContainer().unregisterComponent("emailChangeTransaction");
+    }
+  }
+
+  /**
+   * A commit that fails still ends the sessions, on both endpoints, and the
+   * failure reaches the caller as a server error
+   */
+  public void testTheSessionsEndWhenTheCommitFails() throws Exception {
+    startSessionAs("john");
+    MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+    formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+    JSONObject data = new JSONObject();
+    data.put(ProfileEntity.EMAIL, "john.other@platform.com");
+    try (MockedStatic<RequestLifeCycle> lifeCycle = mockStatic(RequestLifeCycle.class)) {
+      lifeCycle.when(() -> RequestLifeCycle.restartTransaction()).thenThrow(new IllegalStateException("restart failed"));
+      ContainerResponse response = service("PATCH",
+                                           getURLResource("users/john"),
+                                           "",
+                                           formHeaders,
+                                           "name=email&value=john.new@platform.com&otpCode=123&currentOtpCode=777".getBytes());
+      assertEquals(500, response.getStatus());
+      response = getResponse("PATCH", "/v1/social/users/john/profile?otpCode=456&currentOtpCode=888", data.toString());
+      assertEquals(500, response.getStatus());
+    }
     verify(sessionRevocationService, times(2)).revokeSessions("john", "MockSessionId");
     verifyNoMoreInteractions(sessionRevocationService);
   }

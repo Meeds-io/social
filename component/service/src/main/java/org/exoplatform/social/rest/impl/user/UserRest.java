@@ -2794,10 +2794,13 @@ public class UserRest implements ResourceContainer, Startable {
    * validated the same codes concurrently each write their change, and the last
    * write stands. Deletes the password reset links and the onboarding links of
    * the account, and its remember-me tokens (a password reset deletes the
-   * remember-me tokens and the links of its own type), then ends the sessions
-   * of the account, but the one of the request when the account is the
-   * caller's own ({@link #endSessionsOfAccount(HttpServletRequest, String)});
-   * each step that fails is logged and does not stop the others. Then tells the
+   * remember-me tokens and the links of its own type), then commits what the
+   * request wrote and ends the sessions of the account, but the one of the
+   * request when the account is the caller's own
+   * ({@link #endSessionsOfAccount(HttpServletRequest, String)}), so that every
+   * sign-in the former address allowed precedes the revocation; each step that
+   * fails is logged and does not stop the others, but the commit: its failure
+   * ends the sessions all the same, then reaches the caller. Then tells the
    * former address of the change when the address really changed.
    *
    * @param request the request of the change, whose HTTP session is the
@@ -2827,9 +2830,9 @@ public class UserRest implements ResourceContainer, Startable {
       LOG.warn("The remember-me tokens of user {} could not be deleted after the email change", username, e);
     }
     try {
+      RequestLifeCycle.restartTransaction();
+    } finally {
       endSessionsOfAccount(request, username);
-    } catch (Exception e) {
-      LOG.warn("The sessions of user {} could not be ended after the email change", username, e);
     }
     if (!otpService.consumeOtp(username, EmailChangeOtpPlugin.NAME, EmailChangeOtpPlugin.bindCode(otpCode, email))) {
       LOG.warn("The email change code of user {} was consumed by another request, or replaced by a newer code, "
@@ -2851,12 +2854,17 @@ public class UserRest implements ResourceContainer, Startable {
    * Ends the sessions of the account, under its login as stored, whatever the
    * spelling the request names it by. The session of the request goes on only
    * when the account is the caller's own, the two logins being compared as
-   * stored; a change made on another account keeps none of its sessions.
+   * stored; a change made on another account keeps none of its sessions. A
+   * failure is logged and does not stop the change.
    */
-  private void endSessionsOfAccount(HttpServletRequest request, String username) throws Exception {
-    String storedUsername = getStoredUsername(username);
-    boolean ownAccount = StringUtils.equals(storedUsername, getStoredUsername(getCurrentUser()));
-    getSessionRevocationService().revokeSessions(storedUsername, ownAccount ? getSessionId(request) : null);
+  private void endSessionsOfAccount(HttpServletRequest request, String username) {
+    try {
+      String storedUsername = getStoredUsername(username);
+      boolean ownAccount = StringUtils.equals(storedUsername, getStoredUsername(getCurrentUser()));
+      getSessionRevocationService().revokeSessions(storedUsername, ownAccount ? getSessionId(request) : null);
+    } catch (Exception e) {
+      LOG.warn("The sessions of user {} could not be ended after the email change", username, e);
+    }
   }
 
   /**
