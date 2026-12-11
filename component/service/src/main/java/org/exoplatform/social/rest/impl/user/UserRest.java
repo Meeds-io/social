@@ -241,6 +241,8 @@ public class UserRest implements ResourceContainer, Startable {
 
   private static final CacheControl       CACHE_CONTROL               = new CacheControl();
 
+  private static final CacheControl       NO_STORE_CACHE_CONTROL      = new CacheControl();
+
   private static final Date               DEFAULT_IMAGES_LAST_MODIFED = new Date();
 
   private static final long               DEFAULT_IMAGES_HASH         = DEFAULT_IMAGES_LAST_MODIFED.getTime();
@@ -359,6 +361,8 @@ public class UserRest implements ResourceContainer, Startable {
     this.settingService = settingService;
 
     CACHE_CONTROL.setMaxAge(CACHE_IN_SECONDS);
+    NO_STORE_CACHE_CONTROL.setNoStore(true);
+    NO_STORE_CACHE_CONTROL.setPrivate(true);
   }
 
   @Override
@@ -462,7 +466,7 @@ public class UserRest implements ResourceContainer, Startable {
                            String expand) throws Exception {
 
     String username = request.getRemoteUser();
-    boolean isAdministrator = userACL.getSuperUser().equals(username) || RestUtils.isMemberOfAdminGroup();
+    boolean isAdministrator = userACL.isAdministrator(ConversationState.getCurrent().getIdentity());
     boolean isGroupsManager = CollectionUtils.isNotEmpty(groupIds) && RestUtils.isOrganizationalUnitsManager(groupIds);
     if (!isAdministrator && CollectionUtils.isNotEmpty(groupIds) && !isGroupsManager) {
       throw new WebApplicationException(Response.Status.FORBIDDEN);
@@ -488,6 +492,7 @@ public class UserRest implements ResourceContainer, Startable {
         return Response.ok(AutoCloseInputStream.builder().setInputStream(inputStream).get())
                        .header("Content-Disposition", "attachment; filename=users.csv")
                        .header("Content-Type", "text/csv")
+                       .cacheControl(NO_STORE_CACHE_CONTROL)
                        .build();
       } catch (IllegalAccessException | ObjectNotFoundException | IllegalStateException e) {
         return Response.status(Response.Status.NOT_FOUND).entity(UPLOAD_ID_PROGRESS_NOT_FOUND).build();
@@ -498,7 +503,10 @@ public class UserRest implements ResourceContainer, Startable {
         if (exportResult == null) {
           return Response.status(Response.Status.NOT_FOUND).entity(UPLOAD_ID_PROGRESS_NOT_FOUND).build();
         } else {
-          return Response.ok(exportResult).type(RestUtils.getJsonMediaType()).build();
+          return Response.ok(exportResult)
+                         .type(RestUtils.getJsonMediaType())
+                         .cacheControl(NO_STORE_CACHE_CONTROL)
+                         .build();
         }
       } catch (IllegalAccessException e) {
         return Response.status(Response.Status.NOT_FOUND).entity(UPLOAD_ID_PROGRESS_NOT_FOUND).build();
@@ -519,8 +527,15 @@ public class UserRest implements ResourceContainer, Startable {
                                                                excludeCurrentUser,
                                                                sortField,
                                                                sortDirection);
-      UserExportResult exportResult = userExportService.exportUsers(userExportFilter, username);
-      return Response.ok(exportResult).type(RestUtils.getJsonMediaType()).build();
+      try {
+        UserExportResult exportResult = userExportService.exportUsers(userExportFilter, username);
+        return Response.ok(exportResult)
+                       .type(RestUtils.getJsonMediaType())
+                       .cacheControl(NO_STORE_CACHE_CONTROL)
+                       .build();
+      } catch (IllegalAccessException e) {
+        throw new WebApplicationException(Response.Status.FORBIDDEN);
+      }
     }
     offset = offset > 0 ? offset : RestUtils.getOffset(uriInfo);
     limit = limit > 0 ? limit : RestUtils.getLimit(uriInfo);
@@ -553,6 +568,7 @@ public class UserRest implements ResourceContainer, Startable {
       ProfileFilter filter = new ProfileFilter();
       filter.setName(q == null || q.isEmpty() ? "" : q);
       filter.setSearchEmail(searchEmail);
+      filter.setSearchHiddenEmail(isAdministrator);
       filter.setSearchUserName(searchUsername);
       filter.setEnabled(!isDisabled);
       Set<String> allGroupIds = new LinkedHashSet<>();
@@ -668,7 +684,8 @@ public class UserRest implements ResourceContainer, Startable {
         throw new WebApplicationException(Response.Status.BAD_REQUEST);
       }
 
-      if (!userACL.getSuperUser().equals(userId) && !RestUtils.isMemberOfAdminGroup()
+      boolean isAdministrator = userACL.isAdministrator(ConversationState.getCurrent().getIdentity());
+      if (!isAdministrator
           && userType != null
           && !userType.equals(INTERNAL)) {
         throw new WebApplicationException(Response.Status.FORBIDDEN);
@@ -680,6 +697,7 @@ public class UserRest implements ResourceContainer, Startable {
       int totalSize = 0;
       ProfileFilter filter = new ProfileFilter();
       filter.setName(q == null || q.isEmpty() ? "" : q);
+      filter.setSearchHiddenEmail(isAdministrator);
       if (filterType.equals("all")) {
         filter.setEnabled(!isDisabled);
         if (!isDisabled) {
@@ -1019,10 +1037,11 @@ public class UserRest implements ResourceContainer, Startable {
                                  @PathParam("email")
                                  String email) throws JSONException {
     User user = getUserByEmail(email);
-    if (user == null) {
-      return Response.ok().entity("{\"id\":\"" + null + "\"}").build();
+    Identity identity = user == null ? null : identityManager.getOrCreateUserIdentity(user.getUserName());
+    boolean isAdministrator = userACL.isAdministrator(ConversationState.getCurrent().getIdentity());
+    if (identity == null || (!isAdministrator && !EntityBuilder.isEmailShown(Long.parseLong(identity.getId())))) {
+      return Response.ok().entity("{\"id\":\"" + null + "\"}").cacheControl(NO_STORE_CACHE_CONTROL).build();
     }
-    Identity identity = identityManager.getOrCreateUserIdentity(user.getUserName());
 
     JSONObject jsonProfile = new JSONObject();
     jsonProfile.put("avatarUrl", identity.getProfile().getAvatarUrl());
@@ -1034,7 +1053,7 @@ public class UserRest implements ResourceContainer, Startable {
     jsonObject.put("providerId", identity.getProviderId());
     jsonObject.put("remoteId", identity.getRemoteId());
 
-    return Response.ok(jsonObject.toString()).build();
+    return Response.ok(jsonObject.toString()).cacheControl(NO_STORE_CACHE_CONTROL).build();
 
   }
 
@@ -2345,19 +2364,18 @@ public class UserRest implements ResourceContainer, Startable {
   }
 
   /**
-   * Checks if input email is existing already or not.
-   *
-   * @param email Input email to check.
-   * @return true if email is existing in system.
+   * @param email e-mail address to look up
+   * @return the enabled user whose address is exactly the given one, ignoring
+   *         case; null when none has it or when the address holds a wildcard
    */
   private User getUserByEmail(String email) {
-    if (email == null)
+    if (email == null || email.contains("*"))
       return null;
     try {
       Query query = new Query();
       query.setEmail(email);
       User[] users = organizationService.getUserHandler().findUsersByQuery(query).load(0, 10);
-      return users[0];
+      return users[0] != null && email.equalsIgnoreCase(users[0].getEmail()) ? users[0] : null;
     } catch (Exception e) {
       return null;
     }

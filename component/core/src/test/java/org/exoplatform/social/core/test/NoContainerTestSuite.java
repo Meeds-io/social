@@ -50,6 +50,7 @@ import org.exoplatform.social.core.activity.ActivityIndexingServiceConnectorTest
 import org.exoplatform.social.core.activity.ActivitySearchConnectorTest;
 import org.exoplatform.social.core.activity.filter.ActivityIteratorTest;
 import org.exoplatform.social.core.identity.IdentityResultTest;
+import org.exoplatform.social.core.identity.SocialUserSearchServiceImplTest;
 import org.exoplatform.social.core.identity.model.GlobalIdTest;
 import org.exoplatform.social.core.identity.model.IdentityTest;
 import org.exoplatform.social.core.image.ImageUtilsTest;
@@ -95,6 +96,7 @@ import io.meeds.social.space.template.plugin.translation.SpaceTemplateTranslatio
 import io.meeds.social.space.template.service.SpaceTemplateServiceTest;
 import io.meeds.social.space.template.storage.SpaceTemplateStorageTest;
 import io.meeds.social.upgrade.HiddenPositionReindexUpgradePluginTest;
+import io.meeds.social.upgrade.ProfileEmailShownReindexUpgradePluginTest;
 import io.meeds.social.upgrade.SpaceNavigationIconUpgradePluginTest;
 import io.meeds.social.user.plugin.UserAclPluginTest;
 import io.meeds.social.timezone.service.UserTimeZoneServiceTest;
@@ -146,6 +148,7 @@ import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKeyTest;
     CachedActivityStorageTest.class,
     ActivityIteratorTest.class,
     IdentityResultTest.class,
+    SocialUserSearchServiceImplTest.class,
     GettingStartedServiceTest.class,
     ActivityAttachmentPluginTest.class,
     UserProfileComparatorTest.class,
@@ -153,6 +156,7 @@ import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKeyTest;
     ActivitySearchConnectorTest.class,
     SpaceNavigationIconUpgradePluginTest.class,
     HiddenPositionReindexUpgradePluginTest.class,
+    ProfileEmailShownReindexUpgradePluginTest.class,
     AuthorizationManagerTest.class,
     SpaceAdministrationServiceTest.class,
     SpaceCategoryServiceTest.class,

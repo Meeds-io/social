@@ -43,6 +43,7 @@ import org.exoplatform.container.xml.PropertiesParam;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
 import org.exoplatform.social.core.identity.model.Identity;
+import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.profile.ProfileFilter;
 import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
 import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
@@ -55,6 +56,12 @@ public class ProfileSearchConnector {
   private static final Log LOG = ExoLogger.getLogger(ProfileSearchConnector.class);
 
   private static final String ES_RESERVED_CHARS = "+-=&|><!(){}[]^\"~*?:\\/";
+
+  private static final String MATCH_NONE_CLAUSE = """
+      {
+        "match_none": {}
+      }
+      """;
 
   private final ElasticSearchingClient client;
   private final ProfilePropertyService profilePropertyService;
@@ -508,6 +515,7 @@ public class ProfileSearchConnector {
       if (newInputName.startsWith("\"") && inputName.endsWith("\"")) {
         newInputName = inputName.replace("\"", "");
       }
+      boolean searchEmail = filter.isSearchEmail() && isEmailSearchable(filter);
       // same whitespace split and escaping as the profile property values
       keys = StringUtils.split(newInputName);
       if (keys.length > 1) {
@@ -520,8 +528,8 @@ public class ProfileSearchConnector {
           String searchedWord = StorageUtils.ASTERISK_STR + escapeESReservedChars(removeAccents(keys[i]))
               + StorageUtils.ASTERISK_STR;
           nameEsExp.append(" name.whitespace:").append(searchedWord);
-          if (filter.isSearchEmail()) {
-            nameEsExp.append(" OR email:").append(searchedWord);
+          if (searchEmail) {
+            nameEsExp.append(" OR ").append(buildEmailExpression(searchedWord, filter));
           }
           if (filter.isSearchUserName()) {
             nameEsExp.append(" OR userName:").append(searchedWord);
@@ -533,8 +541,8 @@ public class ProfileSearchConnector {
             + StorageUtils.ASTERISK_STR;
         esExp.append("name.whitespace:").append(searchedText);
 
-        if (filter.isSearchEmail()) {
-          esExp.append(" OR email:").append(searchedText);
+        if (searchEmail) {
+          esExp.append(" OR ").append(buildEmailExpression(searchedText, filter));
         }
         if (filter.isSearchUserName()) {
           esExp.append(" OR userName:").append(searchedText);
@@ -566,8 +574,15 @@ public class ProfileSearchConnector {
           if (index > 0) {
             query.append(",");
           }
-          StringBuilder expression = new StringBuilder();
-          if (splittedValues.length > 1) {
+          // the criterion is recognised on the property the name resolves to,
+          // not on the name the caller sent
+          boolean emailProperty = isEmailProfileProperty(property.getPropertyName());
+          if (emailProperty && !isEmailSearchable(filter)) {
+            // the platform displays no address to the viewer: the criterion
+            // matches nothing, which is not the same as leaving it out
+            query.append(MATCH_NONE_CLAUSE);
+          } else if (splittedValues.length > 1) {
+            StringBuilder expression = new StringBuilder();
             for (int i = 0; i < splittedValues.length; i++) {
               if (i != 0) {
                 expression.append(" AND ");
@@ -579,8 +594,14 @@ public class ProfileSearchConnector {
               } else {
                 searchedText = searchedWord;
               }
-              key = ProfileIndexingServiceConnector.getIndexedFieldName(key);
-              expression.append(" ").append(escapeESFieldName(key)).append(isEmailProfileProperty(key) ? ":" : ".whitespace:").append(searchedText);
+              expression.append(" ");
+              if (emailProperty) {
+                expression.append(buildEmailExpression(searchedText, filter));
+              } else {
+                expression.append(escapeESFieldName(ProfileIndexingServiceConnector.getIndexedFieldName(key)))
+                          .append(".whitespace:")
+                          .append(searchedText);
+              }
             }
             query.append("""
                         {
@@ -595,16 +616,20 @@ public class ProfileSearchConnector {
                                                           ? StorageUtils.ASTERISK_STR + searchedWord
                                                               + StorageUtils.ASTERISK_STR
                                                           : searchedWord;
-            String propertyName = property.getPropertyName();
-            propertyName = ProfileIndexingServiceConnector.getIndexedFieldName(propertyName);
-            String filedName = isEmailProfileProperty(propertyName) ? propertyName : "%s.whitespace".formatted(propertyName);
+            String expression;
+            if (emailProperty) {
+              expression = buildEmailExpression(searchedTex, filter);
+            } else {
+              String propertyName = ProfileIndexingServiceConnector.getIndexedFieldName(property.getPropertyName());
+              expression = "%s.whitespace:%s".formatted(escapeESFieldName(propertyName), searchedTex);
+            }
             query.append("""
                   {
                     "query_string": {
-                      "query": "%s:%s"
+                      "query": "%s"
                     }
                  }
-                """.formatted(escapeESFieldName(filedName), searchedTex));
+                """.formatted(expression));
           }
           index++;
         }
@@ -612,6 +637,35 @@ public class ProfileSearchConnector {
     }
 
     return query.toString();
+  }
+
+  /**
+   * @param filter the filter of the search
+   * @return true when the filter may match e-mail addresses: it asks for every
+   *         address, or the platform displays e-mail addresses (the e-mail
+   *         property is active and visible), which is the rule
+   *         {@code EntityBuilder#isEmailShown} applies to what a viewer reads
+   */
+  private boolean isEmailSearchable(ProfileFilter filter) {
+    if (filter.isSearchHiddenEmail()) {
+      return true;
+    }
+    ProfilePropertySetting emailSetting = profilePropertyService.getProfileSettingByName(Profile.EMAIL);
+    return emailSetting != null && emailSetting.isActive() && emailSetting.isVisible();
+  }
+
+  /**
+   * @param searchedText the escaped text to search, wildcards included
+   * @param filter the filter of the search
+   * @return the query_string expression matching the text on e-mail addresses:
+   *         every address for a filter that asks for them all, the addresses
+   *         their owners did not hide otherwise
+   */
+  private static String buildEmailExpression(String searchedText, ProfileFilter filter) {
+    String expression = Profile.EMAIL + ":" + searchedText;
+    return filter.isSearchHiddenEmail()
+                                        ? expression
+                                        : "(" + expression + " AND " + ProfileIndexingServiceConnector.EMAIL_SHOWN_FIELD + ":true)";
   }
 
   private static String removeAccents(String string) {
@@ -692,7 +746,7 @@ public class ProfileSearchConnector {
     String prefix = inherited ? UserPermissionService.INHERITED_TOKEN_PREFIX : "";
     permissions.append("\"").append(JSONValue.escape(prefix + token)).append("\"");
   }
-  private boolean isEmailProfileProperty(String propertyName) {
-    return propertyName.equals("email");
+  private static boolean isEmailProfileProperty(String propertyName) {
+    return Profile.EMAIL.equals(propertyName);
   }
 }

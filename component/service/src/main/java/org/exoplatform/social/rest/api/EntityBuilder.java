@@ -372,7 +372,7 @@ public class EntityBuilder {
         || (isProfilePropertyVisible(Profile.POSITION) && !isHiddenByOwner(Profile.POSITION, hiddenPropertyIds))) {
       userEntity.setPosition(getProfilePropertyValue(profile, Profile.POSITION));
     }
-    if (canViewProperties || isProfilePropertyVisible(Profile.EMAIL)) {
+    if (canViewProperties || isEmailShown(hiddenPropertyIds)) {
       userEntity.setEmail(profile.getEmail());
     }
 
@@ -598,7 +598,8 @@ public class EntityBuilder {
     }
     if (!canViewProperties) {
       ProfilePropertySetting propertySetting = getProfilePropertyService().getProfileSettingByName(propertyName);
-      if (propertySetting == null || !propertySetting.isVisible() || hiddenPropertyIds.contains(propertySetting.getId())) {
+      if (propertySetting == null || !propertySetting.isVisible() || hiddenPropertyIds.contains(propertySetting.getId())
+          || (Profile.EMAIL.equals(propertyName) && !isEmailShown(hiddenPropertyIds))) {
         return "";
       }
     }
@@ -612,6 +613,36 @@ public class EntityBuilder {
     }
     ProfilePropertySetting propertySetting = getProfilePropertyService().getProfileSettingByName(propertyName);
     return propertySetting != null && hiddenPropertyIds.contains(propertySetting.getId());
+  }
+
+  /**
+   * The rule a viewer who is neither the owner nor an administrator is held to
+   * for an e-mail address: the platform displays e-mail addresses (the e-mail
+   * property is active and visible) and the user did not hide theirs.
+   *
+   * @param ownerIdentityId identity id of the user owning the address
+   * @return true when that address may be given to such a viewer
+   */
+  public static boolean isEmailShown(long ownerIdentityId) {
+    return isEmailShown(getProfilePropertyService().getHiddenProfilePropertyIds(ownerIdentityId));
+  }
+
+  /**
+   * @param propertySetting a profile property setting
+   * @return true when the property is visible and, for the e-mail property,
+   *         active as well, the platform displaying e-mail addresses only then
+   */
+  private static boolean isShownToOtherViewers(ProfilePropertySetting propertySetting) {
+    return propertySetting.isVisible()
+           && (!Profile.EMAIL.equals(propertySetting.getPropertyName()) || propertySetting.isActive());
+  }
+
+  private static boolean isEmailShown(List<Long> hiddenPropertyIds) {
+    ProfilePropertySetting emailSetting = getProfilePropertyService().getProfileSettingByName(Profile.EMAIL);
+    return emailSetting != null
+           && emailSetting.isActive()
+           && emailSetting.isVisible()
+           && !isHiddenByOwner(Profile.EMAIL, hiddenPropertyIds);
   }
 
   static String getProfilePropertyValue(Profile profile, String propertyName) {
@@ -706,9 +737,10 @@ public class EntityBuilder {
     Map<Long, ProfilePropertySettingEntity> properties = new HashMap<>();
     List<ProfilePropertySetting> allSettings = profilePropertyService.getPropertySettings();
     List<ProfilePropertySetting> settings = allSettings.stream()
-                                                                  .filter(prop -> prop.isVisible()
-                                                                                  || (prop.isEditable() && isCurrentUser)
-                                                                                  || isAdmin)
+                                                                  .filter(prop -> isAdmin
+                                                                                  || (isCurrentUser
+                                                                                      && (prop.isEditable() || prop.isVisible()))
+                                                                                  || isShownToOtherViewers(prop))
                                                                   .toList();
     List<ProfilePropertySetting> subProperties = new ArrayList<>();
     List<Long> parents = new ArrayList<>();
