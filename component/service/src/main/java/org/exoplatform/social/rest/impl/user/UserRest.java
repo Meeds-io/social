@@ -2311,11 +2311,14 @@ public class UserRest implements ResourceContainer, Startable {
       }
     } else {
       try {
+        // The session of the request goes on when the import changes the
+        // email of the caller's own account, as the other screens keep it
         userImportService.importUsers(uploadId,
                                       request.getRemoteUser(),
                                       locale,
                                       url,
-                                      sync);
+                                      sync,
+                                      getSessionId(request));
         return Response.noContent().build();
       } catch (IllegalArgumentException e) {
         return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();

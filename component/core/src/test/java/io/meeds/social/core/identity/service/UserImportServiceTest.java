@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -74,6 +75,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.utils.ListAccess;
+import org.exoplatform.container.ExoContainer;
+import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.container.component.RequestLifeCycle;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.organization.Group;
@@ -118,6 +121,12 @@ public class UserImportServiceTest {
   private static final String     UPLOAD_ID     = "id";
 
   private static final String     NOT_FOUND_ID  = "x";
+
+  private static final String     KEPT_SESSION  = "browser-session";
+
+  private static final String     ROOT_GIVEN    = "ROOT";
+
+  private static final String     ROOT_STORED   = "Root";
 
   private static final String     COMPANY_VALUE = "ACME";
 
@@ -433,6 +442,159 @@ public class UserImportServiceTest {
     order.verify(cookieTokenService).deleteTokensByUsernameAndType("John", CookieTokenService.REMEMBER_ME_TOKEN);
     order.verify(sessionRevocationService).revokeSessions("John", null);
     verify(sessionRevocationService, times(1)).revokeSessions(anyString(), any());
+  }
+
+  /**
+   * A line that changes the email of the modifier's own account keeps the
+   * session captured when the import was requested: the modifier is read once
+   * as the organization stores it, the line names the account under another
+   * spelling than the stored one, and the logins are compared as stored
+   */
+  @Test
+  public void testImportUsersKeepsTheCapturedSessionWhenTheModifierChangesTheirOwnEmail() throws Exception {
+    File f = csv("ownEmailChange.csv", HEADER_LINE_1, "root,Secret123,true,root.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
+    givenTheModifierStoredAsRoot();
+    User rootAccount = storedAccount(ROOT_STORED, "root@ex.com", true);
+    when(userHandler.findUserByName("root", UserStatus.ANY)).thenReturn(rootAccount);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, ROOT_GIVEN, Locale.ENGLISH, URL, KEPT_SESSION);
+
+    assertNull(r.getErrorMessages());
+    verify(userHandler).saveUser(argThat(u -> "root.new@ex.com".equals(u.getEmail())), eq(true));
+    verify(sessionRevocationService).revokeSessions(ROOT_STORED, KEPT_SESSION);
+    verify(sessionRevocationService, times(1)).revokeSessions(anyString(), nullable(String.class));
+  }
+
+  /**
+   * A line that changes the email of another account keeps no session, the
+   * session captured for the modifier staying out of its revocation
+   */
+  @Test
+  public void testImportUsersKeepsNoSessionWhenTheEmailOfAnotherAccountChanges() throws Exception {
+    File f = csv("otherEmailChange.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
+    givenTheModifierStoredAsRoot();
+    User stored = storedAccount("John", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, ROOT_GIVEN, Locale.ENGLISH, URL, KEPT_SESSION);
+
+    assertNull(r.getErrorMessages());
+    verify(sessionRevocationService).revokeSessions("John", null);
+    verify(sessionRevocationService, times(1)).revokeSessions(anyString(), nullable(String.class));
+  }
+
+  /**
+   * The session is kept for the line of the modifier's own account only,
+   * whatever the other lines of the file, and the modifier is read once for
+   * the whole import, not once per line
+   */
+  @Test
+  public void testImportUsersDecidesTheKeptSessionLineByLineFromOneReadOfTheModifier() throws Exception {
+    File f = csv("mixedEmailChanges.csv",
+                 HEADER_LINE_1,
+                 "john,Secret123,true,john.new@ex.com,John,Doe",
+                 "root,Secret123,true,root.new@ex.com,John,Doe",
+                 "mary,Secret123,true,mary.new@ex.com,Mary,Doe");
+    givenAccountsHoldingTheEmail();
+    givenTheModifierStoredAsRoot();
+    User johnAccount = storedAccount("John", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(johnAccount);
+    User rootAccount = storedAccount(ROOT_STORED, "root@ex.com", true);
+    when(userHandler.findUserByName("root", UserStatus.ANY)).thenReturn(rootAccount);
+    User maryAccount = storedAccount("mary", "mary@ex.com", true);
+    when(userHandler.findUserByName("mary", UserStatus.ANY)).thenReturn(maryAccount);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, ROOT_GIVEN, Locale.ENGLISH, URL, KEPT_SESSION);
+
+    assertNull(r.getErrorMessages());
+    InOrder order = inOrder(sessionRevocationService);
+    order.verify(sessionRevocationService).revokeSessions("John", null);
+    order.verify(sessionRevocationService).revokeSessions(ROOT_STORED, KEPT_SESSION);
+    order.verify(sessionRevocationService).revokeSessions("mary", null);
+    verify(sessionRevocationService, times(3)).revokeSessions(anyString(), nullable(String.class));
+    verify(userHandler, times(1)).findUserByName(ROOT_GIVEN, UserStatus.ANY);
+  }
+
+  /**
+   * A modifier that cannot be read is taken under the login as given: the
+   * import goes on, and the line of the account stored under that very login
+   * keeps the captured session
+   */
+  @Test
+  public void testImportUsersTakesTheModifierAsGivenWhenItCannotBeRead() throws Exception {
+    File f = csv("modifierUnreadable.csv", HEADER_LINE_1, "root,Secret123,true,root.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
+    when(userHandler.findUserByName(ROOT_STORED, UserStatus.ANY)).thenThrow(new IllegalStateException("store down"));
+    User rootAccount = storedAccount(ROOT_STORED, "root@ex.com", true);
+    when(userHandler.findUserByName("root", UserStatus.ANY)).thenReturn(rootAccount);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, ROOT_STORED, Locale.ENGLISH, URL, KEPT_SESSION);
+
+    assertNull(r.getErrorMessages());
+    verify(userHandler).saveUser(argThat(u -> "root.new@ex.com".equals(u.getEmail())), eq(true));
+    verify(sessionRevocationService).revokeSessions(ROOT_STORED, KEPT_SESSION);
+  }
+
+  /**
+   * An import with no session captured, none or a blank one, keeps no session
+   * of any account, the modifier's own included
+   */
+  @Test
+  public void testImportUsersKeepsNoSessionWhenNoneWasCaptured() throws Exception {
+    givenAccountsHoldingTheEmail();
+    givenTheModifierStoredAsRoot();
+    User rootAccount = storedAccount(ROOT_STORED, "root@ex.com", true);
+    when(userHandler.findUserByName("root", UserStatus.ANY)).thenReturn(rootAccount);
+    File f = csv("ownEmailChangeNoSession.csv", HEADER_LINE_1, "root,Secret123,true,root.new@ex.com,John,Doe");
+
+    service.importUsers(f.getAbsolutePath(), new UserImportResult(), ROOT_GIVEN, Locale.ENGLISH, URL);
+    service.importUsers(f.getAbsolutePath(), new UserImportResult(), ROOT_GIVEN, Locale.ENGLISH, URL, null);
+    service.importUsers(f.getAbsolutePath(), new UserImportResult(), ROOT_GIVEN, Locale.ENGLISH, URL, " ");
+
+    verify(sessionRevocationService, times(3)).revokeSessions(ROOT_STORED, null);
+    verify(sessionRevocationService, times(3)).revokeSessions(anyString(), nullable(String.class));
+  }
+
+  /**
+   * An import requested with a session, synchronous or in the background,
+   * hands it to the lines: the session of the modifier goes on in both, the
+   * background one running after the request that captured it, so that the
+   * id may name a session that has ended since. The five-argument entry
+   * point keeps none.
+   */
+  @Test
+  public void testImportUsersHandsTheCapturedSessionToTheLinesOnBothPaths() throws Exception {
+    File f = csv("ownEmailChangeEntryPoints.csv", HEADER_LINE_1, "root,Secret123,true,root.new@ex.com,John,Doe");
+    when(uploadResource.getStoreLocation()).thenReturn(f.getAbsolutePath());
+    when(uploadService.getUploadResource("entry")).thenReturn(uploadResource);
+    givenAccountsHoldingTheEmail();
+    givenTheModifierStoredAsRoot();
+    User rootAccount = storedAccount(ROOT_STORED, "root@ex.com", true);
+    when(userHandler.findUserByName("root", UserStatus.ANY)).thenReturn(rootAccount);
+    // The transactional wrapper of the background path is woven: the aspect
+    // finds a container bound to the thread through the stubbed context, so
+    // that the wrapper runs as it does in the container
+    try (MockedStatic<ExoContainerContext> context = mockStatic(ExoContainerContext.class);
+         MockedStatic<RequestLifeCycle> lifeCycle = mockStatic(RequestLifeCycle.class)) {
+      context.when(ExoContainerContext::getCurrentContainer).thenReturn(mock(ExoContainer.class));
+
+      service.importUsers("entry", ROOT_GIVEN, Locale.ENGLISH, URL, true, KEPT_SESSION);
+      verify(sessionRevocationService, times(1)).revokeSessions(ROOT_STORED, KEPT_SESSION);
+
+      service.importUsers("entry", ROOT_GIVEN, Locale.ENGLISH, URL, false, "background-session");
+      verify(sessionRevocationService, times(1)).revokeSessions(ROOT_STORED, "background-session");
+
+      service.importUsers("entry", ROOT_GIVEN, Locale.ENGLISH, URL, true);
+      service.importUsers("entry", ROOT_GIVEN, Locale.ENGLISH, URL, false);
+    }
+    verify(sessionRevocationService, times(2)).revokeSessions(ROOT_STORED, null);
+    verify(sessionRevocationService, times(4)).revokeSessions(anyString(), nullable(String.class));
   }
 
   /**
@@ -773,6 +935,14 @@ public class UserImportServiceTest {
                    "links:" + CookieTokenService.ONBOARD_TOKEN,
                    "links:" + CookieTokenService.REMEMBER_ME_TOKEN,
                    END_SESSIONS);
+  }
+
+  /**
+   * The modifier of the import, authenticated as "ROOT", is stored as "Root"
+   */
+  private void givenTheModifierStoredAsRoot() throws Exception {
+    User rootAccount = storedAccount(ROOT_STORED, "root@ex.com", true);
+    when(userHandler.findUserByName(ROOT_GIVEN, UserStatus.ANY)).thenReturn(rootAccount);
   }
 
   /**

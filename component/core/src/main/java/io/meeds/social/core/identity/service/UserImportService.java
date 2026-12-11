@@ -251,11 +251,53 @@ public class UserImportService {
     uploadService.removeUploadResource(uploadId);
   }
 
+  /**
+   * Imports the accounts of an uploaded CSV file, keeping no session of the
+   * accounts whose email changes: same as
+   * {@link #importUsers(String, String, Locale, String, boolean, String)} with
+   * no session to keep.
+   *
+   * @param uploadId the id of the uploaded file
+   * @param modifierUsername the login of the user who requested the import
+   * @param locale the locale of the request
+   * @param url the base URL of the onboarding emails
+   * @param sync true to import within the call, false to import in the
+   *          background
+   */
   public void importUsers(String uploadId,
                           String modifierUsername,
                           Locale locale,
                           String url,
                           boolean sync) {
+    importUsers(uploadId, modifierUsername, locale, url, sync, null);
+  }
+
+  /**
+   * Imports the accounts of an uploaded CSV file. A line that gives an
+   * existing account another email ends the sessions of that account, but the
+   * kept one when the account is the modifier's own, the two logins being
+   * compared as stored: the browser that requested the import goes on, as it
+   * does when a user changes their own email from the other screens. The
+   * sessions of any other account all end. The session id is read when the
+   * import is requested and used as is, also when the import runs in the
+   * background after that session has ended: an id that names no session keeps
+   * none.
+   *
+   * @param uploadId the id of the uploaded file
+   * @param modifierUsername the login of the user who requested the import
+   * @param locale the locale of the request
+   * @param url the base URL of the onboarding emails
+   * @param sync true to import within the call, false to import in the
+   *          background
+   * @param keptSessionId the HTTP session id of the browser that requested the
+   *          import; null or blank to keep no session
+   */
+  public void importUsers(String uploadId,
+                          String modifierUsername,
+                          Locale locale,
+                          String url,
+                          boolean sync,
+                          String keptSessionId) {
     UploadResource uploadResource = uploadService.getUploadResource(uploadId);
     if (uploadResource == null) {
       throw new IllegalArgumentException("UPLOAD_ID:NOT_FOUND");
@@ -278,9 +320,9 @@ public class UserImportService {
     }
 
     if (sync) {
-      importUsers(uploadResource.getStoreLocation(), userImportResult, modifierUsername, locale, url);
+      importUsers(uploadResource.getStoreLocation(), userImportResult, modifierUsername, locale, url, keptSessionId);
     } else {
-      importUsersAsync(uploadResource.getStoreLocation(), userImportResult, modifierUsername, locale, url);
+      importUsersAsync(uploadResource.getStoreLocation(), userImportResult, modifierUsername, locale, url, keptSessionId);
     }
   }
 
@@ -288,12 +330,14 @@ public class UserImportService {
                                   UserImportResult userImportResult,
                                   String modifierUsername,
                                   Locale locale,
-                                  String url) {
+                                  String url,
+                                  String keptSessionId) {
     importExecutorService.execute(() -> importUsersTransactional(fileLocation,
                                                                  userImportResult,
                                                                  modifierUsername,
                                                                  locale,
-                                                                 url));
+                                                                 url,
+                                                                 keptSessionId));
   }
 
   @ContainerTransactional
@@ -301,16 +345,40 @@ public class UserImportService {
                                           UserImportResult userImportResult,
                                           String modifierUsername,
                                           Locale locale,
-                                          String url) {
-    importUsers(fileLocation, userImportResult, modifierUsername, locale, url);
+                                          String url,
+                                          String keptSessionId) {
+    importUsers(fileLocation, userImportResult, modifierUsername, locale, url, keptSessionId);
   }
 
-  @SneakyThrows
+  /**
+   * Imports the lines of a file, keeping no session of the accounts whose
+   * email changes: same as
+   * {@link #importUsers(String, UserImportResult, String, Locale, String, String)}
+   * with no session to keep.
+   */
   protected void importUsers(String fileLocation,
                              UserImportResult userImportResult,
                              String modifierUsername,
                              Locale locale,
                              String url) {
+    importUsers(fileLocation, userImportResult, modifierUsername, locale, url, null);
+  }
+
+  /**
+   * Imports the lines of a file. The login of the modifier is read once, as
+   * the organization stores it (the login as given when it cannot be read),
+   * and a line that changes the email of the account stored under that login
+   * keeps the given session, as
+   * {@link #importUsers(String, String, Locale, String, boolean, String)}
+   * states; every other line that changes an email keeps none.
+   */
+  @SneakyThrows
+  protected void importUsers(String fileLocation,
+                             UserImportResult userImportResult,
+                             String modifierUsername,
+                             Locale locale,
+                             String url,
+                             String keptSessionId) {
     try (BufferedReader reader = new BufferedReader(new FileReader(fileLocation))) {
       // Retrieve header line and import others
       String headerLine = null;
@@ -320,13 +388,23 @@ public class UserImportService {
       }
       List<String> fields = new ArrayList<>(Arrays.stream(headerLine.split(",")).map(String::trim).toList());
       List<String> unauthorizedFields = computeFields(userImportResult, fields);
+      String sessionToKeep = StringUtils.isBlank(keptSessionId) ? null : keptSessionId;
+      String modifierStoredUsername = sessionToKeep == null ? null : getStoredUsername(modifierUsername);
 
       String userCSVLine = reader.readLine();
       while (userCSVLine != null) {
         userImportResult.incrementProcessed();
         if (StringUtils.isNotBlank(userCSVLine)) {
           try { // NOSONAR
-            importUser(userImportResult, modifierUsername, locale, url, fields, unauthorizedFields, userCSVLine);
+            importUser(userImportResult,
+                       modifierUsername,
+                       modifierStoredUsername,
+                       sessionToKeep,
+                       locale,
+                       url,
+                       fields,
+                       unauthorizedFields,
+                       userCSVLine);
           } catch (Throwable e) { // NOSONAR
             LOG.warn("Error importing user data at line '{}'. Continue processing other lines",
                      userImportResult.getProcessedCount() + 1,
@@ -342,6 +420,8 @@ public class UserImportService {
 
   protected String importUser(UserImportResult userImportResult, // NOSONAR
                               String modifierUsername,
+                              String modifierStoredUsername,
+                              String keptSessionId,
                               Locale locale,
                               String url,
                               List<String> fields,
@@ -428,7 +508,7 @@ public class UserImportService {
               // its listeners, so a failure they raise may follow a stored
               // email
               endLinksOfFormerEmail(existingUser.getUserName());
-              endSessionsOfFormerEmail(existingUser.getUserName());
+              endSessionsOfFormerEmail(existingUser.getUserName(), modifierStoredUsername, keptSessionId);
             }
           }
         }
@@ -793,16 +873,39 @@ public class UserImportService {
   }
 
   /**
-   * Ends every session of the account, as the account's own email change
-   * ends the other ones: the sessions opened with the former email stop being
-   * served. A failure is logged and does not stop the import. The login is
-   * the stored one, under which the sessions are kept.
+   * Ends the sessions of the account, as the account's own email change ends
+   * the other ones: the sessions opened with the former email stop being
+   * served. The kept session goes on only when the account is the modifier's
+   * own, the two logins being compared as stored; no session of any other
+   * account goes on. A failure is logged and does not stop the import. The
+   * login is the stored one, under which the sessions are kept.
+   *
+   * @param username the login of the account, as stored
+   * @param modifierStoredUsername the login of the modifier, as stored
+   * @param keptSessionId the session of the browser that requested the import,
+   *          null when none is kept
    */
-  private void endSessionsOfFormerEmail(String username) {
+  private void endSessionsOfFormerEmail(String username, String modifierStoredUsername, String keptSessionId) {
     try {
-      sessionRevocationService.revokeSessions(username, null);
+      boolean ownAccount = StringUtils.equals(username, modifierStoredUsername);
+      sessionRevocationService.revokeSessions(username, ownAccount ? keptSessionId : null);
     } catch (Exception e) {
       LOG.warn("The sessions of user {} could not be ended after the email change", username, e);
+    }
+  }
+
+  /**
+   * The login of an account as the organization stores it, whatever the
+   * spelling it is asked under; the login as given when no account is stored
+   * under it, or when the organization cannot be read
+   */
+  private String getStoredUsername(String username) {
+    try {
+      User user = organizationService.getUserHandler().findUserByName(username, UserStatus.ANY);
+      return user == null ? username : user.getUserName();
+    } catch (Exception e) {
+      LOG.warn("The login of user {} as stored could not be read", username, e);
+      return username;
     }
   }
 
