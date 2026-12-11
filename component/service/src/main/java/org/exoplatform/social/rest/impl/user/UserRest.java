@@ -2793,8 +2793,9 @@ public class UserRest implements ResourceContainer, Startable {
    * with them is refused, while a refused request burns nothing. Requests that
    * validated the same codes concurrently each write their change, and the last
    * write stands. Deletes the password reset links and the onboarding links of
-   * the account, and its remember-me tokens (a password reset deletes the
-   * remember-me tokens and the links of its own type), then commits what the
+   * the account, and its remember-me tokens, under its login as stored (a
+   * password reset deletes the remember-me tokens and the links of its own
+   * type), then commits what the
    * request wrote and ends the sessions of the account, but the one of the
    * request when the account is the caller's own
    * ({@link #endSessionsOfAccount(HttpServletRequest, String)}), so that every
@@ -2814,25 +2815,26 @@ public class UserRest implements ResourceContainer, Startable {
                                    String email,
                                    String otpCode,
                                    String currentOtpCode) {
+    String storedUsername = getStoredUsername(username);
     try {
-      remindPasswordTokenService.deleteTokensByUsernameAndType(username, CookieTokenService.FORGOT_PASSWORD_TOKEN);
+      remindPasswordTokenService.deleteTokensByUsernameAndType(storedUsername, CookieTokenService.FORGOT_PASSWORD_TOKEN);
     } catch (Exception e) {
       LOG.warn("The password reset links of user {} could not be deleted after the email change", username, e);
     }
     try {
-      onboardingTokenService.deleteTokensByUsernameAndType(username, CookieTokenService.ONBOARD_TOKEN);
+      onboardingTokenService.deleteTokensByUsernameAndType(storedUsername, CookieTokenService.ONBOARD_TOKEN);
     } catch (Exception e) {
       LOG.warn("The onboarding links of user {} could not be deleted after the email change", username, e);
     }
     try {
-      cookieTokenService.deleteTokensByUsernameAndType(username, "");
+      cookieTokenService.deleteTokensByUsernameAndType(storedUsername, "");
     } catch (Exception e) {
       LOG.warn("The remember-me tokens of user {} could not be deleted after the email change", username, e);
     }
     try {
       RequestLifeCycle.restartTransaction();
     } finally {
-      endSessionsOfAccount(request, username);
+      endSessionsOfAccount(request, storedUsername);
     }
     if (!otpService.consumeOtp(username, EmailChangeOtpPlugin.NAME, EmailChangeOtpPlugin.bindCode(otpCode, email))) {
       LOG.warn("The email change code of user {} was consumed by another request, or replaced by a newer code, "
@@ -2851,30 +2853,33 @@ public class UserRest implements ResourceContainer, Startable {
   }
 
   /**
-   * Ends the sessions of the account, under its login as stored, whatever the
-   * spelling the request names it by. The session of the request goes on only
-   * when the account is the caller's own, the two logins being compared as
-   * stored; a change made on another account keeps none of its sessions. A
-   * failure is logged and does not stop the change.
+   * Ends the sessions of the account, given its login as stored. The session
+   * of the request goes on only when the account is the caller's own, the two
+   * logins being compared as stored; a change made on another account keeps
+   * none of its sessions. A failure is logged and does not stop the change.
    */
-  private void endSessionsOfAccount(HttpServletRequest request, String username) {
+  private void endSessionsOfAccount(HttpServletRequest request, String storedUsername) {
     try {
-      String storedUsername = getStoredUsername(username);
       boolean ownAccount = StringUtils.equals(storedUsername, getStoredUsername(getCurrentUser()));
       getSessionRevocationService().revokeSessions(storedUsername, ownAccount ? getSessionId(request) : null);
     } catch (Exception e) {
-      LOG.warn("The sessions of user {} could not be ended after the email change", username, e);
+      LOG.warn("The sessions of user {} could not be ended after the email change", storedUsername, e);
     }
   }
 
   /**
    * The login of an account as the organization stores it, whatever the
    * spelling it is asked under; the login as given when no account is stored
-   * under it
+   * under it, or when the organization cannot be read
    */
-  private String getStoredUsername(String username) throws Exception {
-    User user = organizationService.getUserHandler().findUserByName(username, UserStatus.ANY);
-    return user == null ? username : user.getUserName();
+  private String getStoredUsername(String username) {
+    try {
+      User user = organizationService.getUserHandler().findUserByName(username, UserStatus.ANY);
+      return user == null ? username : user.getUserName();
+    } catch (Exception e) {
+      LOG.warn("The login of user {} as stored could not be read", username, e);
+      return username;
+    }
   }
 
   /**
