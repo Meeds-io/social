@@ -2609,15 +2609,67 @@ public class UserRestResourcesTest extends AbstractResourceTest {
    * account's own change keeps the session of its request
    */
   public void testEmailChangeEndsTheSessionsUnderTheLoginAsStored() throws Exception {
-    registerUserRestAnswering("John", "john");
-    startSessionAs("John");
-    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class, CALLS_REAL_METHODS)) {
-      restUtils.when(() -> RestUtils.getUserIdentity("John"))
-               .thenAnswer(invocation -> identityManager.getOrCreateUserIdentity("john"));
-      changeEmailOnBothEndpoints("John", "john.new@platform.com", "john.other@platform.com");
-    }
+    changeEmailOfJohnSpelledWithACapital("sessions");
     verify(sessionRevocationService, times(2)).revokeSessions("john", "MockSessionId");
     verifyNoMoreInteractions(sessionRevocationService);
+  }
+
+  /**
+   * The password reset links, the onboarding links and the remember-me tokens
+   * are deleted under the login as the account stores it, on both endpoints,
+   * whatever the spelling the request names the account by
+   */
+  public void testEmailChangeDeletesTheLinksUnderTheLoginAsStored() throws Exception {
+    changeEmailOfJohnSpelledWithACapital("links");
+    verify(remindPasswordTokenService, times(2)).deleteTokensByUsernameAndType("john", CookieTokenService.FORGOT_PASSWORD_TOKEN);
+    verify(onboardingTokenService, times(2)).deleteTokensByUsernameAndType("john", CookieTokenService.ONBOARD_TOKEN);
+    verify(cookieTokenService, times(2)).deleteTokensByUsernameAndType("john", "");
+    verifyNoMoreInteractions(remindPasswordTokenService, onboardingTokenService, cookieTokenService);
+  }
+
+  /**
+   * An organization that cannot be read once the new email is written leaves
+   * the login as the request gave it: the change still completes, deleting
+   * the links and ending the sessions under it, on both endpoints
+   */
+  public void testEmailChangeCompletesWhenTheStoredLoginCannotBeRead() throws Exception {
+    AtomicBoolean written = new AtomicBoolean();
+    IdentityManager recordingIdentityManager = spy(identityManager);
+    doAnswer(invocation -> {
+      written.set(true);
+      return invocation.callRealMethod();
+    }).when(recordingIdentityManager).updateProfile(any(Profile.class), anyString(), anyBoolean());
+    UserHandler failingHandler = spy(organizationService.getUserHandler());
+    doAnswer(invocation -> {
+      if (written.get()) {
+        throw new IllegalStateException("organization unavailable");
+      }
+      return invocation.callRealMethod();
+    }).when(failingHandler).findUserByName(anyString(), any(UserStatus.class));
+    OrganizationService failingService = mock(OrganizationService.class);
+    when(failingService.getUserHandler()).thenReturn(failingHandler);
+    registerUserRestWith(passwordRecoveryService, failingService, recordingIdentityManager);
+    startSessionAs("john");
+    MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+    formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+    ContainerResponse response = service("PATCH",
+                                         getURLResource("users/john"),
+                                         "",
+                                         formHeaders,
+                                         "name=email&value=john.new@platform.com&otpCode=123&currentOtpCode=777".getBytes());
+    assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+    written.set(false);
+    JSONObject data = new JSONObject();
+    data.put(ProfileEntity.EMAIL, "john.other@platform.com");
+    response = getResponse("PATCH", "/v1/social/users/john/profile?otpCode=456&currentOtpCode=888", data.toString());
+    assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+
+    verify(remindPasswordTokenService, times(2)).deleteTokensByUsernameAndType("john", CookieTokenService.FORGOT_PASSWORD_TOKEN);
+    verify(onboardingTokenService, times(2)).deleteTokensByUsernameAndType("john", CookieTokenService.ONBOARD_TOKEN);
+    verify(cookieTokenService, times(2)).deleteTokensByUsernameAndType("john", "");
+    verify(sessionRevocationService, times(2)).revokeSessions("john", "MockSessionId");
+    verify(otpService).consumeOtp("john", EmailChangeOtpPlugin.NAME, "456:john.other@platform.com");
+    verify(otpService).consumeOtp("john", "email", "888");
   }
 
   /**
@@ -3566,6 +3618,23 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                           cookieTokenService,
                           remindPasswordTokenService,
                           onboardingTokenService));
+  }
+
+  /**
+   * Changes the email of the account stored as john through both endpoints,
+   * signed in and asking as "John", over a store that answers that spelling
+   * with the stored account. The addresses carry the tag of the test: a
+   * change commits, and an address the account already holds is refused under
+   * another spelling of its login.
+   */
+  private void changeEmailOfJohnSpelledWithACapital(String tag) throws Exception {
+    registerUserRestAnswering("John", "john");
+    startSessionAs("John");
+    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class, CALLS_REAL_METHODS)) {
+      restUtils.when(() -> RestUtils.getUserIdentity("John"))
+               .thenAnswer(invocation -> identityManager.getOrCreateUserIdentity("john"));
+      changeEmailOnBothEndpoints("John", "john." + tag + ".new@platform.com", "john." + tag + ".other@platform.com");
+    }
   }
 
   /**
