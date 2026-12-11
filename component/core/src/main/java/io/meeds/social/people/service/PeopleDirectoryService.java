@@ -23,6 +23,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,7 +33,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -513,17 +513,82 @@ public class PeopleDirectoryService {
                                                                       .filter(StringUtils::isNotBlank)
                                                                       .limit(MAX_GROUPS)
                                                                       .collect(Collectors.toSet());
-    Stream<Group> candidates = isAdministrator(username) ? getAllGroups().stream()
-                                                         : getManagedGroupIds(username).stream()
-                                                                                       .map(this::findGroup)
-                                                                                       .filter(Objects::nonNull);
-    return candidates.filter(group -> !excluded.contains(group.getId()))
-                     .map(this::toDirectoryGroup)
+    boolean administrator = isAdministrator(username);
+    Collection<Group> candidates = administrator ? getAllGroups()
+                                                 : getManagedGroupIds(username).stream()
+                                                                               .map(this::findGroup)
+                                                                               .filter(Objects::nonNull)
+                                                                               .toList();
+    Set<String> spaceGroupIdsByName;
+    if (text.isEmpty()) {
+      spaceGroupIdsByName = Collections.emptySet();
+    } else if (administrator) {
+      spaceGroupIdsByName = new HashSet<>(spaceService.getSpaceGroupIdsByDisplayName(text,
+                                                                                    MAX_GROUPS + MAX_GROUPS_SUGGESTED));
+    } else {
+      spaceGroupIdsByName = getSpaceGroupIdsByDisplayName(candidates, text);
+    }
+    return candidates.stream()
                      .filter(Objects::nonNull)
-                     .filter(group -> StringUtils.containsIgnoreCase(group.label(), text)
-                         || StringUtils.containsIgnoreCase(group.groupId(), text))
+                     .filter(group -> !excluded.contains(group.getId()))
+                     .filter(group -> matchesGroupQuery(group, text, spaceGroupIdsByName))
                      .limit(MAX_GROUPS_SUGGESTED)
+                     .map(this::toDirectoryGroup)
                      .toList();
+  }
+
+  /**
+   * The space groups among a manager's groups whose space display name
+   * contains the text, ignoring case. The spaces are read through the cached
+   * space by group, so a search costs as many reads as the manager has space
+   * groups, whatever the number of spaces of the platform.
+   */
+  private Set<String> getSpaceGroupIdsByDisplayName(Collection<Group> groups, String text) {
+    return groups.stream()
+                 .map(Group::getId)
+                 .filter(groupId -> StringUtils.startsWith(groupId, SPACE_GROUP_PREFIX))
+                 .filter(groupId -> {
+                   Space space = spaceService.getSpaceByGroupId(groupId);
+                   return space != null && StringUtils.containsIgnoreCase(space.getDisplayName(), text);
+                 })
+                 .collect(Collectors.toSet());
+  }
+
+  /**
+   * Whether the label {@link #toDirectoryGroup} gives a group, or its id,
+   * contains the text, ignoring case, without reading the space of every space
+   * group: a space group is read only when its own label matches and it is not
+   * among the groups of the spaces found by name, to tell a space renamed
+   * since from a group no space holds, and from a space the bounded,
+   * database-collated search by name did not return. A known limit of an
+   * administrator's search, whose name search is bounded: a space whose group
+   * label no longer matches its display name (a rename whose label update has
+   * not run or failed, or older data) is found only by that search, so not
+   * when as many rows as its bound, of spaces created before it, come first,
+   * nor when the database's LIKE misses its name. A manager's search reads
+   * the current name of each managed space and has no such limit.
+   *
+   * @param spaceGroupIds groups of spaces whose display name contains the text
+   */
+  private boolean matchesGroupQuery(Group group, String text, Set<String> spaceGroupIds) {
+    String groupId = group.getId();
+    if (StringUtils.containsIgnoreCase(groupId, text)) {
+      return true;
+    }
+    boolean groupLabelMatches = StringUtils.containsIgnoreCase(StringUtils.firstNonBlank(group.getLabel(),
+                                                                                         group.getGroupName(),
+                                                                                         groupId),
+                                                               text);
+    if (!StringUtils.startsWith(groupId, SPACE_GROUP_PREFIX)) {
+      return groupLabelMatches;
+    } else if (spaceGroupIds.contains(groupId)) {
+      return true;
+    } else if (!groupLabelMatches) {
+      return false;
+    }
+    Space space = spaceService.getSpaceByGroupId(groupId);
+    return space == null || StringUtils.isBlank(space.getDisplayName())
+        || StringUtils.containsIgnoreCase(space.getDisplayName(), text);
   }
 
   /**

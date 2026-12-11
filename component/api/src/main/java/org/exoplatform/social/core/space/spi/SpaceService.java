@@ -68,6 +68,19 @@ public interface SpaceService {
   }
 
   /**
+   * Gets the group ids of the spaces whose display name contains a text,
+   * ignoring case, with no permission check: the result names hidden spaces
+   * too, and the caller filters what it shows.
+   *
+   * @param text a text the display name must contain
+   * @param limit the most group ids read, of the spaces in creation order
+   * @return the group ids, none for a blank text
+   */
+  default List<String> getSpaceGroupIdsByDisplayName(String text, int limit) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
    * Gets a space by its Id.
    *
    * @param spaceId Id of the space.
