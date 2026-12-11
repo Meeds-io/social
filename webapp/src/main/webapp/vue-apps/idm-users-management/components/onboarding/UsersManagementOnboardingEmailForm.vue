@@ -27,7 +27,7 @@
       :max-length="messageMaxLength"
       :disabled="saving"
       :tag-enabled="false"
-      class="white border-radius"
+      class="application-background border-radius"
       ck-editor-type="userInvitation"
       disable-suggester
       disable-image-attachment
