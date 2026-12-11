@@ -596,17 +596,21 @@ public class ProfileSearchConnector {
     StringBuilder query = new StringBuilder();
     int index = 0;
     // looked up in the full list: a lookup by an unknown name caches the miss,
-    // and the index holds the visible settings only
+    // and the index holds the visible settings only. The name resolves to the
+    // property whatever its case, as the e-mail criterion is recognised on the
+    // property the name resolves to
     List<ProfilePropertySetting> propertySettings = profilePropertyService.getPropertySettings();
     for(String key : settings.keySet()) {
       String settingName = key;
       ProfilePropertySetting property = propertySettings.stream()
-                                                        .filter(setting -> StringUtils.equals(setting.getPropertyName(), settingName))
+                                                        .filter(setting -> StringUtils.equalsIgnoreCase(setting.getPropertyName(), settingName))
                                                         .findFirst()
                                                         .orElse(null);
-      if (property != null && !property.isVisible()) {
+      if (property != null && !property.isVisible() && !isEmailProfileProperty(property.getPropertyName())) {
         // the index holds no value for a non-visible setting: a criterion on
-        // it matches nobody, never widens the list
+        // it matches nobody, never widens the list. The e-mail address stays
+        // indexed whatever the setting displays: its criterion follows the
+        // e-mail rule below
         if (index > 0) {
           query.append(",");
         }

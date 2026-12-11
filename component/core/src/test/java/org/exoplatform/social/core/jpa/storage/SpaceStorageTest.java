@@ -175,15 +175,18 @@ public class SpaceStorageTest extends AbstractCoreTest {
     saveSpace(1004, "/spaces/zhi", "Zhi! there");
 
     // ignoring case
-    assertEquals(List.of("/spaces/zparis"), spaceStorage.getSpaceGroupIdsByDisplayName("ZPARIS OFFICE"));
-    // the wildcards of the text are matched as such
-    assertEquals(List.of("/spaces/zrd"), spaceStorage.getSpaceGroupIdsByDisplayName("d_5"));
-    assertEquals(List.of("/spaces/zrd"), spaceStorage.getSpaceGroupIdsByDisplayName("50%"));
-    assertEquals(List.of("/spaces/zclub"), spaceStorage.getSpaceGroupIdsByDisplayName("zad1"));
+    assertEquals(List.of("/spaces/zparis"), spaceStorage.getSpaceGroupIdsByDisplayName("ZPARIS OFFICE", 10));
+    // the wildcards of the text are not wildcards in the result
+    assertEquals(List.of("/spaces/zrd"), spaceStorage.getSpaceGroupIdsByDisplayName("d_5", 10));
+    assertEquals(List.of("/spaces/zrd"), spaceStorage.getSpaceGroupIdsByDisplayName("50%", 10));
+    assertEquals(List.of("/spaces/zclub"), spaceStorage.getSpaceGroupIdsByDisplayName("zad1", 10));
     // the escape character of the text is matched as such
-    assertEquals(List.of("/spaces/zhi"), spaceStorage.getSpaceGroupIdsByDisplayName("i! t"));
-    assertEquals(List.of(), spaceStorage.getSpaceGroupIdsByDisplayName("zlyon"));
-    assertEquals(List.of(), spaceStorage.getSpaceGroupIdsByDisplayName(" "));
+    assertEquals(List.of("/spaces/zhi"), spaceStorage.getSpaceGroupIdsByDisplayName("i! t", 10));
+    assertEquals(List.of(), spaceStorage.getSpaceGroupIdsByDisplayName("zlyon", 10));
+    assertEquals(List.of(), spaceStorage.getSpaceGroupIdsByDisplayName(" ", 10));
+    // at most the limit, of the spaces in creation order
+    assertEquals(List.of("/spaces/zparis", "/spaces/zrd"), spaceStorage.getSpaceGroupIdsByDisplayName("z", 2));
+    assertEquals(List.of(), spaceStorage.getSpaceGroupIdsByDisplayName("z", 0));
   }
 
   private void saveSpace(int number, String groupId, String displayName) {

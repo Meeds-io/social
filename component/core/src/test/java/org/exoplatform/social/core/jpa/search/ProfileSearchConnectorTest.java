@@ -1069,6 +1069,7 @@ public class ProfileSearchConnectorTest {
         // it is not applied, like any other unknown property, and no e-mail
         // clause is sent for the name search
         when(profilePropertyService.getProfileSettingByName("email")).thenReturn(null);
+        registeredSettings.removeIf(setting -> "email".equals(setting.getPropertyName()));
         JsonNode request = searchAndParse(emailCriterion("email", "a", false));
         Assert.assertEquals(Collections.emptyList(), getQueryStrings(request));
         Assert.assertEquals(0, request.findValues("match_none").size());
@@ -1079,8 +1080,7 @@ public class ProfileSearchConnectorTest {
     public void testSearchWithEmailProfileSettingKeepsTheOtherProfileSettings() {
         mockEmailSetting(false);
         ProfilePropertySetting otherSetting = mock(ProfilePropertySetting.class);
-        when(otherSetting.getPropertyName()).thenReturn("otherProperty");
-        when(profilePropertyService.getProfileSettingByName("otherProperty")).thenReturn(otherSetting);
+        registerSetting("otherProperty", otherSetting);
 
         Map<String, String> profileSettings = new LinkedHashMap<>();
         profileSettings.put("email", "a");
@@ -1108,6 +1108,11 @@ public class ProfileSearchConnectorTest {
         lenient().when(emailSetting.isVisible()).thenReturn(visible);
         lenient().when(profilePropertyService.getProfileSettingByName("email")).thenReturn(emailSetting);
         lenient().when(profilePropertyService.getProfileSettingByName("Email")).thenReturn(emailSetting);
+        // the criteria of the advanced filter are looked up in the list of the
+        // settings
+        registeredSettings.removeIf(setting -> "email".equals(setting.getPropertyName()));
+        registeredSettings.add(emailSetting);
+        lenient().when(profilePropertyService.getPropertySettings()).thenReturn(registeredSettings);
     }
 
     private ProfileFilter emailCriterion(String key, String value, boolean administrator) {

@@ -64,7 +64,7 @@ public class SpaceDAO extends GenericDAOJPAImpl<SpaceEntity, Long> {
   private static final String                      PARAM_PUBLIC_VISIBILITY     = "publicVisibility";
 
   private static final String GROUP_IDS_BY_DISPLAY_NAME_QUERY =
-      "SELECT sp.groupId, sp.displayName FROM SocSpaceEntity sp WHERE LOWER(sp.displayName) LIKE :displayName ESCAPE '!'";
+      "SELECT sp.groupId, sp.displayName FROM SocSpaceEntity sp WHERE LOWER(sp.displayName) LIKE :displayName ESCAPE '!' ORDER BY sp.id";
 
   private static final String                      PARAM_IDS                   = "ids";
 
@@ -239,34 +239,6 @@ public class SpaceDAO extends GenericDAOJPAImpl<SpaceEntity, Long> {
   }
 
   /**
-   * The database narrows the spaces with a LIKE, whose comparison follows its
-   * collation (an accent-insensitive one matches more); each row is then kept
-   * only when {@link StringUtils#containsIgnoreCase} matches its display name,
-   * the comparison the People Directory group search applies.
-   *
-   * @param text a text the display name must contain, ignoring case
-   * @return the group identifiers of the spaces whose display name contains
-   *         the text, none for a blank text
-   */
-  public List<String> findGroupIdsByDisplayName(String text) {
-    if (StringUtils.isBlank(text)) {
-      return Collections.emptyList();
-    }
-    String pattern = "%" + text.toLowerCase(Locale.ROOT)
-                               .replace("!", "!!")
-                               .replace("%", "!%")
-                               .replace("_", "!_")
-        + "%";
-    TypedQuery<Object[]> query = getEntityManager().createQuery(GROUP_IDS_BY_DISPLAY_NAME_QUERY, Object[].class);
-    query.setParameter("displayName", pattern);
-    return query.getResultList()
-                .stream()
-                .filter(row -> StringUtils.containsIgnoreCase((String) row[1], text))
-                .map(row -> (String) row[0])
-                .toList();
-  }
-
-  /**
    * @param prettyName space pretty name
    * @return the space's technical identifier, read from its row, or null
    */
@@ -276,6 +248,38 @@ public class SpaceDAO extends GenericDAOJPAImpl<SpaceEntity, Long> {
     query.setMaxResults(1);
     List<Long> ids = query.getResultList();
     return ids.isEmpty() ? null : ids.get(0);
+  }
+
+  /**
+   * The database narrows the spaces with a LIKE on the lower-cased display
+   * name; each row it returns is then kept only when
+   * {@link StringUtils#containsIgnoreCase} matches its display name, the
+   * comparison the People Directory group search applies. The LIKE follows the
+   * database's collation and case mapping, so it may also miss a space that
+   * comparison would keep, for a text or a name outside ASCII.
+   *
+   * @param text a text the display name must contain, ignoring case
+   * @param limit the most rows read, of the spaces in creation order
+   * @return the group identifiers of the spaces whose display name contains
+   *         the text, none for a blank text or a limit below one
+   */
+  public List<String> findGroupIdsByDisplayName(String text, int limit) {
+    if (StringUtils.isBlank(text) || limit < 1) {
+      return Collections.emptyList();
+    }
+    String pattern = "%" + text.toLowerCase(Locale.ROOT)
+                               .replace("!", "!!")
+                               .replace("%", "!%")
+                               .replace("_", "!_")
+        + "%";
+    TypedQuery<Object[]> query = getEntityManager().createQuery(GROUP_IDS_BY_DISPLAY_NAME_QUERY, Object[].class);
+    query.setParameter("displayName", pattern);
+    query.setMaxResults(limit);
+    return query.getResultList()
+                .stream()
+                .filter(row -> StringUtils.containsIgnoreCase((String) row[1], text))
+                .map(row -> (String) row[0])
+                .toList();
   }
 
   public SpaceEntity getSpaceByGroupId(String groupId) {
