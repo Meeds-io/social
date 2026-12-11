@@ -19,6 +19,9 @@
 package org.exoplatform.social.rest.impl.attachment;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -31,6 +34,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.List;
 
+import javax.ws.rs.core.CacheControl;
 import javax.ws.rs.core.EntityTag;
 import javax.ws.rs.core.Request;
 import javax.ws.rs.core.Response;
@@ -55,6 +59,8 @@ public class AttachmentRestTest {
   private static final String        CONTENT_DISPOSITION   = "Content-Disposition";
 
   private static final String        CONTENT_TYPE_OPTIONS  = "X-Content-Type-Options";
+
+  private static final String        CACHE_CONTROL         = "Cache-Control";
 
   private static final String        OBJECT_TYPE           = "activity";
 
@@ -218,9 +224,56 @@ public class AttachmentRestTest {
     assertNoSniff(attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", false), 500);
   }
 
+  @Test
+  public void testDownloadIsPrivateAndRevalidatedAtEachRequest() throws Exception {
+    for (String mimeType : INLINE_TYPES) {
+      for (String lastModified : new String[] { null, "1700000000000" }) {
+        for (boolean download : new boolean[] { false, true }) {
+          Response response = serve(mimeType, "file.bin", download, lastModified);
+
+          assertEquals(200, response.getStatus());
+          assertPrivateAndRevalidated(response);
+        }
+      }
+    }
+    assertPrivateAndRevalidated(serve("text/html", "page.html", false, "1700000000000"));
+  }
+
+  @Test
+  public void testNotModifiedAnswerIsPrivateAndRevalidated() throws Exception {
+    stubAttachment("image/png", "pic.png");
+    when(request.evaluatePreconditions(any(EntityTag.class))).thenAnswer(invocation -> Response.notModified(invocation.getArgument(0,
+                                                                                                                                      EntityTag.class)));
+
+    Response response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, "1700000000000", "0x0", false);
+
+    assertEquals(304, response.getStatus());
+    assertPrivateAndRevalidated(response);
+  }
+
+  @Test
+  public void testRefusedReaderIsNeverAnsweredNotModified() throws Exception {
+    when(request.evaluatePreconditions(any(EntityTag.class))).thenAnswer(invocation -> Response.notModified(invocation.getArgument(0,
+                                                                                                                                      EntityTag.class)));
+
+    when(attachmentService.getAttachment(anyString(), anyString(), anyString(), any(Identity.class))).thenThrow(new IllegalAccessException());
+    Response response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, "1700000000000", "0x0", false);
+    assertEquals(401, response.getStatus());
+
+    when(attachmentService.getAttachment(anyString(), anyString(), anyString(), any(Identity.class))).thenThrow(new ObjectNotFoundException("none"));
+    response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, "1700000000000", "0x0", false);
+    assertEquals(404, response.getStatus());
+
+    verify(request, never()).evaluatePreconditions(nullable(EntityTag.class));
+  }
+
   private Response serve(String mimeType, String fileName, boolean download) throws Exception {
+    return serve(mimeType, fileName, download, null);
+  }
+
+  private Response serve(String mimeType, String fileName, boolean download, String lastModified) throws Exception {
     stubAttachment(mimeType, fileName);
-    return attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, "0x0", download);
+    return attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, lastModified, "0x0", download);
   }
 
   private void stubAttachment(String mimeType, String fileName) throws Exception {
@@ -231,6 +284,25 @@ public class AttachmentRestTest {
 
   private String disposition(Response response) {
     return String.valueOf(response.getMetadata().getFirst(CONTENT_DISPOSITION));
+  }
+
+  private void assertPrivateAndRevalidated(Response response) {
+    Object header = response.getMetadata().getFirst(CACHE_CONTROL);
+    assertNotNull("No " + CACHE_CONTROL + " header", header);
+    if (header instanceof CacheControl cacheControl) {
+      assertTrue("Not private", cacheControl.isPrivate());
+      assertTrue("Not revalidated", cacheControl.isNoCache());
+      assertEquals("max-age", -1, cacheControl.getMaxAge());
+      assertEquals("s-maxage", -1, cacheControl.getSMaxAge());
+    } else {
+      String value = header.toString();
+      assertTrue(value, value.contains("private"));
+      assertTrue(value, value.contains("no-cache"));
+      assertFalse(value, value.contains("public"));
+      assertFalse(value, value.contains("max-age"));
+    }
+    assertNull("An Expires header gives the answer a freshness lifetime", response.getMetadata().getFirst("Expires"));
+    assertNotNull("The answer cannot be revalidated without its ETag", response.getMetadata().getFirst("ETag"));
   }
 
   private void assertNoSniff(Response response, int status) {
