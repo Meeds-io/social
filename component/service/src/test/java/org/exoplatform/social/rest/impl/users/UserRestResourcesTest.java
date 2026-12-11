@@ -4582,6 +4582,75 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   }
 
   /**
+   * A space the guest is invited to, or has asked to join, is not one of the
+   * guest's spaces: its members are not listed to the guest, with a request
+   * that names its space id or its group id, nor without one. The guest, who
+   * is a member of space A only, still lists A's members.
+   */
+  public void testGuestInvitedAndPendingSpacesAddNoMembersToTheLists() throws Exception {
+    Space spaceA = createSpaceWithMembers(1, "mary", "john");
+    Space spaceB = createSpaceWithMembers(2, "demo");
+    Space spaceC = createSpaceWithMembers(3, "demo");
+    spaceService.addInvitedUser(spaceB, "mary");
+    spaceService.addPendingUser(spaceC, "mary");
+    Space invitedSpace = spaceService.getSpaceById(spaceB.getId());
+    assertTrue(spaceService.isInvitedUser(invitedSpace, "mary"));
+    assertFalse(spaceService.isMember(invitedSpace, "mary"));
+    Space pendingSpace = spaceService.getSpaceById(spaceC.getId());
+    assertTrue(spaceService.isPendingUser(pendingSpace, "mary"));
+    assertFalse(spaceService.isMember(pendingSpace, "mary"));
+    when(continuationService.isPresent("john")).thenReturn(true);
+    when(continuationService.isPresent("demo")).thenReturn(true);
+    when(continuationService.getConnectedUserIds()).thenReturn(new LinkedHashSet<>(Arrays.asList("john", "demo")));
+    // mary may list the members of the three groups she names, so that only
+    // the guest restriction narrows them
+    AclPlugin previousAclPlugin = grantGroupMembersListing("mary",
+                                                           Set.of(spaceA.getGroupId(), spaceB.getGroupId(), spaceC.getGroupId()));
+    IdentityManager searchIdentityManager = registerUserRestWithMockedSearch(relationshipManager);
+    try {
+      startGuestSessionAs("mary");
+      assertEquals(List.of(spaceA.getGroupId()),
+                   getSearchFilter(searchIdentityManager, "users?limit=10&offset=0", "mary").getGroupIds());
+
+      String notMemberSpaces = "spaceId=" + spaceB.getId() + "&spaceId=" + spaceC.getId();
+      assertEquals(List.of(spaceA.getGroupId()),
+                   getSearchFilter(searchIdentityManager,
+                                   "users?spaceId=" + spaceA.getId() + "&" + notMemberSpaces + "&limit=10&offset=0",
+                                   "mary").getGroupIds());
+      assertEmptyPageWithoutSearch(searchIdentityManager,
+                                   () -> service("GET",
+                                                 getURLResource("users?" + notMemberSpaces
+                                                                + "&limit=10&offset=0&returnSize=true"),
+                                                 "",
+                                                 null,
+                                                 null,
+                                                 "mary"));
+
+      String notMemberGroups = "groupId=" + spaceB.getGroupId() + "&groupId=" + spaceC.getGroupId();
+      assertEquals(List.of(spaceA.getGroupId()),
+                   getSearchFilter(searchIdentityManager,
+                                   "users?groupId=" + spaceA.getGroupId() + "&" + notMemberGroups + "&limit=10&offset=0",
+                                   "mary").getGroupIds());
+      assertEmptyPageWithoutSearch(searchIdentityManager,
+                                   () -> service("GET",
+                                                 getURLResource("users?" + notMemberGroups
+                                                                + "&limit=10&offset=0&returnSize=true"),
+                                                 "",
+                                                 null,
+                                                 null,
+                                                 "mary"));
+
+      assertEquals(List.of("john"), getUsernames("users?status=online&limit=10", "mary"));
+      assertEquals(List.of(), getUsernames("users?status=online&" + notMemberSpaces + "&limit=10", "mary"));
+    } finally {
+      if (previousAclPlugin != null) {
+        userACL.addAclPlugin(previousAclPlugin);
+      }
+      endSession();
+    }
+  }
+
+  /**
    * A guest who excludes themselves keeps the group filter: no viewer identity
    * is set, the group restriction must apply to the search
    */

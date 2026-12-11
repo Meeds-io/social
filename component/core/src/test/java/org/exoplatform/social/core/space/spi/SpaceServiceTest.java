@@ -2622,6 +2622,53 @@ public class SpaceServiceTest extends AbstractCoreTest {
     assertEquals(guestGroupIds, new HashSet<>(spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, List.of(), List.of())));
   }
 
+  /**
+   * A space the guest is invited to, or has asked to join, is not one of the
+   * guest's spaces yet: its group is not given when no id is requested, nor
+   * when the request names its space id or its group id. Only the group of
+   * the space the guest is a member of is given, unless the request leaves it
+   * out.
+   */
+  public void testGetUsersListGroupIdsDoesNotGiveTheInvitedAndPendingSpacesOfTheGuest() {
+    Space memberSpace = createSpace("guestMemberOnlyListSpace", MARY_NAME);
+    Space invitedSpace = createSpace("guestInvitedListSpace", MARY_NAME);
+    // A request to join is pending only on a space whose registration is
+    // validation: on an open space it makes the user a member at once
+    Space pendingSpace = createSpace("guestPendingListSpace", MARY_NAME, Space.VALIDATION);
+    spaceService.addMember(memberSpace, EXTERNAL_USER_NAME);
+    spaceService.addInvitedUser(invitedSpace, EXTERNAL_USER_NAME);
+    spaceService.addPendingUser(pendingSpace, EXTERNAL_USER_NAME);
+    resetAclIdentity(EXTERNAL_USER_NAME);
+
+    assertTrue(spaceService.isMember(spaceService.getSpaceById(memberSpace.getId()), EXTERNAL_USER_NAME));
+    Space storedInvitedSpace = spaceService.getSpaceById(invitedSpace.getId());
+    assertTrue(spaceService.isInvitedUser(storedInvitedSpace, EXTERNAL_USER_NAME));
+    assertFalse(spaceService.isMember(storedInvitedSpace, EXTERNAL_USER_NAME));
+    Space storedPendingSpace = spaceService.getSpaceById(pendingSpace.getId());
+    assertTrue(spaceService.isPendingUser(storedPendingSpace, EXTERNAL_USER_NAME));
+    assertFalse(spaceService.isMember(storedPendingSpace, EXTERNAL_USER_NAME));
+
+    List<String> memberGroupIds = List.of(memberSpace.getGroupId());
+    List<Long> notMemberSpaceIds = List.of(Long.valueOf(invitedSpace.getId()), Long.valueOf(pendingSpace.getId()));
+    List<String> notMemberGroupIds = List.of(invitedSpace.getGroupId(), pendingSpace.getGroupId());
+
+    assertEquals(memberGroupIds, spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, null, null));
+    assertEquals(memberGroupIds, spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, List.of(), List.of()));
+
+    // Requested, the invited and the pending spaces leave nothing
+    assertEquals(List.of(), spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, notMemberSpaceIds, null));
+    assertEquals(List.of(), spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, null, notMemberGroupIds));
+    assertEquals(List.of(), spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, notMemberSpaceIds, notMemberGroupIds));
+
+    // Requested with the member space, they leave only the member space
+    List<Long> withMemberSpaceIds = List.of(Long.valueOf(memberSpace.getId()),
+                                            Long.valueOf(invitedSpace.getId()),
+                                            Long.valueOf(pendingSpace.getId()));
+    assertEquals(memberGroupIds, spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, withMemberSpaceIds, null));
+    List<String> withMemberGroupIds = List.of(memberSpace.getGroupId(), invitedSpace.getGroupId(), pendingSpace.getGroupId());
+    assertEquals(memberGroupIds, spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, null, withMemberGroupIds));
+  }
+
   public void testGetUsersListGroupIdsKeepsTheGuestSpacesTheRequestNames() {
     Space ownSpace = createSpace("guestNamedListSpace", MARY_NAME);
     Space otherOwnSpace = createSpace("guestUnnamedListSpace", MARY_NAME);
@@ -2712,10 +2759,14 @@ public class SpaceServiceTest extends AbstractCoreTest {
   }
 
   private Space createSpace(String spaceName, String username) {
+    return createSpace(spaceName, username, Space.OPEN);
+  }
+
+  private Space createSpace(String spaceName, String username, String registration) {
     Space space = new Space();
     space.setDisplayName(spaceName);
     space.setPrettyName(spaceName);
-    space.setRegistration(Space.OPEN);
+    space.setRegistration(registration);
     space.setDescription("description of space" + spaceName);
     space.setVisibility(Space.PRIVATE);
     return spaceService.createSpace(space, username);
