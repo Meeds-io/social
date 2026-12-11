@@ -1773,10 +1773,12 @@ public class UserRest implements ResourceContainer, Startable {
   @Operation(summary = "Updates a specific user by user name", method = "PUT", description = "This updates the user if he is the authenticated user.")
   @ApiResponses(value = {
     @ApiResponse(responseCode = "200", description = "User updated"),
-    @ApiResponse(responseCode = "400", description = "Unknown user"),
+    @ApiResponse(responseCode = "400", description = "Unknown user, or a first or last name that breaks the name rule: the body holds the refusal, prefixed by FIRSTNAME: or LASTNAME:"),
     @ApiResponse(responseCode = "401", description = "A first or last name the administrator made non-editable is changed"),
     @ApiResponse(responseCode = "403", description = "The user is not the authenticated user") })
   public Response updateUserById(
+                                 @Context
+                                 HttpServletRequest request,
                                  @Context
                                  UriInfo uriInfo,
                                  @Parameter(description = "User name", required = true)
@@ -1803,6 +1805,23 @@ public class UserRest implements ResourceContainer, Startable {
     if (isNonEditableChange(Profile.FIRST_NAME, user.getFirstName(), model.getFirstname(), id)
         || isNonEditableChange(Profile.LAST_NAME, user.getLastName(), model.getLastname(), id)) {
       return Response.status(Status.UNAUTHORIZED).build();
+    }
+
+    // The names checked are those fillUserFromModel changes: a name it ignores,
+    // null or empty, and a name sent back as stored are not checked, so that an
+    // account whose name predates the rule stays editable until that name changes
+    Locale locale = request == null ? Locale.ENGLISH : request.getLocale();
+    if (StringUtils.isNotEmpty(model.getFirstname()) && !model.getFirstname().equals(user.getFirstName())) {
+      String errorMessage = FIRSTNAME_VALIDATOR.validate(locale, model.getFirstname());
+      if (StringUtils.isNotBlank(errorMessage)) {
+        return Response.status(Response.Status.BAD_REQUEST).entity(FIRSTNAME_MSG_PREFIX + errorMessage).build();
+      }
+    }
+    if (StringUtils.isNotEmpty(model.getLastname()) && !model.getLastname().equals(user.getLastName())) {
+      String errorMessage = LASTNAME_VALIDATOR.validate(locale, model.getLastname());
+      if (StringUtils.isNotBlank(errorMessage)) {
+        return Response.status(Response.Status.BAD_REQUEST).entity(LASTNAME_MSG_PREFIX + errorMessage).build();
+      }
     }
 
     fillUserFromModel(user, model);
