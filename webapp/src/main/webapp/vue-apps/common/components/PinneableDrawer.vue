@@ -409,6 +409,23 @@ export default {
         anchor.classList.remove('stuck-app-panel');
       }
     },
+    // A page showing a standalone application inside one of its elements, rather than as the whole page, names that
+    // element before opening it: the shell is moved there at each opening, the element being rendered again since
+    embedStandalone() {
+      const containerSelector = this.standaloneShell && window.eXo?.env?.portal?.standaloneAppContainer;
+      const container = containerSelector && document.querySelector(containerSelector);
+      const drawerElement = this.$refs.drawer?.$el;
+      if (!container || !drawerElement) {
+        return;
+      }
+      if (drawerElement.parentElement !== container) {
+        container.appendChild(drawerElement);
+      }
+      // the element owns its geometry and its stacking context, as a docking anchor does: the shell only neutralizes
+      // the positioning and the elevation of a drawer
+      drawerElement.style.setProperty('position', 'relative', 'important');
+      drawerElement.style.setProperty('box-shadow', 'none', 'important');
+    },
     stickTo(side) {
       if (this.$refs.drawer?.drawer) {
         this.$refs.drawer.close();
@@ -430,6 +447,7 @@ export default {
       }}));
     },
     open(...args) {
+      this.embedStandalone();
       return this.$refs.drawer?.open?.(...args);
     },
     close(...args) {
