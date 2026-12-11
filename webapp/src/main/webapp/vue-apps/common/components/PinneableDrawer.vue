@@ -29,6 +29,7 @@
     :no-external-overlay="docked || standaloneShell || stuckElsewhere"
     :autofocus="autofocus && !docked && !standaloneShell"
     :hide-close="docked || standaloneShell"
+    @opened="onStandaloneOpened"
     @expand-updated="expandState = $event">
     <template v-for="(unusedSlot, name) in $slots" #[name]>
       <slot :name="name"></slot>
@@ -201,8 +202,9 @@ export default {
     // eXo.env.portal.appPlacements is not reactive, a computed reading it
     // would be evaluated once and cached forever
     payload: null,
-    // the element of the page this application is shown in, re-read at each opening: a page may show it inside one of
-    // its elements rather than as the whole page (eXo.env.portal.standaloneAppContainers, not reactive either)
+    // the element of the page this application is shown in, re-read at each opening and when the page announces a new
+    // one: a page may show it inside one of its elements rather than as the whole page
+    // (eXo.env.portal.standaloneAppContainers, not reactive either)
     standaloneContainer: null,
   }),
   computed: {
@@ -263,6 +265,7 @@ export default {
     document.addEventListener('extension-Drawer-placementProvider-updated', this.resolveProvider);
     document.addEventListener('app-placement-changed', this.refreshPlacementState);
     document.addEventListener('page-layout-rendered', this.onPageLayoutRendered);
+    document.addEventListener('standalone-app-container-updated', this.onStandaloneContainerUpdated);
     this.resolveProvider();
     this.refreshStandaloneContainer();
   },
@@ -270,6 +273,7 @@ export default {
     document.removeEventListener('extension-Drawer-placementProvider-updated', this.resolveProvider);
     document.removeEventListener('app-placement-changed', this.refreshPlacementState);
     document.removeEventListener('page-layout-rendered', this.onPageLayoutRendered);
+    document.removeEventListener('standalone-app-container-updated', this.onStandaloneContainerUpdated);
     this.undock();
   },
   methods: {
@@ -420,6 +424,24 @@ export default {
       const changed = standaloneContainer !== this.standaloneContainer;
       this.standaloneContainer = standaloneContainer;
       return changed;
+    },
+    onStandaloneContainerUpdated(event) {
+      if (!this.appName || event?.detail !== this.appName) {
+        return;
+      }
+      this.refreshStandaloneContainer();
+      if (this.isOpened()) {
+        // an opened drawer is not opened again by its application: it moves to the new element once the shell is rendered
+        this.$nextTick().then(this.embedStandalone);
+      }
+    },
+    onStandaloneOpened() {
+      // an opening the wrapper does not run, through v-model, reads the element too
+      if (this.refreshStandaloneContainer()) {
+        this.$nextTick().then(this.embedStandalone);
+      } else {
+        this.embedStandalone();
+      }
     },
     embedStandalone() {
       const container = this.standaloneShell && this.standaloneContainer && document.querySelector(this.standaloneContainer);
