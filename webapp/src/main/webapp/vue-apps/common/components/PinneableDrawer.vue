@@ -201,6 +201,9 @@ export default {
     // eXo.env.portal.appPlacements is not reactive, a computed reading it
     // would be evaluated once and cached forever
     payload: null,
+    // the element of the page this application is shown in, re-read at each opening: a page may show it inside one of
+    // its elements rather than as the whole page (eXo.env.portal.standaloneAppContainers, not reactive either)
+    standaloneContainer: null,
   }),
   computed: {
     standalone() {
@@ -210,10 +213,10 @@ export default {
       return (this.$vuetify?.breakpoint?.width || 0) >= (this.$vuetify?.breakpoint?.thresholds?.lg || 1264);
     },
     standaloneShell() {
-      return this.standalone && !this.noDock;
+      return (this.standalone || !!this.standaloneContainer) && !this.noDock;
     },
     docked() {
-      return !this.noDock && !!this.stuckSide && this.stuckAllowed;
+      return !this.noDock && !!this.stuckSide && this.stuckAllowed && !this.standaloneContainer;
     },
     stuckElsewhere() {
       return this.noDock && !!this.stuckSide && this.stuckAllowed;
@@ -261,6 +264,7 @@ export default {
     document.addEventListener('app-placement-changed', this.refreshPlacementState);
     document.addEventListener('page-layout-rendered', this.onPageLayoutRendered);
     this.resolveProvider();
+    this.refreshStandaloneContainer();
   },
   beforeDestroy() {
     document.removeEventListener('extension-Drawer-placementProvider-updated', this.resolveProvider);
@@ -411,9 +415,14 @@ export default {
     },
     // A page showing a standalone application inside one of its elements, rather than as the whole page, names that
     // element before opening it: the shell is moved there at each opening, the element being rendered again since
+    refreshStandaloneContainer() {
+      const standaloneContainer = this.appName && window.eXo?.env?.portal?.standaloneAppContainers?.[this.appName] || null;
+      const changed = standaloneContainer !== this.standaloneContainer;
+      this.standaloneContainer = standaloneContainer;
+      return changed;
+    },
     embedStandalone() {
-      const containerSelector = this.standaloneShell && window.eXo?.env?.portal?.standaloneAppContainer;
-      const container = containerSelector && document.querySelector(containerSelector);
+      const container = this.standaloneShell && this.standaloneContainer && document.querySelector(this.standaloneContainer);
       const drawerElement = this.$refs.drawer?.$el;
       if (!container || !drawerElement) {
         return;
@@ -447,6 +456,13 @@ export default {
       }}));
     },
     open(...args) {
+      if (this.refreshStandaloneContainer()) {
+        // the shell is attached, or undocked, by the next rendering: it opens once rendered
+        return this.$nextTick().then(() => this.openShell(...args));
+      }
+      return this.openShell(...args);
+    },
+    openShell(...args) {
       this.embedStandalone();
       return this.$refs.drawer?.open?.(...args);
     },
