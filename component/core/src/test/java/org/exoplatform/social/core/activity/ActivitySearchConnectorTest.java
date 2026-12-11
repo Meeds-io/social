@@ -47,8 +47,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.MockitoJUnitRunner;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.exoplatform.commons.search.es.client.ElasticSearchingClient;
 import org.exoplatform.commons.utils.IOUtil;
@@ -69,8 +71,16 @@ import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.storage.api.ActivityStorage;
 import org.exoplatform.social.metadata.MetadataService;
 
+import lombok.SneakyThrows;
+
 @RunWith(MockitoJUnitRunner.class)
 public class ActivitySearchConnectorTest {
+
+  /**
+   * A strict JSON parser: content after the request's closing brace is an
+   * error, as it is by default in Jackson 3
+   */
+  private static final ObjectMapper STRICT_MAPPER = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
   private static final String ES_INDEX         = "activity_alias";
 
@@ -389,7 +399,7 @@ public class ActivitySearchConnectorTest {
     assertEquals(request.toString(), 1, termQuery.get("minimum_should_match").asInt());
     JsonNode clauses = termQuery.get("should");
     assertEquals(request.toString(), 3, clauses.size());
-    for (JsonNode clause : clauses.values()) {
+    for (JsonNode clause : clauses) {
       JsonNode multiMatch = clause.get("multi_match");
       assertEquals("test", multiMatch.get("query").asText());
       assertEquals("body", multiMatch.get("fields").get(0).asText());
@@ -472,6 +482,7 @@ public class ActivitySearchConnectorTest {
    * Runs a search on the shipped query template and returns the request sent
    * to Elasticsearch, parsed by a strict JSON parser
    */
+  @SneakyThrows
   private JsonNode searchRequest(ActivitySearchFilter filter) {
     try {
       when(configurationManager.getInputStream("FILE_PATH")).thenReturn(getClass().getClassLoader()
@@ -493,7 +504,7 @@ public class ActivitySearchConnectorTest {
     ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
     verify(client).sendRequest(query.capture(), eq(ES_INDEX));
     Mockito.reset(client);
-    return new ObjectMapper().readTree(query.getValue());
+    return STRICT_MAPPER.readTree(query.getValue());
   }
 
   private InitParams getParams() {

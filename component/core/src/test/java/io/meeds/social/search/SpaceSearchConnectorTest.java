@@ -46,8 +46,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.MockitoJUnitRunner;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.exoplatform.commons.search.es.client.ElasticSearchingClient;
 import org.exoplatform.container.configuration.ConfigurationManager;
@@ -59,13 +61,19 @@ import org.exoplatform.social.core.jpa.search.SpaceIndexingServiceConnector;
 import io.meeds.social.search.model.SpaceSearchFilter;
 import io.meeds.social.search.model.SpaceSearchResult;
 import io.meeds.social.space.constant.SpaceMembershipStatus;
+import io.meeds.social.util.JsonUtils;
 
 import lombok.SneakyThrows;
 
 @RunWith(MockitoJUnitRunner.class)
 public class SpaceSearchConnectorTest {
 
-  private static final ObjectMapper OBJECT_MAPPER     = new ObjectMapper();
+  /**
+   * A strict JSON parser: content after the request's closing brace is an
+   * error, as it is by default in Jackson 3
+   */
+  private static final ObjectMapper STRICT_MAPPER     =
+                                                  new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
   private static final String MEMBER            = "member";
 
@@ -410,6 +418,7 @@ public class SpaceSearchConnectorTest {
    * 8.13.4, not by this suite).
    */
   @Test
+  @SneakyThrows
   public void testSearchTermQueryClauses() {
     JsonNode request = searchRequest(filterWithTerm("test"), null);
     assertTermQueryClauses(request, "test");
@@ -418,7 +427,7 @@ public class SpaceSearchConnectorTest {
     assertEquals(1, spaceSearchConnector.count(filterWithTerm("tést\"")));
     ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
     verify(client).countRequest(query.capture(), eq(index));
-    assertTermQueryClauses(new ObjectMapper().readTree(query.getValue()), "test\"");
+    assertTermQueryClauses(STRICT_MAPPER.readTree(query.getValue()), "test\"");
   }
 
   /**
@@ -446,7 +455,7 @@ public class SpaceSearchConnectorTest {
     assertEquals(request.toString(), 1, termQuery.get("minimum_should_match").asInt());
     JsonNode clauses = termQuery.get("should");
     assertEquals(request.toString(), 3, clauses.size());
-    for (JsonNode clause : clauses.values()) {
+    for (JsonNode clause : clauses) {
       JsonNode multiMatch = clause.get("multi_match");
       assertEquals(text, multiMatch.get("query").asText());
       assertEquals("displayName", multiMatch.get("fields").get(0).asText());
@@ -526,7 +535,7 @@ public class SpaceSearchConnectorTest {
     ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
     verify(client).sendRequest(query.capture(), eq(index));
     Mockito.reset(client);
-    return new ObjectMapper().readTree(query.getValue());
+    return STRICT_MAPPER.readTree(query.getValue());
   }
 
   private void checkPermissionField(SpaceMembershipStatus status, String fieldName) {
@@ -597,14 +606,14 @@ public class SpaceSearchConnectorTest {
 
   @SneakyThrows
   private JsonNode getFilterNode(String esQuery, String filterName) {
-    JsonNode jsonNode = OBJECT_MAPPER.readTree(esQuery);
+    JsonNode jsonNode = JsonUtils.OBJECT_MAPPER.readTree(esQuery);
     JsonNode filter = jsonNode.get("query")
                               .get("bool")
                               .get("filter");
     if (filter == null || filter.size() == 0) {
       return null;
     }
-    Iterator<JsonNode> filterElements = filter.values().iterator();
+    Iterator<JsonNode> filterElements = filter.elements();
     JsonNode filterNode = null;
     while (filterElements.hasNext() && filterNode == null) {
       JsonNode filterElement = filterElements.next();
@@ -616,7 +625,7 @@ public class SpaceSearchConnectorTest {
 
   @SneakyThrows
   private boolean hasTagsNode(String esQuery, String tagValue) {
-    JsonNode jsonNode = OBJECT_MAPPER.readTree(esQuery);
+    JsonNode jsonNode = JsonUtils.OBJECT_MAPPER.readTree(esQuery);
     JsonNode filter = jsonNode.get("query")
                               .get("bool")
                               .get("should");

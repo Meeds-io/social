@@ -36,12 +36,16 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.exoplatform.commons.search.es.client.ElasticSearchingClient;
 
 import io.meeds.social.category.model.CategorySearchFilter;
+
+import lombok.SneakyThrows;
 
 /**
  * The query the connector builds is text: every test parses the captured
@@ -52,6 +56,12 @@ import io.meeds.social.category.model.CategorySearchFilter;
  */
 @ExtendWith(MockitoExtension.class)
 public class CategorySearchConnectorTest {
+
+  /**
+   * A strict JSON parser: content after the request's closing brace is an
+   * error, as it is by default in Jackson 3
+   */
+  private static final ObjectMapper STRICT_MAPPER = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
   private static final String     INDEX      = "category_alias";
 
@@ -131,6 +141,7 @@ public class CategorySearchConnectorTest {
   }
 
   @Test
+  @SneakyThrows
   public void testCountWritesTheSameTermAsTheSearch() {
     when(client.countRequest(anyString(), anyString())).thenReturn("{\"count\": 3}");
     CategorySearchFilter filter = filter("tést\" a/b");
@@ -138,7 +149,7 @@ public class CategorySearchConnectorTest {
     assertEquals(3, connector.count(filter, List.of(1L), Locale.ENGLISH));
     ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
     verify(client).countRequest(query.capture(), eq(INDEX));
-    JsonNode request = new ObjectMapper().readTree(query.getValue());
+    JsonNode request = STRICT_MAPPER.readTree(query.getValue());
     assertEquals("test\" a/b", request.at("/query/bool/filter/match/" + NAME_FIELD + "/query").asText());
     assertEquals("and", request.at("/query/bool/filter/match/" + NAME_FIELD + "/operator").asText());
     assertEquals("1", request.at("/query/bool/must/0/terms/linkPermissions/0").asText());
@@ -160,13 +171,14 @@ public class CategorySearchConnectorTest {
     return search(filter, List.of());
   }
 
+  @SneakyThrows
   private JsonNode search(CategorySearchFilter filter, List<Long> identityIds) {
     when(client.sendRequest(anyString(), anyString())).thenReturn("{}");
     assertTrue(connector.search(filter, identityIds, Locale.ENGLISH).isEmpty());
     ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
     verify(client).sendRequest(query.capture(), eq(INDEX));
     Mockito.clearInvocations(client);
-    return new ObjectMapper().readTree(query.getValue());
+    return STRICT_MAPPER.readTree(query.getValue());
   }
 
 }
