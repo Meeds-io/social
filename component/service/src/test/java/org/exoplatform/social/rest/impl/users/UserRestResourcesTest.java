@@ -2127,6 +2127,65 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     assertEquals(204, response.getStatus());
   }
 
+  /**
+   * The import is started with the id of the session of the request that
+   * starts it, synchronous or in the background, so that the session goes on
+   * when the import changes the email of the caller's own account; the
+   * progress and clean requests start none
+   */
+  public void testImportIsStartedWithTheSessionOfItsRequest() throws Exception {
+    startSessionAs("root", true);
+    UserImportService importService = mock(UserImportService.class);
+    removeResource(UserRest.class);
+    registry(new UserRest(userACL,
+                          organizationService,
+                          identityManager,
+                          relationshipManager,
+                          userStateService,
+                          spaceService,
+                          uploadService,
+                          userExportService,
+                          importService,
+                          imageThumbnailService,
+                          profilePropertyServiceSpy,
+                          passwordRecoveryService,
+                          localeConfigService,
+                          settingService,
+                          otpService,
+                          accountKindService,
+                          profileFormFieldService,
+                          cookieTokenService,
+                          remindPasswordTokenService,
+                          onboardingTokenService));
+    MultivaluedMap<String, String> headers = new MultivaluedMapImpl();
+    headers.putSingle("Content-Type", "application/x-www-form-urlencoded");
+
+    ContainerResponse response = service("POST", getURLResource("users/csv"), "", headers, "uploadId=sync-import&sync=true".getBytes(), "root");
+    assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+    // The id of the mock request's session, in the WS test framework
+    verify(importService).importUsers(eq("sync-import"),
+                                      eq("root"),
+                                      any(Locale.class),
+                                      anyString(),
+                                      eq(true),
+                                      eq("MockSessionId"));
+
+    response = service("POST", getURLResource("users/csv"), "", headers, "uploadId=async-import&sync=false".getBytes(), "root");
+    assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+    verify(importService).importUsers(eq("async-import"),
+                                      eq("root"),
+                                      any(Locale.class),
+                                      anyString(),
+                                      eq(false),
+                                      eq("MockSessionId"));
+
+    response = service("POST", getURLResource("users/csv"), "", headers, "uploadId=sync-import&progress=true".getBytes(), "root");
+    assertEquals(404, response.getStatus());
+    response = service("POST", getURLResource("users/csv"), "", headers, "uploadId=sync-import&clean=true".getBytes(), "root");
+    assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+    verify(importService, times(2)).importUsers(anyString(), anyString(), any(Locale.class), anyString(), anyBoolean(), any());
+  }
+
   public void testSwitchedOffConfirmationLetsAccountWritesThrough() throws Exception {
     startSessionAs("root", true);
     MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
