@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.apache.commons.collections4.MapUtils;
@@ -33,6 +34,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.exoplatform.commons.utils.ExpressionUtil;
 import org.exoplatform.portal.application.PortalRequestHandler;
 import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.portal.config.UserPortalConfigService;
 import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.PageType;
@@ -79,6 +81,14 @@ public abstract class AbstractLayoutSidebarPlugin implements SidebarPlugin {
   public static final String      SITE_TRANSLATION_OBJECT_TYPE      = "site";
 
   public static final String      SITE_TRANSLATION_LABEL_FIELD_NAME = "label";
+
+  /**
+   * An email or phone address, as a link page may hold one: its scheme, case
+   * apart, directly at the start of the address, then at least one character
+   * that is none of those the home page rule refuses
+   */
+  private static final Pattern    MAIL_OR_PHONE_LINK_PATTERN        = Pattern.compile("^(mailto|tel):[^\\s\\p{Cntrl}<>\"'`$\\\\]+$",
+                                                                                        Pattern.CASE_INSENSITIVE);
 
   @Autowired
   protected NavigationService     navigationService;
@@ -129,7 +139,7 @@ public abstract class AbstractLayoutSidebarPlugin implements SidebarPlugin {
     if (node.getState().getPageRef() != null) {
       Page page = layoutService.getPage(node.getState().getPageRef());
       if (PageType.LINK.name().equals(page.getType())) {
-        item.setUrl(page.getLink());
+        item.setUrl(isLinkAccepted(page.getLink()) ? page.getLink() : null);
         item.setTarget(node.getState().getTarget());
       } else {
         item.setUrl(getNodeUri(node));
@@ -137,6 +147,27 @@ public abstract class AbstractLayoutSidebarPlugin implements SidebarPlugin {
       }
     }
     return item;
+  }
+
+  /**
+   * Whether the address of a link page is one a menu may open: a path of the
+   * site or an http(s) URL, as the home page rule accepts one
+   * ({@link UserPortalConfigService#isValidHomePageUri(String)}), or a mailto:
+   * or tel: address, the rule a link page is saved by. The address stored on a
+   * page saved before that rule is not trusted: any other scheme, javascript:
+   * and data: included, whatever its case or the characters before it, gives
+   * the entry no URL. This is a copy of the rule layout saves a link page by
+   * ({@code io.meeds.layout.service.PageLayoutService#isLinkAccepted}), since
+   * social does not depend on layout: a change to one is made to the other.
+   *
+   * @param  link the address stored on a link page, may be null
+   * @return      true when a menu may open it
+   */
+  protected static boolean isLinkAccepted(String link) {
+    return UserPortalConfigService.isValidHomePageUri(link)
+           || link != null
+              && link.length() <= UserPortalConfigService.HOME_PAGE_URI_MAX_LENGTH
+              && MAIL_OR_PHONE_LINK_PATTERN.matcher(link).matches();
   }
 
   protected String getNodeLabel(long nodeId, Locale locale) {
