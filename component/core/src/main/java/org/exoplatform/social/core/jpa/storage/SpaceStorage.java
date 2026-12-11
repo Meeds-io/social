@@ -389,20 +389,22 @@ public class SpaceStorage {
   }
 
   /**
-   * @param text a text the display name must contain, ignoring case
-   * @return the group identifiers of the spaces whose display name contains
-   *         the text, none for a blank text
-   */
-  public List<String> getSpaceGroupIdsByDisplayName(String text) {
-    return spaceDAO.findGroupIdsByDisplayName(text);
-  }
-
-  /**
    * @param spacePrettyName space pretty name
    * @return the identifier of the space of that pretty name, or null
    */
   public Long getSpaceIdByPrettyName(String spacePrettyName) {
     return spaceDAO.findIdByPrettyName(spacePrettyName);
+  }
+
+  /**
+   * @param text a text the display name must contain, ignoring case
+   * @param limit the most group identifiers read, of the spaces in creation
+   *          order
+   * @return the group identifiers of the spaces whose display name contains
+   *         the text, none for a blank text
+   */
+  public List<String> getSpaceGroupIdsByDisplayName(String text, int limit) {
+    return spaceDAO.findGroupIdsByDisplayName(text, limit);
   }
 
   public List<Space> getSpaces(long offset, long limit) throws SpaceStorageException {

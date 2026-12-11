@@ -134,12 +134,12 @@ public class ProfileSearchConnectorElasticsearchIT {
   @BeforeClass
   public static void indexProfiles() throws Exception {
     ProfilePropertyService profilePropertyService = mock(ProfilePropertyService.class);
-    when(profilePropertyService.getPropertySettings()).thenReturn(Collections.emptyList());
     emailSetting = new ProfilePropertySetting();
     emailSetting.setId(EMAIL_SETTING_ID);
     emailSetting.setPropertyName(Profile.EMAIL);
     emailSetting.setActive(true);
     emailSetting.setVisible(true);
+    when(profilePropertyService.getPropertySettings()).thenReturn(List.of(emailSetting));
     when(profilePropertyService.getProfileSettingByName(Profile.EMAIL)).thenReturn(emailSetting);
     when(profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(BEN_HIDDEN))).thenReturn(List.of(EMAIL_SETTING_ID));
     IdentityManager identityManager = mock(IdentityManager.class);
