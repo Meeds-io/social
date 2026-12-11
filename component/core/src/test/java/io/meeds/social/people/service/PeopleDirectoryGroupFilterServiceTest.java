@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -49,6 +50,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import org.apache.commons.lang3.StringUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Before;
@@ -167,6 +169,9 @@ public class PeopleDirectoryGroupFilterServiceTest {
 
   private final Map<String, Identity> identities = new HashMap<>();
 
+  /** The space display names by group, as the space search reads them. */
+  private final Map<String, String>   spaceNames = new HashMap<>();
+
   private Page                    page;
 
   @Before
@@ -190,6 +195,14 @@ public class PeopleDirectoryGroupFilterServiceTest {
     group(LYON, "lyon", "Lyon office");
     group(HR, "hr", "Human resources");
     group(ADMIN_GROUP, "x", "Board");
+    lenient().when(spaceService.getSpaceGroupIdsByDisplayName(anyString(), anyInt()))
+             .thenAnswer(invocation -> spaceNames.entrySet()
+                                                 .stream()
+                                                 .filter(entry -> StringUtils.containsIgnoreCase(entry.getValue(),
+                                                                                                 invocation.getArgument(0)))
+                                                 .map(Map.Entry::getKey)
+                                                 .limit(invocation.<Integer> getArgument(1))
+                                                 .toList());
     space(PARIS, "3", "Paris office");
     space(LYON, "4", "Lyon office");
     page = pageHolding(WINDOW_ID);
@@ -504,6 +517,23 @@ public class PeopleDirectoryGroupFilterServiceTest {
   }
 
   @Test
+  public void selectableGroupsOfAManagerMatchTheManagedSpacesOnTheirCurrentNameOnly() throws Exception {
+    when(userAcl.hasEditPermission(page, identities.get(MANAGER))).thenReturn(true);
+
+    // a space the manager does not manage is never offered, whatever its name
+    assertEquals(List.of(new PeopleDirectoryGroup(PARIS, "Paris office")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "office", null, MANAGER));
+    // a managed space renamed since is found by its current name
+    space(PARIS, "3", "Harbour team");
+    assertEquals(List.of(new PeopleDirectoryGroup(PARIS, "Harbour team")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "harbour", null, MANAGER));
+    assertEquals(List.of(),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "office", null, MANAGER));
+    // the platform-wide space name search is the administrator's only
+    verify(spaceService, never()).getSpaceGroupIdsByDisplayName(anyString(), anyInt());
+  }
+
+  @Test
   public void selectableGroupsOfAnAdministratorLeaveOutTheHeldGroupsBeforeTheBound() throws Exception {
     when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
     List<String> groupIds = IntStream.range(0, 21).mapToObj(i -> "/organization/g" + i).toList();
@@ -548,6 +578,91 @@ public class PeopleDirectoryGroupFilterServiceTest {
     assertEquals(List.of(new PeopleDirectoryGroup(HR, "Human resources")),
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "/organization", null, ADMIN));
     verify(groupHandler, never()).findGroupsByKeyword(anyString());
+  }
+
+  @Test
+  public void selectableGroupsOfAnAdministratorMatchASpaceOnItsCurrentNameAndAGroupNoSpaceHoldsOnItsLabel() throws Exception {
+    when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
+    String renamed = "/spaces/marseille";
+    String orphan = "/spaces/orphan";
+    group(renamed, "marseille", "Old name");
+    space(renamed, "5", "Harbour team");
+    group(orphan, "orphan", "Phantom team");
+    List<Group> groups = List.of(groupHandler.findGroupById(renamed), groupHandler.findGroupById(orphan));
+    when(groupHandler.getAllGroups()).thenReturn(groups);
+
+    // a renamed space is found by its display name, never by its group's old label
+    assertEquals(List.of(new PeopleDirectoryGroup(renamed, "Harbour team")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "harbour", null, ADMIN));
+    assertEquals(List.of(),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "old", null, ADMIN));
+    // a space group no space holds is found by its group label
+    assertEquals(List.of(new PeopleDirectoryGroup(renamed, "Harbour team"), new PeopleDirectoryGroup(orphan, "Phantom team")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "team", null, ADMIN));
+  }
+
+  @Test
+  public void selectableGroupsOfAnAdministratorSearchTheSpaceNamesWithinTheHeldAndSuggestedBound() throws Exception {
+    when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
+    List<Group> groups = List.of(groupHandler.findGroupById(PARIS));
+    when(groupHandler.getAllGroups()).thenReturn(groups);
+
+    peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "paris", null, ADMIN);
+
+    verify(spaceService).getSpaceGroupIdsByDisplayName("paris",
+                                                       PeopleDirectoryService.MAX_GROUPS
+                                                           + PeopleDirectoryService.MAX_GROUPS_SUGGESTED);
+  }
+
+  @Test
+  public void selectableGroupsOfAnAdministratorMatchASpaceTheNameSearchMissedOnItsLabelAndCurrentName() throws Exception {
+    when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
+    String renamed = "/spaces/marseille";
+    group(renamed, "marseille", "Old name");
+    space(renamed, "5", "Harbour team");
+    List<Group> groups = List.of(groupHandler.findGroupById(PARIS), groupHandler.findGroupById(renamed));
+    when(groupHandler.getAllGroups()).thenReturn(groups);
+    // the bounded or database-collated name search returned neither space
+    when(spaceService.getSpaceGroupIdsByDisplayName(anyString(), anyInt())).thenReturn(List.of());
+
+    // a space whose group label and current name both match, and not its id,
+    // is still found
+    assertEquals(List.of(new PeopleDirectoryGroup(PARIS, "Paris office")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "OFFICE", null, ADMIN));
+    // a space renamed since is not found by its group's old label
+    assertEquals(List.of(),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "old", null, ADMIN));
+  }
+
+  @Test
+  public void selectableGroupsOfAnAdministratorReadTheSpaceOfTheKeptGroupsOnly() throws Exception {
+    when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
+    List<Group> groups = new ArrayList<>();
+    for (int i = 0; i < 300; i++) {
+      String groupId = "/spaces/s" + i;
+      group(groupId, "s" + i, "Team " + i);
+      space(groupId, String.valueOf(100 + i), "Team " + i);
+      groups.add(groupHandler.findGroupById(groupId));
+    }
+    when(groupHandler.getAllGroups()).thenReturn(groups);
+
+    // a query few groups match, the slow case: every space read before the bound
+    assertSelectableGroupsReadAtMost20Spaces("team 29",
+                                             IntStream.concat(IntStream.of(29), IntStream.range(290, 300))
+                                                      .mapToObj(i -> new PeopleDirectoryGroup("/spaces/s" + i, "Team " + i))
+                                                      .toList());
+    assertSelectableGroupsReadAtMost20Spaces("nobody", List.of());
+    assertSelectableGroupsReadAtMost20Spaces("",
+                                             IntStream.range(0, 20)
+                                                      .mapToObj(i -> new PeopleDirectoryGroup("/spaces/s" + i, "Team " + i))
+                                                      .toList());
+  }
+
+  private void assertSelectableGroupsReadAtMost20Spaces(String query,
+                                                        List<PeopleDirectoryGroup> expected) throws IllegalAccessException {
+    clearInvocations(spaceService);
+    assertEquals(expected, peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, query, null, ADMIN));
+    verify(spaceService, atMost(20)).getSpaceByGroupId(anyString());
   }
 
   @Test
@@ -742,6 +857,7 @@ public class PeopleDirectoryGroupFilterServiceTest {
     space.setDisplayName(displayName);
     space.setGroupId(groupId);
     lenient().when(spaceService.getSpaceByGroupId(groupId)).thenReturn(space);
+    spaceNames.put(groupId, displayName);
   }
 
   private static String stored(String groupId, String spaceId) {
