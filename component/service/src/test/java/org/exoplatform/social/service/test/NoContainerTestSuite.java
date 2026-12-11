@@ -36,6 +36,7 @@ import org.exoplatform.social.rest.api.EntityBuilderProfilePropertyTest;
 import org.exoplatform.social.rest.api.EntityBuilderReactionsTest;
 import org.exoplatform.social.rest.api.EntityBuilderReportsTest;
 import org.exoplatform.social.rest.entity.SpaceEntityTest;
+import org.exoplatform.social.rest.impl.attachment.AttachmentRestTest;
 import org.exoplatform.social.rest.impl.complementaryfilter.ComplementaryFilterRestTest;
 import org.exoplatform.social.service.rest.PeopleRestServiceViewerTest;
 import org.exoplatform.social.websocket.ActivityStreamWebSocketServiceTest;
@@ -59,6 +60,7 @@ import io.meeds.social.report.rest.ActivityReportRestTest;
   ActivityReportRestTest.class,
   PeopleRestServiceViewerTest.class,
   ComplementaryFilterRestTest.class,
+  AttachmentRestTest.class,
   })
 public class NoContainerTestSuite {
 
