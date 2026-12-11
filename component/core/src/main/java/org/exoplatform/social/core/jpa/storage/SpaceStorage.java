@@ -357,6 +357,17 @@ public class SpaceStorage {
     return fillSpaceFromEntity(entity);
   }
 
+  /**
+   * @param text a text the display name must contain, ignoring case
+   * @param limit the most group identifiers read, of the spaces in creation
+   *          order
+   * @return the group identifiers of the spaces whose display name contains
+   *         the text, none for a blank text
+   */
+  public List<String> getSpaceGroupIdsByDisplayName(String text, int limit) {
+    return spaceDAO.findGroupIdsByDisplayName(text, limit);
+  }
+
   public List<Space> getSpaces(long offset, long limit) throws SpaceStorageException {
     return getSpacesByFilter(null, offset, limit);
   }

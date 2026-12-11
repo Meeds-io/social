@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -54,6 +55,9 @@ public class SpaceDAO extends GenericDAOJPAImpl<SpaceEntity, Long> {
                                                                                                SpaceMembershipStatus.INVITED);
 
   private static final String                      PARAM_PUBLIC_VISIBILITY     = "publicVisibility";
+
+  private static final String GROUP_IDS_BY_DISPLAY_NAME_QUERY =
+      "SELECT sp.groupId, sp.displayName FROM SocSpaceEntity sp WHERE LOWER(sp.displayName) LIKE :displayName ESCAPE '!' ORDER BY sp.id";
 
   private static final String                      PARAM_IDS                   = "ids";
 
@@ -106,6 +110,38 @@ public class SpaceDAO extends GenericDAOJPAImpl<SpaceEntity, Long> {
                        .map(tuple -> tuple.get(0, Long.class))
                        .toList();
     }
+  }
+
+  /**
+   * The database narrows the spaces with a LIKE on the lower-cased display
+   * name; each row it returns is then kept only when
+   * {@link StringUtils#containsIgnoreCase} matches its display name, the
+   * comparison the People Directory group search applies. The LIKE follows the
+   * database's collation and case mapping, so it may also miss a space that
+   * comparison would keep, for a text or a name outside ASCII.
+   *
+   * @param text a text the display name must contain, ignoring case
+   * @param limit the most rows read, of the spaces in creation order
+   * @return the group identifiers of the spaces whose display name contains
+   *         the text, none for a blank text or a limit below one
+   */
+  public List<String> findGroupIdsByDisplayName(String text, int limit) {
+    if (StringUtils.isBlank(text) || limit < 1) {
+      return Collections.emptyList();
+    }
+    String pattern = "%" + text.toLowerCase(Locale.ROOT)
+                               .replace("!", "!!")
+                               .replace("%", "!%")
+                               .replace("_", "!_")
+        + "%";
+    TypedQuery<Object[]> query = getEntityManager().createQuery(GROUP_IDS_BY_DISPLAY_NAME_QUERY, Object[].class);
+    query.setParameter("displayName", pattern);
+    query.setMaxResults(limit);
+    return query.getResultList()
+                .stream()
+                .filter(row -> StringUtils.containsIgnoreCase((String) row[1], text))
+                .map(row -> (String) row[0])
+                .toList();
   }
 
   public SpaceEntity getSpaceByGroupId(String groupId) {
