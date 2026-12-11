@@ -1219,6 +1219,40 @@ public interface SpaceService {
   }
 
   /**
+   * Gives the groups whose members a viewer's users lists are limited to: the
+   * users directory, its online list, its export and its advanced search. A
+   * guest, that is a member of the {@code /platform/externals} group who is not
+   * an administrator, lists only the members of the spaces they are a member
+   * of:
+   * <ol>
+   * <li>internal viewer, or administrator (an external one included):
+   * {@code null}, the viewer is unrestricted and the requested spaces and
+   * groups apply as they are;</li>
+   * <li>guest who requests neither spaces nor groups: the groups of every
+   * space they are a member of;</li>
+   * <li>guest who requests spaces or groups: the groups of the spaces they are
+   * a member of that the request names, by space technical identifier or by
+   * group identifier. A space they are not a member of, and a group that is
+   * not the group of one of their spaces, are dropped silently;</li>
+   * <li>viewer whose identity cannot be resolved, an unknown or a deleted user
+   * included: an empty list, since such a viewer must not be treated as an
+   * internal one.</li>
+   * </ol>
+   * An empty list means that nothing is left to list: the caller returns an
+   * empty result, never a search without group.
+   *
+   * @param viewerUsername The remote user Id of the user listing the users
+   * @param spaceIds The requested spaces technical identifiers, may be null
+   * @param groupIds The requested groups identifiers, may be null
+   * @return {@code null} when the viewer is unrestricted, else the {@link List}
+   *         of the groups identifiers the viewer's users lists are limited to,
+   *         empty when nothing is left
+   */
+  default List<String> getUsersListGroupIds(String viewerUsername, List<Long> spaceIds, List<String> groupIds) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
    * Gets a {@link List} of Space technical identifiers where the user has the
    * "member" role.
    *
