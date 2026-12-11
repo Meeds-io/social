@@ -23,7 +23,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,6 +32,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -513,74 +513,17 @@ public class PeopleDirectoryService {
                                                                       .filter(StringUtils::isNotBlank)
                                                                       .limit(MAX_GROUPS)
                                                                       .collect(Collectors.toSet());
-    boolean administrator = isAdministrator(username);
-    Collection<Group> candidates = administrator ? getAllGroups()
-                                                 : getManagedGroupIds(username).stream()
-                                                                               .map(this::findGroup)
-                                                                               .filter(Objects::nonNull)
-                                                                               .toList();
-    Set<String> spaceGroupIdsByName;
-    if (text.isEmpty()) {
-      spaceGroupIdsByName = Collections.emptySet();
-    } else if (administrator) {
-      spaceGroupIdsByName = new HashSet<>(spaceService.getSpaceGroupIdsByDisplayName(text));
-    } else {
-      spaceGroupIdsByName = getSpaceGroupIdsByDisplayName(candidates, text);
-    }
-    return candidates.stream()
-                     .filter(Objects::nonNull)
-                     .filter(group -> !excluded.contains(group.getId()))
-                     .filter(group -> matchesGroupQuery(group, text, spaceGroupIdsByName))
-                     .limit(MAX_GROUPS_SUGGESTED)
+    Stream<Group> candidates = isAdministrator(username) ? getAllGroups().stream()
+                                                         : getManagedGroupIds(username).stream()
+                                                                                       .map(this::findGroup)
+                                                                                       .filter(Objects::nonNull);
+    return candidates.filter(group -> !excluded.contains(group.getId()))
                      .map(this::toDirectoryGroup)
+                     .filter(Objects::nonNull)
+                     .filter(group -> StringUtils.containsIgnoreCase(group.label(), text)
+                         || StringUtils.containsIgnoreCase(group.groupId(), text))
+                     .limit(MAX_GROUPS_SUGGESTED)
                      .toList();
-  }
-
-  /**
-   * The space groups among a manager's groups whose space display name
-   * contains the text, ignoring case. The spaces are read through the cached
-   * space by group, so a search costs as many reads as the manager has space
-   * groups, whatever the number of spaces of the platform.
-   */
-  private Set<String> getSpaceGroupIdsByDisplayName(Collection<Group> groups, String text) {
-    return groups.stream()
-                 .map(Group::getId)
-                 .filter(groupId -> StringUtils.startsWith(groupId, SPACE_GROUP_PREFIX))
-                 .filter(groupId -> {
-                   Space space = spaceService.getSpaceByGroupId(groupId);
-                   return space != null && StringUtils.containsIgnoreCase(space.getDisplayName(), text);
-                 })
-                 .collect(Collectors.toSet());
-  }
-
-  /**
-   * Whether the label {@link #toDirectoryGroup} gives a group, or its id,
-   * contains the text, ignoring case, without reading the space of every space
-   * group: a space group is read only when its own label matches and no space
-   * named after the text holds it, to tell a space renamed since from a group
-   * no space holds.
-   *
-   * @param spaceGroupIds the groups of the spaces whose display name contains
-   *          the text
-   */
-  private boolean matchesGroupQuery(Group group, String text, Set<String> spaceGroupIds) {
-    String groupId = group.getId();
-    if (StringUtils.containsIgnoreCase(groupId, text)) {
-      return true;
-    }
-    boolean groupLabelMatches = StringUtils.containsIgnoreCase(StringUtils.firstNonBlank(group.getLabel(),
-                                                                                         group.getGroupName(),
-                                                                                         groupId),
-                                                               text);
-    if (!StringUtils.startsWith(groupId, SPACE_GROUP_PREFIX)) {
-      return groupLabelMatches;
-    } else if (spaceGroupIds.contains(groupId)) {
-      return true;
-    } else if (!groupLabelMatches) {
-      return false;
-    }
-    Space space = spaceService.getSpaceByGroupId(groupId);
-    return space == null || StringUtils.isBlank(space.getDisplayName());
   }
 
   /**

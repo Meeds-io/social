@@ -255,11 +255,6 @@ public class SpaceServiceImpl implements SpaceService, SpaceExtendedPropertiesNo
   }
 
   @Override
-  public List<String> getSpaceGroupIdsByDisplayName(String text) {
-    return spaceStorage.getSpaceGroupIdsByDisplayName(text);
-  }
-
-  @Override
   public Space getSpaceById(long spaceId) {
     return spaceStorage.getSpaceById(spaceId);
   }
