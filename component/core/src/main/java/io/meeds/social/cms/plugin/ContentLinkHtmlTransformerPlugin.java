@@ -59,11 +59,7 @@ public class ContentLinkHtmlTransformerPlugin implements HtmlTransformerPlugin {
 
   private static final String      RESTRICTED_ACCESS_KEY           = "contentLink.restrictedAccess";
 
-  private static final String      NOT_FOUND_ACCESS_KEY            = "contentLink.notFound";
-
   private static final String      RESTRICTED_ACCESS_LABEL         = "(Access is restricted)";
-
-  private static final String      NOT_FOUND_LABEL                 = "(Content has been deleted)";
 
   private static final String      CONTENT_LINK_TAG                =
                                                     "<content-link contenteditable=\"false\" style=\"display: none;\">/%s</content-link>";
@@ -131,7 +127,8 @@ public class ContentLinkHtmlTransformerPlugin implements HtmlTransformerPlugin {
    * reader cannot follow.
    * <p>
    * A system context has no reader: no title is read for it, whatever the
-   * object, and every link is the chip of a link the reader cannot follow.
+   * object, and every link is the chip of a link the reader cannot follow. So is
+   * every link a reader's view of which fails, whatever the failure.
    *
    * @param html the HTML being transformed
    * @param context the transformation context: the reader and the locale
@@ -149,43 +146,35 @@ public class ContentLinkHtmlTransformerPlugin implements HtmlTransformerPlugin {
       if (contentLinkIdentifier == null) {
         html = html.replace(contentLinkTag, "");
       } else if (context.isSystem()) {
-        html = getContentNotFoundHtml(html,
-                                      contentLinkTag,
-                                      contentLinkIdentifier,
-                                      ObjectUtils.firstNonNull(context.getLocale(), ResourceBundleService.DEFAULT_CROWDIN_LOCALE),
-                                      true);
+        html = getRestrictedHtml(html,
+                                 contentLinkTag,
+                                 contentLinkIdentifier,
+                                 ObjectUtils.firstNonNull(context.getLocale(), ResourceBundleService.DEFAULT_CROWDIN_LOCALE));
       } else {
         try {
           ContentLink contentLink = contentLinkService.getLink(contentLinkIdentifier, context.getUsername());
-          if (contentLink != null) {
-            html = html.replace(contentLinkTag,
-                                String.format(CONTENT_LINK_HTML_TAG,
-                                              escapeHtml(StringUtils.defaultIfBlank(contentLink.getUri(), "")),
-                                              contentLink.isDrawer() ? DRAWER_ATTRIBUTE : "",
-                                              contentLink.getObjectType(),
-                                              escapeHtml(contentLink.getObjectId()),
-                                              escapeHtml(StringUtils.defaultIfBlank(contentLink.getIcon(), "")),
-                                              escapeHtml(contentLink.getTitle())));
-          } else {
-            Locale locale = ObjectUtils.firstNonNull(context.getLocale(), ResourceBundleService.DEFAULT_CROWDIN_LOCALE);
-            html = getContentNotFoundHtml(html,
-                                          contentLinkTag,
-                                          contentLinkIdentifier,
-                                          locale,
-                                          false);
-          }
+          html = html.replace(contentLinkTag,
+                              String.format(CONTENT_LINK_HTML_TAG,
+                                            escapeHtml(StringUtils.defaultIfBlank(contentLink.getUri(), "")),
+                                            contentLink.isDrawer() ? DRAWER_ATTRIBUTE : "",
+                                            contentLink.getObjectType(),
+                                            escapeHtml(contentLink.getObjectId()),
+                                            escapeHtml(StringUtils.defaultIfBlank(contentLink.getIcon(), "")),
+                                            escapeHtml(contentLink.getTitle())));
         } catch (Exception e) {
-          Locale locale = ObjectUtils.firstNonNull(context.getLocale(), ResourceBundleService.DEFAULT_CROWDIN_LOCALE);
+          // Whatever the failure, a reader gets the chip of a content it can't
+          // follow: a content the reader may not view and one that doesn't exist
+          // get the same chip, so that it tells nothing of whether the content
+          // exists, and a failing read tells nothing either
           if (!(e instanceof IllegalAccessException) && !(e instanceof ObjectNotFoundException)) {
             LOG.warn("Error while transforming Link '{}'. Remove document reference",
                      contentLinkIdentifier,
                      e);
           }
-          html = getContentNotFoundHtml(html,
-                                        contentLinkTag,
-                                        contentLinkIdentifier,
-                                        locale,
-                                        e instanceof IllegalAccessException);
+          html = getRestrictedHtml(html,
+                                   contentLinkTag,
+                                   contentLinkIdentifier,
+                                   ObjectUtils.firstNonNull(context.getLocale(), ResourceBundleService.DEFAULT_CROWDIN_LOCALE));
         }
       }
     }
@@ -245,25 +234,23 @@ public class ContentLinkHtmlTransformerPlugin implements HtmlTransformerPlugin {
 
   /**
    * Replaces the tag of a link its reader cannot follow: the object is missing,
-   * or the reader may not view it.
+   * the reader may not view it, or there is no reader.
    * <p>
-   * A type whose extension declares a private label renders both cases alike, its
-   * icon and that label, with no link, so the chip tells nothing of the object,
-   * not even whether it exists. Any other type renders the restricted-access or
-   * the deleted-content label.
+   * A type whose extension declares a private label renders every such case
+   * alike, its icon and that label, with no link, and any other type renders the
+   * restricted-access label, so the chip tells nothing of the object, not even
+   * whether it exists.
    *
    * @param html the HTML being transformed
    * @param contentLinkTag the content-link tag to replace
    * @param contentLinkIdentifier the linked object
    * @param locale the reader's locale
-   * @param restricted whether the object exists and the reader may not view it
    * @return the HTML with that tag replaced
    */
-  private String getContentNotFoundHtml(String html,
-                                        String contentLinkTag,
-                                        ContentLinkIdentifier contentLinkIdentifier,
-                                        Locale locale,
-                                        boolean restricted) {
+  private String getRestrictedHtml(String html,
+                                   String contentLinkTag,
+                                   ContentLinkIdentifier contentLinkIdentifier,
+                                   Locale locale) {
     ContentLinkPlugin plugin = contentLinkPluginService.getPlugin(contentLinkIdentifier.getObjectType());
     ContentLinkExtension extension = plugin == null ? null : plugin.getExtension();
     if (extension != null && StringUtils.isNotBlank(extension.getPrivateTitleKey())) {
@@ -281,7 +268,7 @@ public class ContentLinkHtmlTransformerPlugin implements HtmlTransformerPlugin {
                                       contentLinkIdentifier.getObjectType(),
                                       escapeHtml(contentLinkIdentifier.getObjectId()),
                                       escapeHtml(icon),
-                                      escapeHtml(restricted ? getRestrictedAccessLabel(locale) : getNotFoundLabel(locale))));
+                                      escapeHtml(getRestrictedAccessLabel(locale))));
   }
 
   /**
@@ -376,17 +363,8 @@ public class ContentLinkHtmlTransformerPlugin implements HtmlTransformerPlugin {
     }
   }
 
-  private String getNotFoundLabel(Locale locale) {
-    try {
-      return StringUtils.firstNonBlank(getResourceBundle(locale).getString(NOT_FOUND_ACCESS_KEY),
-                                       NOT_FOUND_LABEL);
-    } catch (Exception e) {
-      return NOT_FOUND_LABEL;
-    }
-  }
-
   /**
-   * The bundle of the generic restricted-access and deleted-content labels.
+   * The bundle of the generic restricted-access label.
    *
    * @param locale the reader's locale
    * @return that bundle in the reader's locale, else in the default one
