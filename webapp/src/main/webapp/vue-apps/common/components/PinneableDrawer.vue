@@ -29,6 +29,7 @@
     :no-external-overlay="docked || standaloneShell || stuckElsewhere"
     :autofocus="autofocus && !docked && !standaloneShell"
     :hide-close="docked || standaloneShell"
+    @opened="onStandaloneOpened"
     @expand-updated="expandState = $event">
     <template v-for="(unusedSlot, name) in $slots" #[name]>
       <slot :name="name"></slot>
@@ -201,6 +202,10 @@ export default {
     // eXo.env.portal.appPlacements is not reactive, a computed reading it
     // would be evaluated once and cached forever
     payload: null,
+    // the element of the page this application is shown in, re-read at each opening and when the page announces a new
+    // one: a page may show it inside one of its elements rather than as the whole page
+    // (eXo.env.portal.standaloneAppContainers, not reactive either)
+    standaloneContainer: null,
   }),
   computed: {
     standalone() {
@@ -210,10 +215,10 @@ export default {
       return (this.$vuetify?.breakpoint?.width || 0) >= (this.$vuetify?.breakpoint?.thresholds?.lg || 1264);
     },
     standaloneShell() {
-      return this.standalone && !this.noDock;
+      return (this.standalone || !!this.standaloneContainer) && !this.noDock;
     },
     docked() {
-      return !this.noDock && !!this.stuckSide && this.stuckAllowed;
+      return !this.noDock && !!this.stuckSide && this.stuckAllowed && !this.standaloneContainer;
     },
     stuckElsewhere() {
       return this.noDock && !!this.stuckSide && this.stuckAllowed;
@@ -228,7 +233,7 @@ export default {
       return !!this.$vuetify?.breakpoint?.smAndDown;
     },
     displayPlacementMenu() {
-      return !this.isMobile && !this.standalone && !this.placementDisabled && (this.canStick || this.canDetach);
+      return !this.isMobile && !this.standalone && !this.standaloneContainer && !this.placementDisabled && (this.canStick || this.canDetach);
     },
     expandIcon() {
       return this.expandState && 'fas fa-compress-alt' || 'fas fa-expand-alt';
@@ -260,12 +265,15 @@ export default {
     document.addEventListener('extension-Drawer-placementProvider-updated', this.resolveProvider);
     document.addEventListener('app-placement-changed', this.refreshPlacementState);
     document.addEventListener('page-layout-rendered', this.onPageLayoutRendered);
+    document.addEventListener('standalone-app-container-updated', this.onStandaloneContainerUpdated);
     this.resolveProvider();
+    this.refreshStandaloneContainer();
   },
   beforeDestroy() {
     document.removeEventListener('extension-Drawer-placementProvider-updated', this.resolveProvider);
     document.removeEventListener('app-placement-changed', this.refreshPlacementState);
     document.removeEventListener('page-layout-rendered', this.onPageLayoutRendered);
+    document.removeEventListener('standalone-app-container-updated', this.onStandaloneContainerUpdated);
     this.undock();
   },
   methods: {
@@ -409,6 +417,46 @@ export default {
         anchor.classList.remove('stuck-app-panel');
       }
     },
+    // A page showing a standalone application inside one of its elements, rather than as the whole page, names that
+    // element before opening it: the shell is moved there at each opening, the element being rendered again since
+    refreshStandaloneContainer() {
+      const standaloneContainer = this.appName && window.eXo?.env?.portal?.standaloneAppContainers?.[this.appName] || null;
+      const changed = standaloneContainer !== this.standaloneContainer;
+      this.standaloneContainer = standaloneContainer;
+      return changed;
+    },
+    onStandaloneContainerUpdated(event) {
+      if (!this.appName || event?.detail !== this.appName) {
+        return;
+      }
+      this.refreshStandaloneContainer();
+      if (this.isOpened()) {
+        // an opened drawer is not opened again by its application: it moves to the new element once the shell is rendered
+        this.$nextTick().then(this.embedStandalone);
+      }
+    },
+    onStandaloneOpened() {
+      // an opening the wrapper does not run, through v-model, reads the element too
+      if (this.refreshStandaloneContainer()) {
+        this.$nextTick().then(this.embedStandalone);
+      } else {
+        this.embedStandalone();
+      }
+    },
+    embedStandalone() {
+      const container = this.standaloneShell && this.standaloneContainer && document.querySelector(this.standaloneContainer);
+      const drawerElement = this.$refs.drawer?.$el;
+      if (!container || !drawerElement) {
+        return;
+      }
+      if (drawerElement.parentElement !== container) {
+        container.appendChild(drawerElement);
+      }
+      // the element owns its geometry and its stacking context, as a docking anchor does: the shell only neutralizes
+      // the positioning and the elevation of a drawer
+      drawerElement.style.setProperty('position', 'relative', 'important');
+      drawerElement.style.setProperty('box-shadow', 'none', 'important');
+    },
     stickTo(side) {
       if (this.$refs.drawer?.drawer) {
         this.$refs.drawer.close();
@@ -430,6 +478,14 @@ export default {
       }}));
     },
     open(...args) {
+      if (this.refreshStandaloneContainer()) {
+        // the shell is attached, or undocked, by the next rendering: it opens once rendered
+        return this.$nextTick().then(() => this.openShell(...args));
+      }
+      return this.openShell(...args);
+    },
+    openShell(...args) {
+      this.embedStandalone();
       return this.$refs.drawer?.open?.(...args);
     },
     close(...args) {
