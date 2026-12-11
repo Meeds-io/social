@@ -140,8 +140,10 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.exoplatform.services.organization.idm.cache.CacheableUserHandlerImpl;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.exoplatform.social.rest.api.EntityBuilder;
+import org.exoplatform.social.rest.api.RestUtils;
 import org.exoplatform.social.rest.entity.OnboardingEmailEntity;
 import org.exoplatform.portal.Constants;
 import org.exoplatform.ws.frameworks.cometd.ContinuationService;
@@ -2600,6 +2602,55 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   }
 
   /**
+   * The sessions are ended under the login as the account stores it, on both
+   * endpoints, whatever the spelling the request names the account by, and the
+   * account's own change keeps the session of its request
+   */
+  public void testEmailChangeEndsTheSessionsUnderTheLoginAsStored() throws Exception {
+    registerUserRestAnswering("John", "john");
+    startSessionAs("John");
+    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class, CALLS_REAL_METHODS)) {
+      restUtils.when(() -> RestUtils.getUserIdentity("John"))
+               .thenAnswer(invocation -> identityManager.getOrCreateUserIdentity("john"));
+      changeEmailOnBothEndpoints("John", "john.new@platform.com", "john.other@platform.com");
+    }
+    verify(sessionRevocationService, times(2)).revokeSessions("john", "MockSessionId");
+    verifyNoMoreInteractions(sessionRevocationService);
+  }
+
+  /**
+   * A change an administrator makes on another account keeps none of its
+   * sessions, whichever session the administrator's request holds, on both
+   * endpoints; so does a change made by an administrator whose own account is
+   * not stored
+   */
+  public void testEmailChangeOfAnotherAccountKeepsNoSession() throws Exception {
+    startSessionAs("root", true);
+    changeEmailOnBothEndpoints("mary", "mary.new@platform.com", "mary.other@platform.com");
+    verify(sessionRevocationService, times(2)).revokeSessions("mary", null);
+    verifyNoMoreInteractions(sessionRevocationService);
+
+    registerUserRestAnswering("ghost", null);
+    startSessionAs("ghost", true);
+    changeEmailOnBothEndpoints("john", "john.new@platform.com", "john.other@platform.com");
+    verify(sessionRevocationService, times(2)).revokeSessions("john", null);
+    verifyNoMoreInteractions(sessionRevocationService);
+  }
+
+  /**
+   * An administrator who changes the email of the account they sign in with
+   * keeps the session of their request, the two logins being compared as
+   * stored, however the caller's login is spelled
+   */
+  public void testEmailChangeOfTheOwnAccountByAnAdministratorKeepsTheSession() throws Exception {
+    registerUserRestAnswering("John", "john");
+    startSessionAs("John", true);
+    changeEmailOnBothEndpoints("john", "john.new@platform.com", "john.other@platform.com");
+    verify(sessionRevocationService, times(2)).revokeSessions("john", "MockSessionId");
+    verifyNoMoreInteractions(sessionRevocationService);
+  }
+
+  /**
    * A failure while ending the other sessions does not turn the change into an
    * error, on both endpoints: the new address is stored, both codes are still
    * consumed and the former address is still told of the change
@@ -2744,6 +2795,27 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     verify(emailChangeOtpPlugin, never()).generateOtpCode(anyString(), any(), any());
     verifyNoInteractions(remindPasswordTokenService, onboardingTokenService, cookieTokenService, sessionRevocationService);
     assertEquals(formerEmail, identityManager.getOrCreateUserIdentity("john").getProfile().getEmail());
+  }
+
+  /**
+   * Changes the email of an account through the single property endpoint, then
+   * through the profile endpoint, as the user of the current session, naming
+   * the account as given
+   */
+  private void changeEmailOnBothEndpoints(String account, String firstEmail, String secondEmail) throws Exception {
+    MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+    formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+    ContainerResponse response = service("PATCH",
+                                         getURLResource("users/" + account),
+                                         "",
+                                         formHeaders,
+                                         ("name=email&value=" + firstEmail + "&otpCode=123&currentOtpCode=777").getBytes());
+    assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+
+    JSONObject data = new JSONObject();
+    data.put(ProfileEntity.EMAIL, secondEmail);
+    response = getResponse("PATCH", "/v1/social/users/" + account + "/profile?otpCode=456&currentOtpCode=888", data.toString());
+    assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
   }
 
   /**
@@ -3400,10 +3472,16 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   }
 
   private void registerUserRestWith(PasswordRecoveryService recoveryService, OrganizationService orgService) throws Exception {
+    registerUserRestWith(recoveryService, orgService, identityManager);
+  }
+
+  private void registerUserRestWith(PasswordRecoveryService recoveryService,
+                                    OrganizationService orgService,
+                                    IdentityManager identities) throws Exception {
     removeResource(UserRest.class);
     registry(new UserRest(userACL,
                           orgService,
-                          identityManager,
+                          identities,
                           relationshipManager,
                           userStateService,
                           spaceService,
@@ -3421,6 +3499,32 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                           cookieTokenService,
                           remindPasswordTokenService,
                           onboardingTokenService));
+  }
+
+  /**
+   * Registers the endpoints over an organization and an identity manager that
+   * answer a login under another spelling than the stored one with the account
+   * stored under the stored login, as the stores that compare logins ignoring
+   * their case do (the test database compares them exactly), or that store no
+   * account under the login asked.
+   *
+   * @param askedLogin the login the organization is asked for
+   * @param storedLogin the login of the account the organization answers with,
+   *          or null when it stores no account under the login asked
+   */
+  private void registerUserRestAnswering(String askedLogin, String storedLogin) throws Exception {
+    UserHandler realHandler = organizationService.getUserHandler();
+    UserHandler answeringHandler = spy(realHandler);
+    User storedUser = storedLogin == null ? null : realHandler.findUserByName(storedLogin, UserStatus.ANY);
+    doReturn(storedUser).when(answeringHandler).findUserByName(eq(askedLogin), any(UserStatus.class));
+    OrganizationService answeringService = mock(OrganizationService.class);
+    when(answeringService.getUserHandler()).thenReturn(answeringHandler);
+    IdentityManager answeringIdentityManager = spy(identityManager);
+    if (storedLogin != null) {
+      doAnswer(invocation -> identityManager.getOrCreateUserIdentity(storedLogin)).when(answeringIdentityManager)
+                                                                                 .getOrCreateUserIdentity(askedLogin);
+    }
+    registerUserRestWith(passwordRecoveryService, answeringService, answeringIdentityManager);
   }
 
   private void createFormSetting(String name, Consumer<ProfilePropertySetting> configurer) throws Exception {
