@@ -231,7 +231,7 @@ export default {
       return !!this.$vuetify?.breakpoint?.smAndDown;
     },
     displayPlacementMenu() {
-      return !this.isMobile && !this.standalone && !this.placementDisabled && (this.canStick || this.canDetach);
+      return !this.isMobile && !this.standalone && !this.standaloneContainer && !this.placementDisabled && (this.canStick || this.canDetach);
     },
     expandIcon() {
       return this.expandState && 'fas fa-compress-alt' || 'fas fa-expand-alt';
