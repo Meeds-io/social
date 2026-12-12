@@ -109,6 +109,7 @@ import org.exoplatform.social.core.jpa.storage.dao.jpa.ProfilePropertyOptionDAO;
 import org.exoplatform.social.core.jpa.storage.dao.jpa.ProfilePropertySettingDAO;
 import org.exoplatform.social.core.storage.api.IdentityStorage;
 import org.exoplatform.social.core.service.LinkProvider;
+import org.exoplatform.services.security.ConversationRegistry;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.IdentityRegistry;
 import org.exoplatform.services.security.MembershipEntry;
@@ -228,6 +229,8 @@ public class UserRestResourcesTest extends AbstractResourceTest {
 
   private Set<String>                  aclSessionUsers             = new HashSet<>();
 
+  private Set<String>                  externalsSessionUsers       = new HashSet<>();
+
   private UserAccountConfirmationSettings confirmationSettings;
 
   private ProfilePropertyService       profilePropertyServiceSpy;
@@ -319,19 +322,22 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   }
 
   public void tearDown() throws Exception {
-    clearAclSessionUsers();
-    getContainer().unregisterComponent(UserAccountConfirmationSettings.class);
-    confirmedSessionUser = null;
-    Identity mary = identityManager.getOrCreateUserIdentity("mary");
-    if (mary != null && mary.getProfile().getProperty(CONTACT_LINES) != null) {
-      mary.getProfile().removeProperty(CONTACT_LINES);
-      identityManager.updateProfile(mary.getProfile());
+    try {
+      clearAclSessionUsers();
+    } finally {
+      getContainer().unregisterComponent(UserAccountConfirmationSettings.class);
+      confirmedSessionUser = null;
+      Identity mary = identityManager.getOrCreateUserIdentity("mary");
+      if (mary != null && mary.getProfile().getProperty(CONTACT_LINES) != null) {
+        mary.getProfile().removeProperty(CONTACT_LINES);
+        identityManager.updateProfile(mary.getProfile());
+      }
+      super.tearDown();
+      for (ProfilePropertySetting propertySetting : tearDownProfilePropertyList) {
+        profilePropertyService.deleteProfilePropertySetting(propertySetting.getId());
+      }
+      removeResource(UserRest.class);
     }
-    super.tearDown();
-    for (ProfilePropertySetting propertySetting : tearDownProfilePropertyList) {
-      profilePropertyService.deleteProfilePropertySetting(propertySetting.getId());
-    }
-    removeResource(UserRest.class);
   }
 
   public void testGetAllUsers() throws Exception {
@@ -4759,6 +4765,29 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   }
 
   /**
+   * The identity registry drops a user's identity when the user's spaces or
+   * memberships change, once at once and once more ten seconds later (from a
+   * thread of its own, while another test runs): a guest whose identity it
+   * drops stays a guest, as the identity built again from the organization
+   * is a guest too
+   */
+  public void testGuestStaysAGuestWhenTheirIdentityIsDroppedFromTheRegistry() throws Exception {
+    Space spaceA = createSpaceWithMembers(1, "mary", "john");
+    createSpaceWithMembers(2, "demo");
+    IdentityManager searchIdentityManager = registerUserRestWithMockedSearch(relationshipManager);
+    try {
+      startGuestSessionAs("mary");
+      getContainer().getComponentInstanceOfType(ConversationRegistry.class).invalidateUser("mary");
+      assertNull(getContainer().getComponentInstanceOfType(IdentityRegistry.class).getIdentity("mary"));
+      assertEquals(List.of(spaceA.getGroupId()), getAdvancedFilterSearchFilter(searchIdentityManager, "mary").getGroupIds());
+      assertEquals(List.of(spaceA.getGroupId()),
+                   getSearchFilter(searchIdentityManager, "users?limit=10&offset=0", "mary").getGroupIds());
+    } finally {
+      endSession();
+    }
+  }
+
+  /**
    * An internal user and an administrator, even one who is also a member of
    * the externals group, keep their lists: no group filter is added
    */
@@ -5076,7 +5105,7 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     return exportFilter.getValue();
   }
 
-  private void startGuestSessionAs(String user) {
+  private void startGuestSessionAs(String user) throws Exception {
     startAclSessionAs(user,
                       Set.of(new MembershipEntry("/platform/users", "*"),
                              new MembershipEntry(SpaceUtils.PLATFORM_EXTERNALS_GROUP, "*")));
@@ -5085,10 +5114,24 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   /**
    * Starts a session whose identity is also the user's ACL identity, from which
    * the space service tells a guest, until the next session or the end of the
-   * test
+   * test.
+   * <p>
+   * The identity registry drops a user's identity whenever the user's spaces or
+   * memberships change, at once and once more ten seconds later, from a thread
+   * of its own that runs while whichever test is running then. The ACL identity
+   * is built again from the organization when that happens, so the
+   * organization holds the externals membership of the session's user too:
+   * the identity built again is the same guest.
    */
-  private void startAclSessionAs(String user, Set<MembershipEntry> memberships) {
+  private void startAclSessionAs(String user, Set<MembershipEntry> memberships) throws Exception {
     startSessionAs(user, memberships);
+    if (memberships.stream().anyMatch(membership -> SpaceUtils.PLATFORM_EXTERNALS_GROUP.equals(membership.getGroup()))
+        && organizationService.getMembershipHandler()
+                              .findMembershipsByUserAndGroup(user, SpaceUtils.PLATFORM_EXTERNALS_GROUP)
+                              .isEmpty()) {
+      TestAccountKindPlugin.linkMembership(organizationService, user, "member", SpaceUtils.PLATFORM_EXTERNALS_GROUP);
+      externalsSessionUsers.add(user);
+    }
     getContainer().getComponentInstanceOfType(IdentityRegistry.class).register(ConversationState.getCurrent().getIdentity());
     aclSessionUsers.add(user);
   }
@@ -5101,8 +5144,17 @@ public class UserRestResourcesTest extends AbstractResourceTest {
 
   private void clearAclSessionUsers() {
     IdentityRegistry identityRegistry = getContainer().getComponentInstanceOfType(IdentityRegistry.class);
-    aclSessionUsers.forEach(identityRegistry::unregister);
-    aclSessionUsers.clear();
+    try {
+      for (String user : externalsSessionUsers) {
+        TestAccountKindPlugin.removeMemberships(organizationService, user, SpaceUtils.PLATFORM_EXTERNALS_GROUP);
+      }
+    } catch (Exception e) {
+      throw new IllegalStateException("Cannot remove the externals membership of an ACL session user", e);
+    } finally {
+      externalsSessionUsers.clear();
+      aclSessionUsers.forEach(identityRegistry::unregister);
+      aclSessionUsers.clear();
+    }
   }
 
   private Space createSpaceWithMembers(int number, String... members) throws Exception {
