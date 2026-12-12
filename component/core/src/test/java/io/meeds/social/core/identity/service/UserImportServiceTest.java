@@ -30,14 +30,17 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
@@ -45,6 +48,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
@@ -63,6 +67,7 @@ import org.junit.runner.RunWith;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.mockito.junit.MockitoRule;
@@ -70,6 +75,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.utils.ListAccess;
+import org.exoplatform.container.ExoContainer;
+import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.container.component.RequestLifeCycle;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.organization.Group;
 import org.exoplatform.services.organization.GroupHandler;
@@ -94,6 +102,7 @@ import org.exoplatform.upload.UploadService;
 import org.exoplatform.web.login.recovery.PasswordRecoveryService;
 import org.exoplatform.web.security.security.CookieTokenService;
 
+import io.meeds.portal.security.service.SessionRevocationService;
 import io.meeds.social.core.identity.model.UserImportResult;
 import io.meeds.social.core.identity.plugin.AccountKindPlugin;
 
@@ -103,9 +112,21 @@ import lombok.SneakyThrows;
 @RunWith(MockitoJUnitRunner.Silent.class)
 public class UserImportServiceTest {
 
+  private static final String     END_SESSIONS  = "sessions";
+
+  private static final String     COMMIT_EVENT  = "commit";
+
+  private static final String     WRITE_EVENT   = "write";
+
   private static final String     UPLOAD_ID     = "id";
 
   private static final String     NOT_FOUND_ID  = "x";
+
+  private static final String     KEPT_SESSION  = "browser-session";
+
+  private static final String     ROOT_GIVEN    = "ROOT";
+
+  private static final String     ROOT_STORED   = "Root";
 
   private static final String     COMPANY_VALUE = "ACME";
 
@@ -177,6 +198,9 @@ public class UserImportServiceTest {
 
   @Mock
   private CookieTokenService      cookieTokenService;
+
+  @Mock
+  private SessionRevocationService sessionRevocationService;
 
   @InjectMocks
   private UserImportService       service;
@@ -398,6 +422,205 @@ public class UserImportServiceTest {
   }
 
   /**
+   * A line that gives an existing account another email ends every session
+   * of the account, none kept, once the new email is saved and the links and
+   * tokens are ended; the login is the stored one
+   */
+  @Test
+  public void testImportUsersEndsEverySessionOfAnAccountWhoseEmailChanges() throws Exception {
+    File f = csv("emailChangeSessions.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
+    User stored = storedAccount("John", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertNull(r.getErrorMessages());
+    InOrder order = inOrder(userHandler, cookieTokenService, sessionRevocationService);
+    order.verify(userHandler).saveUser(argThat(u -> "john.new@ex.com".equals(u.getEmail())), eq(true));
+    order.verify(cookieTokenService).deleteTokensByUsernameAndType("John", CookieTokenService.REMEMBER_ME_TOKEN);
+    order.verify(sessionRevocationService).revokeSessions("John", null);
+    verify(sessionRevocationService, times(1)).revokeSessions(anyString(), any());
+  }
+
+  /**
+   * A line that changes the email of the modifier's own account keeps the
+   * session captured when the import was requested: the modifier is read once
+   * as the organization stores it, the line names the account under another
+   * spelling than the stored one, and the logins are compared as stored
+   */
+  @Test
+  public void testImportUsersKeepsTheCapturedSessionWhenTheModifierChangesTheirOwnEmail() throws Exception {
+    File f = csv("ownEmailChange.csv", HEADER_LINE_1, "root,Secret123,true,root.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
+    givenTheModifierStoredAsRoot();
+    User rootAccount = storedAccount(ROOT_STORED, "root@ex.com", true);
+    when(userHandler.findUserByName("root", UserStatus.ANY)).thenReturn(rootAccount);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, ROOT_GIVEN, Locale.ENGLISH, URL, KEPT_SESSION);
+
+    assertNull(r.getErrorMessages());
+    verify(userHandler).saveUser(argThat(u -> "root.new@ex.com".equals(u.getEmail())), eq(true));
+    verify(sessionRevocationService).revokeSessions(ROOT_STORED, KEPT_SESSION);
+    verify(sessionRevocationService, times(1)).revokeSessions(anyString(), nullable(String.class));
+  }
+
+  /**
+   * A line that changes the email of another account keeps no session, the
+   * session captured for the modifier staying out of its revocation
+   */
+  @Test
+  public void testImportUsersKeepsNoSessionWhenTheEmailOfAnotherAccountChanges() throws Exception {
+    File f = csv("otherEmailChange.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
+    givenTheModifierStoredAsRoot();
+    User stored = storedAccount("John", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, ROOT_GIVEN, Locale.ENGLISH, URL, KEPT_SESSION);
+
+    assertNull(r.getErrorMessages());
+    verify(sessionRevocationService).revokeSessions("John", null);
+    verify(sessionRevocationService, times(1)).revokeSessions(anyString(), nullable(String.class));
+  }
+
+  /**
+   * The session is kept for the line of the modifier's own account only,
+   * whatever the other lines of the file, and the modifier is read once for
+   * the whole import, not once per line
+   */
+  @Test
+  public void testImportUsersDecidesTheKeptSessionLineByLineFromOneReadOfTheModifier() throws Exception {
+    File f = csv("mixedEmailChanges.csv",
+                 HEADER_LINE_1,
+                 "john,Secret123,true,john.new@ex.com,John,Doe",
+                 "root,Secret123,true,root.new@ex.com,John,Doe",
+                 "mary,Secret123,true,mary.new@ex.com,Mary,Doe");
+    givenAccountsHoldingTheEmail();
+    givenTheModifierStoredAsRoot();
+    User johnAccount = storedAccount("John", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(johnAccount);
+    User rootAccount = storedAccount(ROOT_STORED, "root@ex.com", true);
+    when(userHandler.findUserByName("root", UserStatus.ANY)).thenReturn(rootAccount);
+    User maryAccount = storedAccount("mary", "mary@ex.com", true);
+    when(userHandler.findUserByName("mary", UserStatus.ANY)).thenReturn(maryAccount);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, ROOT_GIVEN, Locale.ENGLISH, URL, KEPT_SESSION);
+
+    assertNull(r.getErrorMessages());
+    InOrder order = inOrder(sessionRevocationService);
+    order.verify(sessionRevocationService).revokeSessions("John", null);
+    order.verify(sessionRevocationService).revokeSessions(ROOT_STORED, KEPT_SESSION);
+    order.verify(sessionRevocationService).revokeSessions("mary", null);
+    verify(sessionRevocationService, times(3)).revokeSessions(anyString(), nullable(String.class));
+    verify(userHandler, times(1)).findUserByName(ROOT_GIVEN, UserStatus.ANY);
+  }
+
+  /**
+   * A modifier that cannot be read is taken under the login as given: the
+   * import goes on, and the line of the account stored under that very login
+   * keeps the captured session
+   */
+  @Test
+  public void testImportUsersTakesTheModifierAsGivenWhenItCannotBeRead() throws Exception {
+    File f = csv("modifierUnreadable.csv", HEADER_LINE_1, "root,Secret123,true,root.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
+    when(userHandler.findUserByName(ROOT_STORED, UserStatus.ANY)).thenThrow(new IllegalStateException("store down"));
+    User rootAccount = storedAccount(ROOT_STORED, "root@ex.com", true);
+    when(userHandler.findUserByName("root", UserStatus.ANY)).thenReturn(rootAccount);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, ROOT_STORED, Locale.ENGLISH, URL, KEPT_SESSION);
+
+    assertNull(r.getErrorMessages());
+    verify(userHandler).saveUser(argThat(u -> "root.new@ex.com".equals(u.getEmail())), eq(true));
+    verify(sessionRevocationService).revokeSessions(ROOT_STORED, KEPT_SESSION);
+  }
+
+  /**
+   * An import with no session captured, none or a blank one, keeps no session
+   * of any account, the modifier's own included
+   */
+  @Test
+  public void testImportUsersKeepsNoSessionWhenNoneWasCaptured() throws Exception {
+    givenAccountsHoldingTheEmail();
+    givenTheModifierStoredAsRoot();
+    User rootAccount = storedAccount(ROOT_STORED, "root@ex.com", true);
+    when(userHandler.findUserByName("root", UserStatus.ANY)).thenReturn(rootAccount);
+    File f = csv("ownEmailChangeNoSession.csv", HEADER_LINE_1, "root,Secret123,true,root.new@ex.com,John,Doe");
+
+    service.importUsers(f.getAbsolutePath(), new UserImportResult(), ROOT_GIVEN, Locale.ENGLISH, URL);
+    service.importUsers(f.getAbsolutePath(), new UserImportResult(), ROOT_GIVEN, Locale.ENGLISH, URL, null);
+    service.importUsers(f.getAbsolutePath(), new UserImportResult(), ROOT_GIVEN, Locale.ENGLISH, URL, " ");
+
+    verify(sessionRevocationService, times(3)).revokeSessions(ROOT_STORED, null);
+    verify(sessionRevocationService, times(3)).revokeSessions(anyString(), nullable(String.class));
+  }
+
+  /**
+   * An import requested with a session, synchronous or in the background,
+   * hands it to the lines: the session of the modifier goes on in both, the
+   * background one running after the request that captured it, so that the
+   * id may name a session that has ended since. The five-argument entry
+   * point keeps none.
+   */
+  @Test
+  public void testImportUsersHandsTheCapturedSessionToTheLinesOnBothPaths() throws Exception {
+    File f = csv("ownEmailChangeEntryPoints.csv", HEADER_LINE_1, "root,Secret123,true,root.new@ex.com,John,Doe");
+    when(uploadResource.getStoreLocation()).thenReturn(f.getAbsolutePath());
+    when(uploadService.getUploadResource("entry")).thenReturn(uploadResource);
+    givenAccountsHoldingTheEmail();
+    givenTheModifierStoredAsRoot();
+    User rootAccount = storedAccount(ROOT_STORED, "root@ex.com", true);
+    when(userHandler.findUserByName("root", UserStatus.ANY)).thenReturn(rootAccount);
+    // The transactional wrapper of the background path is woven: the aspect
+    // finds a container bound to the thread through the stubbed context, so
+    // that the wrapper runs as it does in the container
+    try (MockedStatic<ExoContainerContext> context = mockStatic(ExoContainerContext.class);
+         MockedStatic<RequestLifeCycle> lifeCycle = mockStatic(RequestLifeCycle.class)) {
+      context.when(ExoContainerContext::getCurrentContainer).thenReturn(mock(ExoContainer.class));
+
+      service.importUsers("entry", ROOT_GIVEN, Locale.ENGLISH, URL, true, KEPT_SESSION);
+      verify(sessionRevocationService, times(1)).revokeSessions(ROOT_STORED, KEPT_SESSION);
+
+      service.importUsers("entry", ROOT_GIVEN, Locale.ENGLISH, URL, false, "background-session");
+      verify(sessionRevocationService, times(1)).revokeSessions(ROOT_STORED, "background-session");
+
+      service.importUsers("entry", ROOT_GIVEN, Locale.ENGLISH, URL, true);
+      service.importUsers("entry", ROOT_GIVEN, Locale.ENGLISH, URL, false);
+    }
+    verify(sessionRevocationService, times(2)).revokeSessions(ROOT_STORED, null);
+    verify(sessionRevocationService, times(4)).revokeSessions(anyString(), nullable(String.class));
+  }
+
+  /**
+   * A sessions revocation that fails is logged and does not fail the import
+   * of the line: the account stays saved with its new email, its links and
+   * tokens end, and its profile is still updated
+   */
+  @Test
+  public void testImportUsersGoesOnWhenTheSessionsRevocationFails() throws Exception {
+    File f = csv("revocationFails.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
+    User stored = storedAccount("john", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+    doThrow(new IllegalStateException("sessions store down")).when(sessionRevocationService).revokeSessions("john", null);
+
+    UserImportResult r = new UserImportResult();
+    service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+
+    assertNull(r.getErrorMessages());
+    verify(userHandler).saveUser(argThat(u -> "john.new@ex.com".equals(u.getEmail())), eq(true));
+    verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.REMEMBER_ME_TOKEN);
+    verify(sessionRevocationService).revokeSessions("john", null);
+    verify(identityManager, atLeastOnce()).updateProfile(any(Profile.class), eq(TEST_USER_2), eq(true));
+  }
+
+  /**
    * A line that keeps the stored email deletes nothing, and the account is
    * saved as before
    */
@@ -414,6 +637,7 @@ public class UserImportServiceTest {
     verify(userHandler).saveUser(argThat(u -> "Johnny".equals(u.getFirstName())), eq(true));
     verify(userHandler, never()).findUsersByQuery(any(Query.class), any());
     verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+    verifyNoInteractions(sessionRevocationService);
   }
 
   /**
@@ -431,6 +655,7 @@ public class UserImportServiceTest {
     assertTrue(r.getErrorMessages().containsKey("john"));
     verify(userHandler, never()).saveUser(any(User.class), anyBoolean());
     verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+    verifyNoInteractions(sessionRevocationService);
   }
 
   /**
@@ -477,6 +702,69 @@ public class UserImportServiceTest {
     verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.FORGOT_PASSWORD_TOKEN);
     verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.ONBOARD_TOKEN);
     verify(cookieTokenService).deleteTokensByUsernameAndType("john", CookieTokenService.REMEMBER_ME_TOKEN);
+    verify(sessionRevocationService).revokeSessions("john", null);
+  }
+
+  /**
+   * The links, tokens and sessions of an account whose email changes end after
+   * the write and after the commit that follows it, in that order
+   */
+  @Test
+  public void testImportUsersEndsTheLinksAndSessionsAfterTheCommit() throws Exception {
+    File f = csv("emailChangeOrder.csv", HEADER_LINE_1, "john,Secret123,true,john.new@ex.com,John,Doe");
+    givenAccountsHoldingTheEmail();
+    User stored = storedAccount("John", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+    List<String> events = recordWriteAndEnds();
+
+    UserImportResult r = new UserImportResult();
+    try (MockedStatic<RequestLifeCycle> lifeCycle = mockStatic(RequestLifeCycle.class)) {
+      lifeCycle.when(() -> RequestLifeCycle.restartTransaction()).thenAnswer(invocation -> {
+        events.add(COMMIT_EVENT);
+        return null;
+      });
+      service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+    }
+
+    assertNull(r.getErrorMessages());
+    assertEquals(expectedEventsOfAnEmailChange(), events.stream().limit(expectedEventsOfAnEmailChange().size()).toList());
+  }
+
+  /**
+   * A commit that fails, after the write of an account whose email changes,
+   * does not keep the links, tokens and sessions of the account from ending:
+   * they end once, after the commit, in the same order, and the import goes
+   * on with the next line
+   */
+  @Test
+  public void testImportUsersEndsTheLinksAndSessionsWhenTheCommitFails() throws Exception {
+    File f = csv("emailChangeCommitFails.csv",
+                 HEADER_LINE_1,
+                 "john,Secret123,true,john.new@ex.com,John,Doe",
+                 "mary,Secret123,true,mary@ex.com,Mary,Doe");
+    givenAccountsHoldingTheEmail();
+    User stored = storedAccount("John", "john@ex.com", true);
+    when(userHandler.findUserByName("john", UserStatus.ANY)).thenReturn(stored);
+    User secondStored = storedAccount("mary", "mary@ex.com", true);
+    when(userHandler.findUserByName("mary", UserStatus.ANY)).thenReturn(secondStored);
+    List<String> events = recordWriteAndEnds();
+
+    UserImportResult r = new UserImportResult();
+    try (MockedStatic<RequestLifeCycle> lifeCycle = mockStatic(RequestLifeCycle.class)) {
+      lifeCycle.when(() -> RequestLifeCycle.restartTransaction()).thenAnswer(invocation -> {
+        events.add(COMMIT_EVENT);
+        throw new IllegalStateException("restart failed");
+      }).thenAnswer(invocation -> {
+        events.add(COMMIT_EVENT);
+        return null;
+      });
+      service.importUsers(f.getAbsolutePath(), r, TEST_USER_2, Locale.ENGLISH, URL);
+    }
+
+    assertEquals(expectedEventsOfAnEmailChange(), events.stream().limit(expectedEventsOfAnEmailChange().size()).toList());
+    verify(cookieTokenService, times(3)).deleteTokensByUsernameAndType(eq("John"), anyString());
+    verify(sessionRevocationService, times(1)).revokeSessions("John", null);
+    verify(userHandler).saveUser(argThat(u -> "mary@ex.com".equals(u.getEmail())), eq(true));
   }
 
   /**
@@ -501,6 +789,7 @@ public class UserImportServiceTest {
     verify(identityManager, never()).updateProfile(any(Profile.class), anyString(), anyBoolean());
     verify(membershipHandler, never()).linkMembership(any(User.class), any(Group.class), any(), anyBoolean());
     verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+    verifyNoInteractions(sessionRevocationService);
   }
 
   /**
@@ -539,6 +828,7 @@ public class UserImportServiceTest {
     verify(userHandler).saveUser(argThat(u -> "Johnny".equals(u.getFirstName())), eq(true));
     verify(userHandler, never()).findUsersByQuery(any(Query.class), any());
     verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+    verifyNoInteractions(sessionRevocationService);
   }
 
   /**
@@ -562,6 +852,7 @@ public class UserImportServiceTest {
     verify(identityManager, never()).updateProfile(any(Profile.class), anyString(), anyBoolean());
     verify(membershipHandler, never()).linkMembership(any(User.class), any(Group.class), any(), anyBoolean());
     verify(cookieTokenService, never()).deleteTokensByUsernameAndType(anyString(), anyString());
+    verifyNoInteractions(sessionRevocationService);
   }
 
   /**
@@ -614,6 +905,44 @@ public class UserImportServiceTest {
     Qualifier qualifier = UserImportService.class.getDeclaredField("cookieTokenService").getAnnotation(Qualifier.class);
     assertNotNull(qualifier);
     assertEquals(CookieTokenService.class.getName(), qualifier.value());
+  }
+
+  /**
+   * Records, in the order they happen, the write of the account and the
+   * deletions and revocation that end its links, tokens and sessions
+   */
+  private List<String> recordWriteAndEnds() throws Exception {
+    List<String> events = new ArrayList<>();
+    doAnswer(invocation -> {
+      events.add(WRITE_EVENT);
+      return null;
+    }).when(userHandler).saveUser(any(User.class), eq(true));
+    doAnswer(invocation -> {
+      events.add("links:" + invocation.getArgument(1));
+      return null;
+    }).when(cookieTokenService).deleteTokensByUsernameAndType(anyString(), anyString());
+    doAnswer(invocation -> {
+      events.add(END_SESSIONS);
+      return null;
+    }).when(sessionRevocationService).revokeSessions(anyString(), any());
+    return events;
+  }
+
+  private List<String> expectedEventsOfAnEmailChange() {
+    return List.of(WRITE_EVENT,
+                   COMMIT_EVENT,
+                   "links:" + CookieTokenService.FORGOT_PASSWORD_TOKEN,
+                   "links:" + CookieTokenService.ONBOARD_TOKEN,
+                   "links:" + CookieTokenService.REMEMBER_ME_TOKEN,
+                   END_SESSIONS);
+  }
+
+  /**
+   * The modifier of the import, authenticated as "ROOT", is stored as "Root"
+   */
+  private void givenTheModifierStoredAsRoot() throws Exception {
+    User rootAccount = storedAccount(ROOT_STORED, "root@ex.com", true);
+    when(userHandler.findUserByName(ROOT_GIVEN, UserStatus.ANY)).thenReturn(rootAccount);
   }
 
   /**
