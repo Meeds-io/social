@@ -30,6 +30,7 @@
     :autofocus="autofocus && !docked && !standaloneShell"
     :hide-close="docked || standaloneShell"
     @opened="onStandaloneOpened"
+    @closed="onStandaloneClosed"
     @expand-updated="expandState = $event">
     <template v-for="(unusedSlot, name) in $slots" #[name]>
       <slot :name="name"></slot>
@@ -441,6 +442,15 @@ export default {
         this.$nextTick().then(this.embedStandalone);
       } else {
         this.embedStandalone();
+      }
+    },
+    onStandaloneClosed() {
+      // a standalone shell has no close action: an application closes it after an action or on Escape. The event
+      // goes out in the next task, once the application's own 'closed' handlers have reset it, for the page that
+      // shows it to open it again
+      if (this.standaloneShell) {
+        const appName = this.appName;
+        window.setTimeout(() => document.dispatchEvent(new CustomEvent('standalone-app-closed', {detail: appName})));
       }
     },
     embedStandalone() {
