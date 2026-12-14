@@ -23,6 +23,7 @@ import static org.exoplatform.social.core.space.SpaceUtils.EVERYONE;
 import static org.exoplatform.social.core.space.SpaceUtils.INTERNAL;
 import static org.exoplatform.social.core.space.SpaceUtils.MANAGER;
 import static org.exoplatform.social.core.space.SpaceUtils.MEMBER;
+import static org.exoplatform.social.core.space.SpaceUtils.PLATFORM_EXTERNALS_GROUP;
 import static org.exoplatform.social.core.space.SpaceUtils.PLATFORM_PUBLISHER_GROUP;
 import static org.exoplatform.social.core.space.SpaceUtils.PLATFORM_USERS_GROUP;
 import static org.exoplatform.social.core.space.SpaceUtils.PUBLISHER;
@@ -449,6 +450,31 @@ public class SpaceServiceImpl implements SpaceService {
                                                      viewerUsername,
                                                      profileOwnerUsername));
     }
+  }
+
+  @Override
+  public List<String> getUsersListGroupIds(String viewerUsername, List<Long> spaceIds, List<String> groupIds) {
+    Identity viewerIdentity = StringUtils.isBlank(viewerUsername) ? null : identityManager.getOrCreateUserIdentity(viewerUsername);
+    org.exoplatform.services.security.Identity viewerAclIdentity = viewerIdentity == null || viewerIdentity.isDeleted() ? null :
+                                                                                                                         userAcl.getUserIdentity(viewerUsername);
+    if (viewerAclIdentity == null) {
+      // An unknown or deleted viewer must not be treated as an internal one
+      return Collections.emptyList();
+    }
+    if (!viewerAclIdentity.isMemberOf(PLATFORM_EXTERNALS_GROUP) || userAcl.isAdministrator(viewerAclIdentity)) {
+      // Unrestricted viewer: the documented contract of the method is null
+      return null; // NOSONAR
+    }
+    boolean requested = CollectionUtils.isNotEmpty(spaceIds) || CollectionUtils.isNotEmpty(groupIds);
+    return getMemberSpacesIds(viewerUsername, 0, -1).stream()
+                                                    .map(this::getSpaceById)
+                                                    .filter(Objects::nonNull)
+                                                    .filter(space -> !requested
+                                                                     || (spaceIds != null
+                                                                         && spaceIds.contains(Long.valueOf(space.getId())))
+                                                                     || (groupIds != null && groupIds.contains(space.getGroupId())))
+                                                    .map(Space::getGroupId)
+                                                    .toList();
   }
 
   /**

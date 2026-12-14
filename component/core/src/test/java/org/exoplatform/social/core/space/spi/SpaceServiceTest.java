@@ -34,6 +34,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import io.meeds.social.space.invitation.model.SpaceInvitationLink;
@@ -47,6 +48,7 @@ import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.persistence.impl.GenericDAOJPAImpl;
 import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.organization.Group;
 import org.exoplatform.services.organization.GroupHandler;
 import org.exoplatform.services.organization.Membership;
@@ -57,6 +59,7 @@ import org.exoplatform.services.organization.User;
 import org.exoplatform.services.organization.UserHandler;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.IdentityConstants;
+import org.exoplatform.services.security.IdentityRegistry;
 import org.exoplatform.services.security.MembershipEntry;
 import org.exoplatform.social.common.Utils;
 import org.exoplatform.social.core.binding.model.GroupSpaceBinding;
@@ -2561,6 +2564,184 @@ public class SpaceServiceTest extends AbstractCoreTest {
     assertEquals(Type.USER_JOINED_BY_INVITATION_LINK, listener.getEvents().getFirst());
   }
 
+  public void testGetUsersListGroupIdsLeavesInternalUsersUnrestricted() {
+    Space space = createSpace("internalListSpace", MARY_NAME);
+    resetAclIdentity(MARY_NAME);
+
+    assertNull(spaceService.getUsersListGroupIds(MARY_NAME, null, null));
+    assertNull(spaceService.getUsersListGroupIds(MARY_NAME,
+                                                 List.of(Long.valueOf(space.getId())),
+                                                 List.of(SpaceUtils.PLATFORM_USERS_GROUP)));
+  }
+
+  public void testGetUsersListGroupIdsLeavesAdministratorsUnrestricted() {
+    Space space = createSpace("adminListSpace", JOHN_NAME);
+    resetAclIdentity(JOHN_NAME);
+
+    assertNull(spaceService.getUsersListGroupIds(JOHN_NAME, null, null));
+    assertNull(spaceService.getUsersListGroupIds(JOHN_NAME, List.of(Long.valueOf(space.getId())), null));
+  }
+
+  @SneakyThrows
+  public void testGetUsersListGroupIdsLeavesExternalAdministratorsUnrestricted() {
+    Space space = createSpace("externalAdminListSpace", MARY_NAME);
+    spaceService.addMember(space, EXTERNAL_USER_NAME);
+    organizationService.getMembershipHandler()
+                       .linkMembership(organizationService.getUserHandler().findUserByName(EXTERNAL_USER_NAME),
+                                       organizationService.getGroupHandler().findGroupById(PLATFORM_ADMINISTRATORS),
+                                       organizationService.getMembershipTypeHandler().findMembershipType("manager"),
+                                       true);
+    restartTransaction();
+    try {
+      resetAclIdentity(EXTERNAL_USER_NAME);
+      UserACL userAcl = getService(UserACL.class);
+      org.exoplatform.services.security.Identity aclIdentity = userAcl.getUserIdentity(EXTERNAL_USER_NAME);
+      assertTrue(aclIdentity.isMemberOf(SpaceUtils.PLATFORM_EXTERNALS_GROUP));
+      assertTrue(userAcl.isAdministrator(aclIdentity));
+
+      assertNull(spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, null, null));
+    } finally {
+      organizationService.getMembershipHandler()
+                         .findMembershipsByUserAndGroup(EXTERNAL_USER_NAME, PLATFORM_ADMINISTRATORS)
+                         .forEach(this::removeMembership);
+      restartTransaction();
+      resetAclIdentity(EXTERNAL_USER_NAME);
+    }
+  }
+
+  public void testGetUsersListGroupIdsGivesTheGroupsOfTheGuestSpaces() {
+    Space ownSpace = createSpace("guestListSpace", MARY_NAME);
+    Space otherOwnSpace = createSpace("guestOtherListSpace", MARY_NAME);
+    createSpace("guestForeignListSpace", MARY_NAME);
+    spaceService.addMember(ownSpace, EXTERNAL_USER_NAME);
+    spaceService.addMember(otherOwnSpace, EXTERNAL_USER_NAME);
+    resetAclIdentity(EXTERNAL_USER_NAME);
+
+    Set<String> guestGroupIds = Set.of(ownSpace.getGroupId(), otherOwnSpace.getGroupId());
+    assertEquals(guestGroupIds, new HashSet<>(spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, null, null)));
+    assertEquals(guestGroupIds, new HashSet<>(spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, List.of(), List.of())));
+  }
+
+  /**
+   * A space the guest is invited to, or has asked to join, is not one of the
+   * guest's spaces yet: its group is not given when no id is requested, nor
+   * when the request names its space id or its group id. Only the group of
+   * the space the guest is a member of is given, unless the request leaves it
+   * out.
+   */
+  public void testGetUsersListGroupIdsDoesNotGiveTheInvitedAndPendingSpacesOfTheGuest() {
+    Space memberSpace = createSpace("guestMemberOnlyListSpace", MARY_NAME);
+    Space invitedSpace = createSpace("guestInvitedListSpace", MARY_NAME);
+    // A request to join is pending only on a space whose registration is
+    // validation: on an open space it makes the user a member at once
+    Space pendingSpace = createSpace("guestPendingListSpace", MARY_NAME, Space.VALIDATION);
+    spaceService.addMember(memberSpace, EXTERNAL_USER_NAME);
+    spaceService.addInvitedUser(invitedSpace, EXTERNAL_USER_NAME);
+    spaceService.addPendingUser(pendingSpace, EXTERNAL_USER_NAME);
+    resetAclIdentity(EXTERNAL_USER_NAME);
+
+    assertTrue(spaceService.isMember(spaceService.getSpaceById(memberSpace.getId()), EXTERNAL_USER_NAME));
+    Space storedInvitedSpace = spaceService.getSpaceById(invitedSpace.getId());
+    assertTrue(spaceService.isInvitedUser(storedInvitedSpace, EXTERNAL_USER_NAME));
+    assertFalse(spaceService.isMember(storedInvitedSpace, EXTERNAL_USER_NAME));
+    Space storedPendingSpace = spaceService.getSpaceById(pendingSpace.getId());
+    assertTrue(spaceService.isPendingUser(storedPendingSpace, EXTERNAL_USER_NAME));
+    assertFalse(spaceService.isMember(storedPendingSpace, EXTERNAL_USER_NAME));
+
+    List<String> memberGroupIds = List.of(memberSpace.getGroupId());
+    List<Long> notMemberSpaceIds = List.of(Long.valueOf(invitedSpace.getId()), Long.valueOf(pendingSpace.getId()));
+    List<String> notMemberGroupIds = List.of(invitedSpace.getGroupId(), pendingSpace.getGroupId());
+
+    assertEquals(memberGroupIds, spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, null, null));
+    assertEquals(memberGroupIds, spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, List.of(), List.of()));
+
+    // Requested, the invited and the pending spaces leave nothing
+    assertEquals(List.of(), spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, notMemberSpaceIds, null));
+    assertEquals(List.of(), spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, null, notMemberGroupIds));
+    assertEquals(List.of(), spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, notMemberSpaceIds, notMemberGroupIds));
+
+    // Requested with the member space, they leave only the member space
+    List<Long> withMemberSpaceIds = List.of(Long.valueOf(memberSpace.getId()),
+                                            Long.valueOf(invitedSpace.getId()),
+                                            Long.valueOf(pendingSpace.getId()));
+    assertEquals(memberGroupIds, spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, withMemberSpaceIds, null));
+    List<String> withMemberGroupIds = List.of(memberSpace.getGroupId(), invitedSpace.getGroupId(), pendingSpace.getGroupId());
+    assertEquals(memberGroupIds, spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, null, withMemberGroupIds));
+  }
+
+  public void testGetUsersListGroupIdsKeepsTheGuestSpacesTheRequestNames() {
+    Space ownSpace = createSpace("guestNamedListSpace", MARY_NAME);
+    Space otherOwnSpace = createSpace("guestUnnamedListSpace", MARY_NAME);
+    Space foreignSpace = createSpace("guestNamedForeignListSpace", MARY_NAME);
+    spaceService.addMember(ownSpace, EXTERNAL_USER_NAME);
+    spaceService.addMember(otherOwnSpace, EXTERNAL_USER_NAME);
+    resetAclIdentity(EXTERNAL_USER_NAME);
+
+    assertEquals(List.of(ownSpace.getGroupId()),
+                 spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME,
+                                                   List.of(Long.valueOf(ownSpace.getId()),
+                                                           Long.valueOf(foreignSpace.getId())),
+                                                   null));
+    assertEquals(List.of(),
+                 spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, List.of(Long.valueOf(foreignSpace.getId())), null));
+  }
+
+  public void testGetUsersListGroupIdsDropsTheRequestedGroupsOutsideTheGuestSpaces() {
+    Space ownSpace = createSpace("guestGroupListSpace", MARY_NAME);
+    Space otherOwnSpace = createSpace("guestOtherGroupListSpace", MARY_NAME);
+    Space foreignSpace = createSpace("guestForeignGroupListSpace", MARY_NAME);
+    spaceService.addMember(ownSpace, EXTERNAL_USER_NAME);
+    spaceService.addMember(otherOwnSpace, EXTERNAL_USER_NAME);
+    resetAclIdentity(EXTERNAL_USER_NAME);
+
+    assertEquals(List.of(ownSpace.getGroupId()),
+                 spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME,
+                                                   null,
+                                                   List.of(ownSpace.getGroupId(), foreignSpace.getGroupId(), SpaceUtils.PLATFORM_USERS_GROUP)));
+    assertEquals(Set.of(ownSpace.getGroupId(), otherOwnSpace.getGroupId()),
+                 new HashSet<>(spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME,
+                                                                 List.of(Long.valueOf(otherOwnSpace.getId())),
+                                                                 List.of(ownSpace.getGroupId(), SpaceUtils.PLATFORM_USERS_GROUP))));
+  }
+
+  public void testGetUsersListGroupIdsGivesNothingToAGuestInNoSpace() {
+    Space foreignSpace = createSpace("guestlessListSpace", MARY_NAME);
+    resetAclIdentity(EXTERNAL_USER_NAME);
+
+    List<String> groupIds = spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME, null, null);
+    assertNotNull(groupIds);
+    assertTrue(groupIds.isEmpty());
+    assertEquals(List.of(),
+                 spaceService.getUsersListGroupIds(EXTERNAL_USER_NAME,
+                                                   List.of(Long.valueOf(foreignSpace.getId())),
+                                                   List.of(foreignSpace.getGroupId(), SpaceUtils.PLATFORM_USERS_GROUP)));
+    // A viewer whose identity cannot be resolved is not an internal one
+    assertEquals(List.of(), spaceService.getUsersListGroupIds(null, null, null));
+    assertEquals(List.of(), spaceService.getUsersListGroupIds(IdentityConstants.ANONIM, null, null));
+  }
+
+  public void testGetUsersListGroupIdsGivesNothingToAnUnknownOrDeletedViewer() {
+    String unknownUsername = "unknownListViewer";
+    assertNull(identityManager.getOrCreateUserIdentity(unknownUsername));
+    assertEquals(List.of(), spaceService.getUsersListGroupIds(unknownUsername, null, null));
+
+    String deletedUsername = "deletedListViewer";
+    Identity deletedViewer = new Identity(OrganizationIdentityProvider.NAME, deletedUsername);
+    identityStorage.saveIdentity(deletedViewer);
+    identityStorage.hardDeleteIdentity(deletedViewer);
+    restartTransaction();
+    assertTrue(identityManager.getOrCreateUserIdentity(deletedUsername).isDeleted());
+    assertEquals(List.of(), spaceService.getUsersListGroupIds(deletedUsername, null, null));
+  }
+
+  /**
+   * Drops the user's cached ACL identity, so that the next read rebuilds it
+   * from the user's current memberships
+   */
+  private void resetAclIdentity(String username) {
+    getService(IdentityRegistry.class).unregister(username);
+  }
+
   private Space populateData() {
     String spaceDisplayName = SPACE1_DISPLAY_NAME;
     Space space1 = new Space();
@@ -2578,10 +2759,14 @@ public class SpaceServiceTest extends AbstractCoreTest {
   }
 
   private Space createSpace(String spaceName, String username) {
+    return createSpace(spaceName, username, Space.OPEN);
+  }
+
+  private Space createSpace(String spaceName, String username, String registration) {
     Space space = new Space();
     space.setDisplayName(spaceName);
     space.setPrettyName(spaceName);
-    space.setRegistration(Space.OPEN);
+    space.setRegistration(registration);
     space.setDescription("description of space" + spaceName);
     space.setVisibility(Space.PRIVATE);
     return spaceService.createSpace(space, username);

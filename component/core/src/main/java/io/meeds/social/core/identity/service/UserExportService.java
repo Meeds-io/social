@@ -195,6 +195,7 @@ public class UserExportService {
     File file = new File(exportResult.retrieveExportPath());
     Set<String> exportedGroupIds = getExportedGroupIds(exportFilter);
     boolean administrator = isAdministrator(username);
+    String leftOutIdentityId = getLeftOutIdentityId(exportFilter, username);
 
     OutputStream outputStream = new FileOutputStream(file);
     try (PrintWriter writer = new PrintWriter(outputStream, true, StandardCharsets.UTF_8);) {
@@ -207,6 +208,10 @@ public class UserExportService {
           break;
         } else {
           for (Identity identity : identities) {
+            if (leftOutIdentityId != null && leftOutIdentityId.equals(identity.getId())) {
+              // A page keeps its length, which tells whether a next page exists
+              continue;
+            }
             String userName = identity.getRemoteId();
             writer.write(String.format("%s,%s,%s,%s,%s,%s,%s%n",
                                        userName,
@@ -251,12 +256,24 @@ public class UserExportService {
     }
   }
 
+  /**
+   * The identity of the caller who asked to be left out of the export, null
+   * when they did not
+   */
+  private String getLeftOutIdentityId(UserExportFilter exportFilter, String username) {
+    if (!exportFilter.isExcludeCurrentUser()) {
+      return null;
+    }
+    Identity identity = identityManager.getOrCreateUserIdentity(username);
+    return identity == null ? null : identity.getId();
+  }
+
   private ProfileFilter computeFilter(UserExportFilter exportFilter, String username, Identity viewerIdentity) {
     ProfileFilter filter = new ProfileFilter();
     applyGroupIdsFilter(filter, exportFilter, viewerIdentity);
     applySortFilter(filter, exportFilter);
-    applyExcludeCurrentUserFilter(exportFilter, viewerIdentity, filter);
     applyUserPropertiesFilter(filter, exportFilter);
+    applyExcludeCurrentUserFilter(exportFilter, viewerIdentity, filter);
     filter.setSearchHiddenEmail(isAdministrator(username));
     return filter;
   }
@@ -381,7 +398,13 @@ public class UserExportService {
                                              ProfileFilter filter) {
     if (viewerIdentity != null
         && userExportFilter.isExcludeCurrentUser()) {
-      filter.setViewerIdentity(viewerIdentity);
+      if (CollectionUtils.isNotEmpty(filter.getGroupIds()) || StringUtils.isNotBlank(filter.getUserType())) {
+        // No viewer identity is set: the groups and the user type must apply
+        // to the search, and the caller is left out of the exported rows
+        filter.setExcludedIdentityList(Collections.singletonList(viewerIdentity));
+      } else {
+        filter.setViewerIdentity(viewerIdentity);
+      }
     }
   }
 
