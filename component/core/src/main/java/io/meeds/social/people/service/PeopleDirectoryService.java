@@ -23,7 +23,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -481,11 +480,14 @@ public class PeopleDirectoryService {
 
   /**
    * The groups an editor can select for a People Directory window's group
-   * filter: any group for a platform administrator, the groups the editor
-   * manages otherwise, each matched on its label or its id, ignoring case; at
-   * most
-   * {@link #MAX_GROUPS_SUGGESTED}, the groups the drawer already holds left
-   * out before the bound applies.
+   * filter, at most {@link #MAX_GROUPS_SUGGESTED}, the groups the drawer
+   * already holds left out before the bound applies. A platform
+   * administrator's are a bounded page of the store's searches: the groups
+   * whose name contains the text (the store matches no label) and the groups
+   * of the spaces whose display name contains it. A
+   * manager's are the groups the manager manages, matched on their label or
+   * their id, ignoring case. Both are then filtered by
+   * {@link #matchesGroupQuery}.
    *
    * @param pageKey the page resolved from the portal context, may be null
    * @param siteKey the rendering site, may be null
@@ -513,20 +515,17 @@ public class PeopleDirectoryService {
                                                                       .filter(StringUtils::isNotBlank)
                                                                       .limit(MAX_GROUPS)
                                                                       .collect(Collectors.toSet());
-    boolean administrator = isAdministrator(username);
-    Collection<Group> candidates = administrator ? getAllGroups()
-                                                 : getManagedGroupIds(username).stream()
-                                                                               .map(this::findGroup)
-                                                                               .filter(Objects::nonNull)
-                                                                               .toList();
+    Collection<Group> candidates;
     Set<String> spaceGroupIdsByName;
-    if (text.isEmpty()) {
-      spaceGroupIdsByName = Collections.emptySet();
-    } else if (administrator) {
-      spaceGroupIdsByName = new HashSet<>(spaceService.getSpaceGroupIdsByDisplayName(text,
-                                                                                    MAX_GROUPS + MAX_GROUPS_SUGGESTED));
+    if (isAdministrator(username)) {
+      spaceGroupIdsByName = text.isEmpty() ? Collections.emptySet()
+                                           : new LinkedHashSet<>(spaceService.getSpaceGroupIdsByDisplayName(text,
+                                                                                                      MAX_GROUPS
+                                                                                                          + MAX_GROUPS_SUGGESTED));
+      candidates = searchGroups(text, spaceGroupIdsByName);
     } else {
-      spaceGroupIdsByName = getSpaceGroupIdsByDisplayName(candidates, text);
+      candidates = getManagedGroupIds(username).stream().map(this::findGroup).filter(Objects::nonNull).toList();
+      spaceGroupIdsByName = text.isEmpty() ? Collections.emptySet() : getSpaceGroupIdsByDisplayName(candidates, text);
     }
     return candidates.stream()
                      .filter(Objects::nonNull)
@@ -1085,17 +1084,51 @@ public class PeopleDirectoryService {
   }
 
   /**
-   * Every group, for an administrator's search on labels: the store's own
-   * search matches a group's name only.
+   * An administrator's candidate groups, at most
+   * {@code MAX_GROUPS + MAX_GROUPS_SUGGESTED} groups read from the store's
+   * search per keyword, never every group of the platform converted: the
+   * groups whose name contains the text as typed, then those whose name
+   * contains it in lower case, then the groups of the spaces whose display
+   * name contains it that these left out. The store counts the groups a
+   * keyword matches before it reads the first ones. Its name filter is a
+   * database LIKE, so whether a name matches whatever its case depends on the
+   * database's collation: searching both the typed text and its lower case
+   * finds a name typed in its own case, and a lower-case name typed in any
+   * case. The filter escapes nothing: a {@code _}, a {@code %} or a
+   * {@code *} in the text is a wildcard, so a short text holding one may fill
+   * the page with groups {@link #matchesGroupQuery} drops, and miss a group
+   * that holds it beyond the page. The bound leaves room for the groups the
+   * drawer holds and for the ones {@link #matchesGroupQuery} drops.
+   *
+   * @param text the trimmed query, may be empty
+   * @param spaceGroupIds groups of spaces whose display name contains the text
    */
-  private Collection<Group> getAllGroups() {
-    try {
-      Collection<Group> groups = organizationService.getGroupHandler().getAllGroups();
-      return groups == null ? Collections.emptyList() : groups;
-    } catch (Exception e) {
-      LOG.warn("Error while reading the groups", e);
-      return Collections.emptyList();
+  private Collection<Group> searchGroups(String text, Set<String> spaceGroupIds) {
+    Map<String, Group> groups = new LinkedHashMap<>();
+    for (String keyword : new LinkedHashSet<>(List.of(text, text.toLowerCase(Locale.ROOT)))) {
+      try {
+        ListAccess<Group> found = organizationService.getGroupHandler().findGroupsByKeyword(keyword);
+        int size = found == null ? 0 : found.getSize();
+        if (size > 0) {
+          for (Group group : found.load(0, Math.min(size, MAX_GROUPS + MAX_GROUPS_SUGGESTED))) {
+            if (group != null) {
+              groups.putIfAbsent(group.getId(), group);
+            }
+          }
+        }
+      } catch (Exception e) {
+        LOG.warn("Error while searching the groups by the keyword {}", keyword, e);
+      }
     }
+    for (String groupId : spaceGroupIds) {
+      if (!groups.containsKey(groupId)) {
+        Group group = findGroup(groupId);
+        if (group != null) {
+          groups.put(groupId, group);
+        }
+      }
+    }
+    return groups.values();
   }
 
   private PeopleDirectoryGroup toDirectoryGroup(Group group) {
