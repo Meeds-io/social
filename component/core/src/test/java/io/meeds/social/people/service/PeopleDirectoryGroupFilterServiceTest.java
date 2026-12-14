@@ -43,6 +43,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -62,6 +63,7 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import org.exoplatform.commons.utils.ListAccess;
+import org.exoplatform.commons.utils.ListAccessImpl;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.portal.config.UserPortalConfigService;
 import org.exoplatform.portal.config.model.Application;
@@ -170,7 +172,7 @@ public class PeopleDirectoryGroupFilterServiceTest {
   private final Map<String, Identity> identities = new HashMap<>();
 
   /** The space display names by group, as the space search reads them. */
-  private final Map<String, String>   spaceNames = new HashMap<>();
+  private final Map<String, String>   spaceNames = new LinkedHashMap<>();
 
   private Page                    page;
 
@@ -542,7 +544,7 @@ public class PeopleDirectoryGroupFilterServiceTest {
       group(groupId, groupId.substring(14), groupId);
       groups.add(groupHandler.findGroupById(groupId));
     }
-    when(groupHandler.getAllGroups()).thenReturn(groups);
+    searchable(groups);
 
     List<PeopleDirectoryGroup> selectable = peopleDirectoryService.getSelectableGroups(PAGE_KEY,
                                                                                        SITE_KEY,
@@ -561,23 +563,75 @@ public class PeopleDirectoryGroupFilterServiceTest {
   }
 
   @Test
-  public void selectableGroupsOfAnAdministratorAreEveryGroupMatchingItsLabelOrId() throws Exception {
+  public void selectableGroupsOfAnAdministratorAreTheGroupsMatchingTheirNameOrTheirSpaceName() throws Exception {
     when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
-    List<Group> allGroups = new ArrayList<>();
-    for (String groupId : List.of(ADMIN_GROUP, PARIS, LYON, HR)) {
-      allGroups.add(groupHandler.findGroupById(groupId));
-    }
-    when(groupHandler.getAllGroups()).thenReturn(allGroups);
+    searchable(List.of(groupHandler.findGroupById(ADMIN_GROUP),
+                       groupHandler.findGroupById(PARIS),
+                       groupHandler.findGroupById(LYON),
+                       groupHandler.findGroupById(HR)));
 
-    // the label, whatever the name, ignoring case
-    assertEquals(List.of(new PeopleDirectoryGroup(PARIS, "Paris office"), new PeopleDirectoryGroup(LYON, "Lyon office")),
-                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, " OFFICE ", null, ADMIN));
-    assertEquals(List.of(new PeopleDirectoryGroup(ADMIN_GROUP, "Board")),
-                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "board", null, ADMIN));
-    // or the id
+    // the name, as the organization's group search matches it
     assertEquals(List.of(new PeopleDirectoryGroup(HR, "Human resources")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, " HR ", null, ADMIN));
+    // a space's display name, whatever its group's name
+    assertEquals(List.of(new PeopleDirectoryGroup(PARIS, "Paris office"), new PeopleDirectoryGroup(LYON, "Lyon office")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "office", null, ADMIN));
+    // never the label of a group no space holds, nor the rest of its id
+    assertEquals(List.of(),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "board", null, ADMIN));
+    assertEquals(List.of(),
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "/organization", null, ADMIN));
-    verify(groupHandler, never()).findGroupsByKeyword(anyString());
+  }
+
+  @Test
+  public void selectableGroupsOfAnAdministratorMatchAMixedCaseNameTypedInItsCaseOrALowerCaseNameTypedInAnyCase() throws Exception {
+    when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
+    String mixed = "/directoryGroupAbc";
+    group(mixed, "directoryGroupAbc", "directoryGroupAbc");
+    searchable(List.of(groupHandler.findGroupById(mixed), groupHandler.findGroupById(HR)));
+
+    assertEquals(List.of(new PeopleDirectoryGroup(mixed, "directoryGroupAbc")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "directoryGroupAbc", null, ADMIN));
+    assertEquals(List.of(new PeopleDirectoryGroup(mixed, "directoryGroupAbc")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "Group", null, ADMIN));
+    assertEquals(List.of(new PeopleDirectoryGroup(HR, "Human resources")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "Hr", null, ADMIN));
+  }
+
+  /**
+   * The administrator's search converts a bounded page of the store's search,
+   * never every group of the platform: on a platform of some thousand groups,
+   * reading them all took about 25 seconds a keystroke (EXO-93400).
+   */
+  @Test
+  public void selectableGroupsOfAnAdministratorReadABoundedPageOfTheGroupSearch() throws Exception {
+    when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
+    List<Group> groups = new ArrayList<>();
+    for (int i = 0; i < 300; i++) {
+      String groupId = "/organization/team" + i;
+      group(groupId, "team" + i, "Team " + i);
+      groups.add(groupHandler.findGroupById(groupId));
+    }
+    @SuppressWarnings("unchecked")
+    ListAccess<Group> found = mock(ListAccess.class);
+    when(found.getSize()).thenReturn(groups.size());
+    when(found.load(anyInt(), anyInt())).thenAnswer(invocation -> groups.subList(invocation.<Integer> getArgument(0),
+                                                                                  invocation.<Integer> getArgument(0)
+                                                                                      + invocation.<Integer> getArgument(1))
+                                                                        .toArray(new Group[0]));
+    when(groupHandler.findGroupsByKeyword("team")).thenReturn(found);
+
+    List<PeopleDirectoryGroup> selectable = peopleDirectoryService.getSelectableGroups(PAGE_KEY,
+                                                                                       SITE_KEY,
+                                                                                       WINDOW_ID,
+                                                                                       "team",
+                                                                                       null,
+                                                                                       ADMIN);
+
+    assertEquals(IntStream.range(0, 20).mapToObj(i -> "/organization/team" + i).toList(),
+                 selectable.stream().map(PeopleDirectoryGroup::groupId).toList());
+    verify(found).load(0, PeopleDirectoryService.MAX_GROUPS + PeopleDirectoryService.MAX_GROUPS_SUGGESTED);
+    verify(groupHandler, never()).getAllGroups();
   }
 
   @Test
@@ -588,24 +642,22 @@ public class PeopleDirectoryGroupFilterServiceTest {
     group(renamed, "marseille", "Old name");
     space(renamed, "5", "Harbour team");
     group(orphan, "orphan", "Phantom team");
-    List<Group> groups = List.of(groupHandler.findGroupById(renamed), groupHandler.findGroupById(orphan));
-    when(groupHandler.getAllGroups()).thenReturn(groups);
+    searchable(List.of(groupHandler.findGroupById(renamed), groupHandler.findGroupById(orphan)));
 
     // a renamed space is found by its display name, never by its group's old label
     assertEquals(List.of(new PeopleDirectoryGroup(renamed, "Harbour team")),
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "harbour", null, ADMIN));
     assertEquals(List.of(),
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "old", null, ADMIN));
-    // a space group no space holds is found by its group label
-    assertEquals(List.of(new PeopleDirectoryGroup(renamed, "Harbour team"), new PeopleDirectoryGroup(orphan, "Phantom team")),
-                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "team", null, ADMIN));
+    // a space group no space holds is found by its name, and labelled with its group label
+    assertEquals(List.of(new PeopleDirectoryGroup(orphan, "Phantom team")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "orphan", null, ADMIN));
   }
 
   @Test
   public void selectableGroupsOfAnAdministratorSearchTheSpaceNamesWithinTheHeldAndSuggestedBound() throws Exception {
     when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
-    List<Group> groups = List.of(groupHandler.findGroupById(PARIS));
-    when(groupHandler.getAllGroups()).thenReturn(groups);
+    searchable(List.of(groupHandler.findGroupById(PARIS)));
 
     peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "paris", null, ADMIN);
 
@@ -615,23 +667,20 @@ public class PeopleDirectoryGroupFilterServiceTest {
   }
 
   @Test
-  public void selectableGroupsOfAnAdministratorMatchASpaceTheNameSearchMissedOnItsLabelAndCurrentName() throws Exception {
+  public void selectableGroupsOfAnAdministratorMatchASpaceTheSpaceSearchMissedOnItsGroupNameAndCurrentName() throws Exception {
     when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
     String renamed = "/spaces/marseille";
     group(renamed, "marseille", "Old name");
     space(renamed, "5", "Harbour team");
-    List<Group> groups = List.of(groupHandler.findGroupById(PARIS), groupHandler.findGroupById(renamed));
-    when(groupHandler.getAllGroups()).thenReturn(groups);
-    // the bounded or database-collated name search returned neither space
+    searchable(List.of(groupHandler.findGroupById(PARIS), groupHandler.findGroupById(renamed)));
+    // the bounded or database-collated space name search returned neither space
     when(spaceService.getSpaceGroupIdsByDisplayName(anyString(), anyInt())).thenReturn(List.of());
 
-    // a space whose group label and current name both match, and not its id,
-    // is still found
+    // a space whose group name matches is found, labelled with its current name
     assertEquals(List.of(new PeopleDirectoryGroup(PARIS, "Paris office")),
-                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "OFFICE", null, ADMIN));
-    // a space renamed since is not found by its group's old label
-    assertEquals(List.of(),
-                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "old", null, ADMIN));
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "PARIS", null, ADMIN));
+    assertEquals(List.of(new PeopleDirectoryGroup(renamed, "Harbour team")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "marseille", null, ADMIN));
   }
 
   @Test
@@ -644,7 +693,7 @@ public class PeopleDirectoryGroupFilterServiceTest {
       space(groupId, String.valueOf(100 + i), "Team " + i);
       groups.add(groupHandler.findGroupById(groupId));
     }
-    when(groupHandler.getAllGroups()).thenReturn(groups);
+    searchable(groups);
 
     // a query few groups match, the slow case: every space read before the bound
     assertSelectableGroupsReadAtMost20Spaces("team 29",
@@ -841,6 +890,20 @@ public class PeopleDirectoryGroupFilterServiceTest {
     lenient().when(userAcl.getUserIdentity(EXTERNAL)).thenReturn(identity);
     lenient().when(userAcl.isAdministrator(identity)).thenReturn(false);
     return identity;
+  }
+
+  /**
+   * The store's group search over the given groups, as a case-sensitive
+   * database collation answers it: the groups whose name contains the
+   * keyword, in its case.
+   */
+  private void searchable(List<Group> groups) throws Exception {
+    lenient().when(groupHandler.findGroupsByKeyword(anyString()))
+             .thenAnswer(invocation -> new ListAccessImpl<>(Group.class,
+                                                            groups.stream()
+                                                                  .filter(group -> StringUtils.contains(group.getGroupName(),
+                                                                                                        invocation.<String> getArgument(0)))
+                                                                  .toList()));
   }
 
   private void group(String groupId, String name, String label) throws Exception {
