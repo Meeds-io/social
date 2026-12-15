@@ -2798,14 +2798,19 @@ public class UserRest implements ResourceContainer, Startable {
    * write stands. Deletes the password reset links and the onboarding links of
    * the account, and its remember-me tokens, under its login as stored (a
    * password reset deletes the remember-me tokens and the links of its own
-   * type), then commits what the
-   * request wrote and ends the sessions of the account, but the one of the
+   * type), then restarts the transactions of the request, which commits what
+   * the request wrote, and ends the sessions of the account, but the one of the
    * request when the account is the caller's own
    * ({@link #endSessionsOfAccount(HttpServletRequest, String)}), so that every
    * sign-in the former address allowed precedes the revocation; each step that
-   * fails is logged and does not stop the others, but the commit: its failure
-   * ends the sessions all the same, then reaches the caller. Then tells the
-   * former address of the change when the address really changed.
+   * fails is logged and does not stop the others, but a failure to restart the
+   * transactions of the request: it stops neither the end of the sessions, the
+   * consumption of the codes nor the notice to the former address, since the
+   * new address may be stored already, and reaches the caller as it was raised,
+   * a failure of those steps being added to it as suppressed. A failure of the
+   * commit itself does not reach this method: the identity store logs its own
+   * and the request life cycle discards the database one. Then tells the former
+   * address of the change when the address really changed.
    *
    * @param request the request of the change, whose HTTP session is the
    *          browser that made it and is kept when the account is the
@@ -2834,11 +2839,43 @@ public class UserRest implements ResourceContainer, Startable {
     } catch (Exception e) {
       LOG.warn("The remember-me tokens of user {} could not be deleted after the email change", username, e);
     }
+    RuntimeException restartFailure = null;
     try {
       RequestLifeCycle.restartTransaction();
+    } catch (RuntimeException e) {
+      restartFailure = e;
     } finally {
       endSessionsOfAccount(request, storedUsername);
     }
+    try {
+      consumeCodesAndTellFormerAddress(username, formerEmail, email, otpCode, currentOtpCode);
+    } catch (RuntimeException e) {
+      if (restartFailure == null) {
+        throw e;
+      }
+      restartFailure.addSuppressed(e);
+    }
+    if (restartFailure != null) {
+      throw restartFailure;
+    }
+  }
+
+  /**
+   * Consumes both codes of the change, then tells the former address of it
+   * when the address really changed.
+   *
+   * @param username the login of the account
+   * @param formerEmail the address of the account before the change
+   * @param email the address of the account after the change
+   * @param otpCode the code sent to the new address
+   * @param currentOtpCode the code sent to the address of the account before
+   *          the change
+   */
+  private void consumeCodesAndTellFormerAddress(String username,
+                                                String formerEmail,
+                                                String email,
+                                                String otpCode,
+                                                String currentOtpCode) {
     if (!otpService.consumeOtp(username, EmailChangeOtpPlugin.NAME, EmailChangeOtpPlugin.bindCode(otpCode, email))) {
       LOG.warn("The email change code of user {} was consumed by another request, or replaced by a newer code, "
           + "while this change was written", username);
@@ -2859,12 +2896,19 @@ public class UserRest implements ResourceContainer, Startable {
    * Ends the sessions of the account, given its login as stored. The session
    * of the request goes on only when the account is the caller's own, the two
    * logins being compared as stored; a change made on another account keeps
-   * none of its sessions. A failure is logged and does not stop the change.
+   * none of its sessions. A failure is logged and does not stop the change; an
+   * absent service ends no session and is logged as an error.
    */
   private void endSessionsOfAccount(HttpServletRequest request, String storedUsername) {
     try {
+      SessionRevocationService sessionRevocationService = getSessionRevocationService();
+      if (sessionRevocationService == null) {
+        LOG.error("The session revocation service is absent: the sessions of user {} are not ended after the email change",
+                  storedUsername);
+        return;
+      }
       boolean ownAccount = StringUtils.equals(storedUsername, getStoredUsername(getCurrentUser()));
-      getSessionRevocationService().revokeSessions(storedUsername, ownAccount ? getSessionId(request) : null);
+      sessionRevocationService.revokeSessions(storedUsername, ownAccount ? getSessionId(request) : null);
     } catch (Exception e) {
       LOG.warn("The sessions of user {} could not be ended after the email change", storedUsername, e);
     }

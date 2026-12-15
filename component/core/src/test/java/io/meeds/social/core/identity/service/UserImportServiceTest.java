@@ -731,14 +731,14 @@ public class UserImportServiceTest {
   }
 
   /**
-   * A commit that fails, after the write of an account whose email changes,
-   * does not keep the links, tokens and sessions of the account from ending:
-   * they end once, after the commit, in the same order, and the import goes
-   * on with the next line
+   * A failure to restart the transactions of the request, after the write of
+   * an account whose email changes, does not keep the links, tokens and
+   * sessions of the account from ending: they end once, after the restart, in
+   * the same order, and the import goes on with the next line
    */
   @Test
-  public void testImportUsersEndsTheLinksAndSessionsWhenTheCommitFails() throws Exception {
-    File f = csv("emailChangeCommitFails.csv",
+  public void testImportUsersEndsTheLinksAndSessionsWhenTheRestartFails() throws Exception {
+    File f = csv("emailChangeRestartFails.csv",
                  HEADER_LINE_1,
                  "john,Secret123,true,john.new@ex.com,John,Doe",
                  "mary,Secret123,true,mary@ex.com,Mary,Doe");

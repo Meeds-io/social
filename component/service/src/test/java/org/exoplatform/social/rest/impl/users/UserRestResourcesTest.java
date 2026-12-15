@@ -68,6 +68,12 @@ import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.ws.frameworks.cometd.ContinuationService;
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
+import ch.qos.logback.core.read.ListAppender;
 import org.mortbay.cometd.continuation.EXoContinuationBayeux;
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.ObjectAlreadyExistsException;
@@ -143,7 +149,9 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.exoplatform.services.organization.idm.cache.CacheableUserHandlerImpl;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.MockedStatic;
+import org.slf4j.LoggerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.exoplatform.social.rest.api.EntityBuilder;
 import org.exoplatform.social.rest.api.RestUtils;
@@ -2810,10 +2818,11 @@ public class UserRestResourcesTest extends AbstractResourceTest {
   }
 
   /**
-   * A commit that fails still ends the sessions, on both endpoints, and the
-   * failure reaches the caller as a server error
+   * A failure to restart the transactions of the request still ends the
+   * sessions, on both endpoints, and the failure reaches the caller as a server
+   * error
    */
-  public void testTheSessionsEndWhenTheCommitFails() throws Exception {
+  public void testTheSessionsEndWhenTheRestartFails() throws Exception {
     startSessionAs("john");
     MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
     formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
@@ -2832,6 +2841,175 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     }
     verify(sessionRevocationService, times(2)).revokeSessions("john", "MockSessionId");
     verifyNoMoreInteractions(sessionRevocationService);
+  }
+
+  /**
+   * A failure to restart the transactions of the request does not stop the end
+   * of the change, on both endpoints: the sessions end, then each code is
+   * consumed once and the former address is told once, in that order, since
+   * the new address may be stored already; the failure then reaches the caller
+   * as a server error
+   */
+  public void testTheCodesAreConsumedAndTheFormerAddressToldWhenTheRestartFails() throws Exception {
+    EmailChangeOtpPlugin emailChangeOtpPlugin = mockEmailChangeOtpPlugin();
+    startSessionAs("john");
+    String formerEmail = identityManager.getOrCreateUserIdentity("john").getProfile().getEmail();
+    assertNotNull(formerEmail);
+    MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+    formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+    JSONObject data = new JSONObject();
+    data.put(ProfileEntity.EMAIL, "john.other@platform.com");
+    try (MockedStatic<RequestLifeCycle> lifeCycle = mockStatic(RequestLifeCycle.class)) {
+      lifeCycle.when(() -> RequestLifeCycle.restartTransaction()).thenThrow(new IllegalStateException("restart failed"));
+      ContainerResponse response = service("PATCH",
+                                           getURLResource("users/john"),
+                                           "",
+                                           formHeaders,
+                                           "name=email&value=john.new@platform.com&otpCode=123&currentOtpCode=777".getBytes());
+      assertEquals(500, response.getStatus());
+      assertTrue(String.valueOf(response.getEntity()), String.valueOf(response.getEntity()).contains("restart failed"));
+      verify(sessionRevocationService).revokeSessions("john", "MockSessionId");
+      verify(otpService).consumeOtp("john", EmailChangeOtpPlugin.NAME, "123:john.new@platform.com");
+      verify(otpService).consumeOtp("john", "email", "777");
+      verify(emailChangeOtpPlugin).sendChangeNotice("john", formerEmail);
+      InOrder inOrder = inOrder(sessionRevocationService, otpService, emailChangeOtpPlugin);
+      inOrder.verify(sessionRevocationService).revokeSessions("john", "MockSessionId");
+      inOrder.verify(otpService).consumeOtp("john", EmailChangeOtpPlugin.NAME, "123:john.new@platform.com");
+      inOrder.verify(otpService).consumeOtp("john", "email", "777");
+      inOrder.verify(emailChangeOtpPlugin).sendChangeNotice("john", formerEmail);
+
+      response = getResponse("PATCH", "/v1/social/users/john/profile?otpCode=456&currentOtpCode=888", data.toString());
+      assertEquals(500, response.getStatus());
+    }
+    verify(sessionRevocationService, times(2)).revokeSessions("john", "MockSessionId");
+    verify(otpService, times(4)).consumeOtp(anyString(), anyString(), anyString());
+    verify(otpService).consumeOtp("john", EmailChangeOtpPlugin.NAME, "456:john.other@platform.com");
+    verify(otpService).consumeOtp("john", "email", "888");
+    verify(emailChangeOtpPlugin, times(2)).sendChangeNotice(eq("john"), anyString());
+    verify(emailChangeOtpPlugin).sendChangeNotice("john", "john.new@platform.com");
+  }
+
+  /**
+   * A failure while consuming a code after a failure to restart the
+   * transactions of the request does not hide it, on both endpoints: both codes
+   * are still consumed, the sessions have ended, the failure of the restart is
+   * the one the caller gets and the one logged, and the failure of the
+   * consumption is attached to it as suppressed
+   */
+  public void testTheRestartFailureIsTheOneReportedWhenTheCodesConsumptionFailsToo() throws Exception {
+    startSessionAs("john");
+    when(otpService.consumeOtp(eq("john"), eq("email"), anyString())).thenThrow(new IllegalStateException("consumption failed"));
+    MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+    formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+    JSONObject data = new JSONObject();
+    data.put(ProfileEntity.EMAIL, "john.other@platform.com");
+    Logger logger = (Logger) LoggerFactory.getLogger(UserRest.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      try (MockedStatic<RequestLifeCycle> lifeCycle = mockStatic(RequestLifeCycle.class)) {
+        // A new failure for each request: a shared one would collect the
+        // suppressed failures of both
+        lifeCycle.when(() -> RequestLifeCycle.restartTransaction()).thenAnswer(invocation -> {
+          throw new IllegalStateException("restart failed");
+        });
+        ContainerResponse response = service("PATCH",
+                                             getURLResource("users/john"),
+                                             "",
+                                             formHeaders,
+                                             "name=email&value=john.new@platform.com&otpCode=123&currentOtpCode=777".getBytes());
+        assertEquals(500, response.getStatus());
+        String entity = String.valueOf(response.getEntity());
+        assertTrue(entity, entity.contains("restart failed"));
+        assertFalse(entity, entity.contains("consumption failed"));
+        verify(sessionRevocationService).revokeSessions("john", "MockSessionId");
+        verify(otpService).consumeOtp("john", EmailChangeOtpPlugin.NAME, "123:john.new@platform.com");
+        verify(otpService).consumeOtp("john", "email", "777");
+
+        response = getResponse("PATCH", "/v1/social/users/john/profile?otpCode=456&currentOtpCode=888", data.toString());
+        assertEquals(500, response.getStatus());
+      }
+      verify(sessionRevocationService, times(2)).revokeSessions("john", "MockSessionId");
+      verify(otpService).consumeOtp("john", EmailChangeOtpPlugin.NAME, "456:john.other@platform.com");
+      verify(otpService).consumeOtp("john", "email", "888");
+
+      // The profile endpoint logs the failure it answers with
+      List<ILoggingEvent> logged = appender.list.stream()
+                                                .filter(event -> event.getLevel() == Level.ERROR
+                                                    && event.getFormattedMessage().contains("Error updating user"))
+                                                .toList();
+      assertEquals(logged.toString(), 1, logged.size());
+      IThrowableProxy thrown = logged.get(0).getThrowableProxy();
+      assertNotNull(thrown);
+      assertEquals("restart failed", thrown.getMessage());
+      assertEquals(1, thrown.getSuppressed().length);
+      assertEquals("consumption failed", thrown.getSuppressed()[0].getMessage());
+    } finally {
+      logger.detachAppender(appender);
+    }
+  }
+
+  /**
+   * When the transactions of the request restart, a failure while consuming
+   * the codes still reaches the caller as a server error, and the sessions have
+   * ended before the codes are consumed
+   */
+  public void testACodesConsumptionFailureReachesTheCallerWhenTheRestartSucceeds() throws Exception {
+    startSessionAs("john");
+    when(otpService.consumeOtp(anyString(), anyString(), anyString())).thenThrow(new IllegalStateException("consumption failed"));
+    MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+    formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+    ContainerResponse response = service("PATCH",
+                                         getURLResource("users/john"),
+                                         "",
+                                         formHeaders,
+                                         "name=email&value=john.new@platform.com&otpCode=123&currentOtpCode=777".getBytes());
+    assertEquals(500, response.getStatus());
+    String entity = String.valueOf(response.getEntity());
+    assertTrue(entity, entity.contains("consumption failed"));
+    verify(sessionRevocationService).revokeSessions("john", "MockSessionId");
+  }
+
+  /**
+   * A missing session revocation service ends no session and is logged as an
+   * error, on both endpoints, without the failure a call on a missing service
+   * raises; the change itself still completes
+   */
+  public void testEmailChangeLogsAnErrorWhenTheSessionRevocationServiceIsAbsent() throws Exception {
+    getContainer().unregisterComponent(SessionRevocationService.class);
+    Logger logger = (Logger) LoggerFactory.getLogger(UserRest.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      startSessionAs("john");
+      MultivaluedMap<String, String> formHeaders = new MultivaluedMapImpl();
+      formHeaders.putSingle("Content-Type", "application/x-www-form-urlencoded");
+      ContainerResponse response = service("PATCH",
+                                           getURLResource("users/john"),
+                                           "",
+                                           formHeaders,
+                                           "name=email&value=john.new@platform.com&otpCode=123&currentOtpCode=777".getBytes());
+      assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+      assertEquals("john.new@platform.com", identityManager.getOrCreateUserIdentity("john").getProfile().getEmail());
+      JSONObject data = new JSONObject();
+      data.put(ProfileEntity.EMAIL, "john.other@platform.com");
+      response = getResponse("PATCH", "/v1/social/users/john/profile?otpCode=456&currentOtpCode=888", data.toString());
+      assertEquals(String.valueOf(response.getEntity()), 204, response.getStatus());
+      assertEquals("john.other@platform.com", identityManager.getOrCreateUserIdentity("john").getProfile().getEmail());
+
+      List<ILoggingEvent> logged = new ArrayList<>(appender.list);
+      List<ILoggingEvent> errors = logged.stream().filter(event -> event.getLevel() == Level.ERROR).toList();
+      assertEquals(logged.toString(), 2, errors.size());
+      errors.forEach(event -> {
+        assertTrue(event.getFormattedMessage(), event.getFormattedMessage().contains("session revocation service is absent"));
+        assertNull(event.getThrowableProxy());
+      });
+      assertTrue(logged.stream().noneMatch(event -> event.getFormattedMessage().contains("could not be ended")));
+    } finally {
+      logger.detachAppender(appender);
+    }
   }
 
   /**
