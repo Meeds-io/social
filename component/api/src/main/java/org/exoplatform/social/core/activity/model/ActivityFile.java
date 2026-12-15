@@ -21,7 +21,7 @@ package org.exoplatform.social.core.activity.model;
 import java.io.InputStream;
 import java.io.Serializable;
 
-public class ActivityFile implements Serializable {
+public class ActivityFile implements Serializable, Cloneable {
 
   private static final long     serialVersionUID = 5921457669759416662L;
 
@@ -42,6 +42,10 @@ public class ActivityFile implements Serializable {
   private transient InputStream inputStream;
 
   private boolean               deleted;
+
+  private String                spaceId;
+
+  private boolean               keptInsideSpace;
 
   public ActivityFile() {
   }
@@ -203,5 +207,45 @@ public class ActivityFile implements Serializable {
 
   public void setDestinationFolder(String destinationFolder) {
     this.destinationFolder = destinationFolder;
+  }
+
+  /**
+   * @return the technical id of the space whose drive holds the file's
+   *         document, as the activity processor that built the file read it
+   *         from the document's path; null for a document of no space
+   */
+  public String getSpaceId() {
+    return spaceId;
+  }
+
+  public void setSpaceId(String spaceId) {
+    this.spaceId = spaceId;
+  }
+
+  /**
+   * @return true when the space of {@link #getSpaceId()} keeps its documents
+   *         inside, as the REST answer that carries this copy of the file
+   *         decided it; never set on a file the activity cache holds
+   */
+  public boolean isKeptInsideSpace() {
+    return keptInsideSpace;
+  }
+
+  public void setKeptInsideSpace(boolean keptInsideSpace) {
+    this.keptInsideSpace = keptInsideSpace;
+  }
+
+  /**
+   * @return a shallow copy of this file, of the same class and with every
+   *         field, a subclass's included, so that a REST answer can mark its
+   *         copy without writing into the file the activity cache holds
+   */
+  @Override
+  public ActivityFile clone() {
+    try {
+      return (ActivityFile) super.clone();
+    } catch (CloneNotSupportedException e) {
+      throw new IllegalStateException("ActivityFile is Cloneable", e);
+    }
   }
 }
