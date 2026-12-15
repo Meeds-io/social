@@ -563,39 +563,40 @@ public class PeopleDirectoryGroupFilterServiceTest {
   }
 
   @Test
-  public void selectableGroupsOfAnAdministratorAreTheGroupsMatchingTheirNameOrTheirSpaceName() throws Exception {
+  public void selectableGroupsOfAnAdministratorAreTheGroupsMatchingTheirNameTheirLabelOrTheirSpaceName() throws Exception {
     when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
     searchable(List.of(groupHandler.findGroupById(ADMIN_GROUP),
                        groupHandler.findGroupById(PARIS),
                        groupHandler.findGroupById(LYON),
                        groupHandler.findGroupById(HR)));
 
-    // the name, as the organization's group search matches it
+    // the name, ignoring case
     assertEquals(List.of(new PeopleDirectoryGroup(HR, "Human resources")),
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, " HR ", null, ADMIN));
-    // a space's display name, whatever its group's name
+    // the label, whatever the name, ignoring case
     assertEquals(List.of(new PeopleDirectoryGroup(PARIS, "Paris office"), new PeopleDirectoryGroup(LYON, "Lyon office")),
-                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "office", null, ADMIN));
-    // never the label of a group no space holds, nor the rest of its id
-    assertEquals(List.of(),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, " OFFICE ", null, ADMIN));
+    assertEquals(List.of(new PeopleDirectoryGroup(ADMIN_GROUP, "Board")),
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "board", null, ADMIN));
+    // never by its parent group, which the store does not match
     assertEquals(List.of(),
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "/organization", null, ADMIN));
   }
 
+  /**
+   * The store ignores case itself on the shipped configuration, so the text is
+   * searched once, as typed: a second search in lower case would read the
+   * same matches again on each keystroke.
+   */
   @Test
-  public void selectableGroupsOfAnAdministratorMatchAMixedCaseNameTypedInItsCaseOrALowerCaseNameTypedInAnyCase() throws Exception {
+  public void selectableGroupsOfAnAdministratorSearchTheStoreOnceWithTheTypedText() throws Exception {
     when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
-    String mixed = "/directoryGroupAbc";
-    group(mixed, "directoryGroupAbc", "directoryGroupAbc");
-    searchable(List.of(groupHandler.findGroupById(mixed), groupHandler.findGroupById(HR)));
+    searchable(List.of(groupHandler.findGroupById(HR)));
 
-    assertEquals(List.of(new PeopleDirectoryGroup(mixed, "directoryGroupAbc")),
-                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "directoryGroupAbc", null, ADMIN));
-    assertEquals(List.of(new PeopleDirectoryGroup(mixed, "directoryGroupAbc")),
-                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "Group", null, ADMIN));
     assertEquals(List.of(new PeopleDirectoryGroup(HR, "Human resources")),
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "Hr", null, ADMIN));
+    verify(groupHandler).findGroupsByKeyword("Hr");
+    verify(groupHandler, never()).findGroupsByKeyword("hr");
   }
 
   /**
@@ -649,9 +650,10 @@ public class PeopleDirectoryGroupFilterServiceTest {
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "harbour", null, ADMIN));
     assertEquals(List.of(),
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "old", null, ADMIN));
-    // a space group no space holds is found by its name, and labelled with its group label
-    assertEquals(List.of(new PeopleDirectoryGroup(orphan, "Phantom team")),
-                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "orphan", null, ADMIN));
+    // a space group no space holds is found by its group label, before the
+    // groups of the spaces found by name that the store's search left out
+    assertEquals(List.of(new PeopleDirectoryGroup(orphan, "Phantom team"), new PeopleDirectoryGroup(renamed, "Harbour team")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "team", null, ADMIN));
   }
 
   @Test
@@ -667,7 +669,7 @@ public class PeopleDirectoryGroupFilterServiceTest {
   }
 
   @Test
-  public void selectableGroupsOfAnAdministratorMatchASpaceTheSpaceSearchMissedOnItsGroupNameAndCurrentName() throws Exception {
+  public void selectableGroupsOfAnAdministratorMatchASpaceTheNameSearchMissedOnItsLabelAndCurrentName() throws Exception {
     when(userAcl.hasEditPermission(page, identities.get(ADMIN))).thenReturn(true);
     String renamed = "/spaces/marseille";
     group(renamed, "marseille", "Old name");
@@ -676,11 +678,13 @@ public class PeopleDirectoryGroupFilterServiceTest {
     // the bounded or database-collated space name search returned neither space
     when(spaceService.getSpaceGroupIdsByDisplayName(anyString(), anyInt())).thenReturn(List.of());
 
-    // a space whose group name matches is found, labelled with its current name
+    // a space whose group label and current name both match, and not its id,
+    // is still found
     assertEquals(List.of(new PeopleDirectoryGroup(PARIS, "Paris office")),
-                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "PARIS", null, ADMIN));
-    assertEquals(List.of(new PeopleDirectoryGroup(renamed, "Harbour team")),
-                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "marseille", null, ADMIN));
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "OFFICE", null, ADMIN));
+    // a space renamed since is not found by its group's old label
+    assertEquals(List.of(),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "old", null, ADMIN));
   }
 
   @Test
@@ -893,17 +897,21 @@ public class PeopleDirectoryGroupFilterServiceTest {
   }
 
   /**
-   * The store's group search over the given groups, as a case-sensitive
-   * database collation answers it: the groups whose name contains the
-   * keyword, in its case.
+   * The store's group search over the given groups, as the shipped
+   * configuration answers it ({@code exo.idm.search.notCaseSensitive} at
+   * {@code true}): the groups whose name or stored label contains the
+   * keyword, ignoring case.
    */
   private void searchable(List<Group> groups) throws Exception {
     lenient().when(groupHandler.findGroupsByKeyword(anyString()))
-             .thenAnswer(invocation -> new ListAccessImpl<>(Group.class,
-                                                            groups.stream()
-                                                                  .filter(group -> StringUtils.contains(group.getGroupName(),
-                                                                                                        invocation.<String> getArgument(0)))
-                                                                  .toList()));
+             .thenAnswer(invocation -> {
+               String keyword = invocation.getArgument(0);
+               return new ListAccessImpl<>(Group.class,
+                                           groups.stream()
+                                                 .filter(group -> StringUtils.containsIgnoreCase(group.getGroupName(), keyword)
+                                                     || StringUtils.containsIgnoreCase(group.getLabel(), keyword))
+                                                 .toList());
+             });
   }
 
   private void group(String groupId, String name, String label) throws Exception {
