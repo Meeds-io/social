@@ -483,8 +483,8 @@ public class PeopleDirectoryService {
    * filter, at most {@link #MAX_GROUPS_SUGGESTED}, the groups the drawer
    * already holds left out before the bound applies. A platform
    * administrator's are a bounded page of the store's searches: the groups
-   * whose name contains the text (the store matches no label) and the groups
-   * of the spaces whose display name contains it. A
+   * whose name or stored label contains the text, and the groups of the
+   * spaces whose display name contains it (see {@link #searchGroups}). A
    * manager's are the groups the manager manages, matched on their label or
    * their id, ignoring case. Both are then filtered by
    * {@link #matchesGroupQuery}.
@@ -1084,41 +1084,42 @@ public class PeopleDirectoryService {
   }
 
   /**
-   * An administrator's candidate groups, at most
-   * {@code MAX_GROUPS + MAX_GROUPS_SUGGESTED} groups read from the store's
-   * search per keyword, never every group of the platform converted: the
-   * groups whose name contains the text as typed, then those whose name
-   * contains it in lower case, then the groups of the spaces whose display
-   * name contains it that these left out. The store counts the groups a
-   * keyword matches before it reads the first ones. Its name filter is a
-   * database LIKE, so whether a name matches whatever its case depends on the
-   * database's collation: searching both the typed text and its lower case
-   * finds a name typed in its own case, and a lower-case name typed in any
-   * case. The filter escapes nothing: a {@code _}, a {@code %} or a
-   * {@code *} in the text is a wildcard, so a short text holding one may fill
-   * the page with groups {@link #matchesGroupQuery} drops, and miss a group
-   * that holds it beyond the page. The bound leaves room for the groups the
-   * drawer holds and for the ones {@link #matchesGroupQuery} drops.
+   * An administrator's candidate groups: at most
+   * {@code MAX_GROUPS + MAX_GROUPS_SUGGESTED} of the groups the store's
+   * search returns, in no set order, then the groups of the spaces whose
+   * display name contains the text that these left out. The store matches a
+   * group whose name or stored label contains the text, ignoring case unless
+   * {@code exo.idm.search.notCaseSensitive} is {@code false}. To size the page
+   * it reads every group the text matches, without converting them, so an
+   * empty text, which the drawer sends when its field gets the focus, reads
+   * them all; it converts the page only. Its filter escapes nothing: a
+   * {@code _}, a {@code %} or a {@code *} in the text is a wildcard, so a
+   * short text holding one may fill the page with groups
+   * {@link #matchesGroupQuery} drops, and miss a group that holds it beyond
+   * the page. The bound leaves room for the groups the drawer holds and for
+   * the ones {@link #matchesGroupQuery} drops. Unlike a manager's search,
+   * this one does not find a group by its parent group's id, nor a space
+   * template's group by the template's current name when the template was
+   * renamed after its group was created: the store matches the stored label,
+   * while the list shows the template's name.
    *
    * @param text the trimmed query, may be empty
    * @param spaceGroupIds groups of spaces whose display name contains the text
    */
   private Collection<Group> searchGroups(String text, Set<String> spaceGroupIds) {
     Map<String, Group> groups = new LinkedHashMap<>();
-    for (String keyword : new LinkedHashSet<>(List.of(text, text.toLowerCase(Locale.ROOT)))) {
-      try {
-        ListAccess<Group> found = organizationService.getGroupHandler().findGroupsByKeyword(keyword);
-        int size = found == null ? 0 : found.getSize();
-        if (size > 0) {
-          for (Group group : found.load(0, Math.min(size, MAX_GROUPS + MAX_GROUPS_SUGGESTED))) {
-            if (group != null) {
-              groups.putIfAbsent(group.getId(), group);
-            }
+    try {
+      ListAccess<Group> found = organizationService.getGroupHandler().findGroupsByKeyword(text);
+      int size = found == null ? 0 : found.getSize();
+      if (size > 0) {
+        for (Group group : found.load(0, Math.min(size, MAX_GROUPS + MAX_GROUPS_SUGGESTED))) {
+          if (group != null) {
+            groups.putIfAbsent(group.getId(), group);
           }
         }
-      } catch (Exception e) {
-        LOG.warn("Error while searching the groups by the keyword {}", keyword, e);
       }
+    } catch (Exception e) {
+      LOG.warn("Error while searching the groups by the keyword {}", text, e);
     }
     for (String groupId : spaceGroupIds) {
       if (!groups.containsKey(groupId)) {
