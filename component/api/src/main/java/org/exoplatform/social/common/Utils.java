@@ -19,12 +19,20 @@
 package org.exoplatform.social.common;
 
 import java.text.Normalizer;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 
 public class Utils {
 
   private static final String         SIZE_SPLIT_CHAR   = "x";
+
+  private static final String         ADDRESS_SEPARATOR = "-";
+
+  private static final Pattern        COMBINING_MARKS   = Pattern.compile("\\p{M}+");
+
+  private static final Pattern        NOT_ADDRESS_CHARS = Pattern.compile("[^a-z0-9]+");
 
   private Utils() {
     // static class, no need to constructor, thus it's 'private'
@@ -112,6 +120,25 @@ public class Utils {
       }
     }
     return cleanedStr.toString().toLowerCase();
+  }
+
+  /**
+   * Makes the address a link shows from a name: accents removed, lower case,
+   * every run of other characters replaced by one hyphen, none at either end.
+   * "Lettre d'été 2026" gives "lettre-d-ete-2026". The result is not unique:
+   * the caller reads whether it is taken.
+   *
+   * @param  name a name as typed
+   * @return      the address, made of a-z, 0-9 and single hyphens; empty when
+   *              the name is blank or holds no letter or digit the rule keeps
+   */
+  public static String toReadableAddress(String name) {
+    if (StringUtils.isBlank(name)) {
+      return "";
+    }
+    String unaccented = COMBINING_MARKS.matcher(Normalizer.normalize(name, Normalizer.Form.NFD)).replaceAll("");
+    String address = NOT_ADDRESS_CHARS.matcher(unaccented.toLowerCase(Locale.ROOT)).replaceAll(ADDRESS_SEPARATOR);
+    return StringUtils.strip(address, ADDRESS_SEPARATOR);
   }
 
   /**
