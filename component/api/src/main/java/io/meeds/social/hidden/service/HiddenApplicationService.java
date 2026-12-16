@@ -77,6 +77,17 @@ public interface HiddenApplicationService {
   List<HiddenApplication> getHiddenApplications(String username, String language);
 
   /**
+   * Tells whether at least one user hid a window, so that its editor can be
+   * asked whether to show it again to them. It checks nothing: the caller
+   * tells it only to a user who may edit the window.
+   *
+   * @param type application type
+   * @param name window name
+   * @return true when at least one user hid the window
+   */
+  boolean isHiddenByUsers(String type, String name);
+
+  /**
    * Shows a window again to every user who hid it, called when its editor
    * turns its option off. It checks nothing: the caller checks that the user
    * may edit the window.

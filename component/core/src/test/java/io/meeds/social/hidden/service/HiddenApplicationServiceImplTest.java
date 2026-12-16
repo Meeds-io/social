@@ -407,6 +407,20 @@ public class HiddenApplicationServiceImplTest {
   }
 
   @Test
+  public void isHiddenByUsersTellsWhetherAUserHidTheWindow() {
+    assertFalse(hiddenApplicationService.isHiddenByUsers(TYPE, NAME));
+
+    when(settingService.getContextsByTypeAndScopeAndSettingName(Context.USER.getName(),
+                                                                HIDDEN_APPLICATIONS_SCOPE.getName(),
+                                                                HIDDEN_APPLICATIONS_SCOPE.getId(),
+                                                                KEY,
+                                                                0,
+                                                                1)).thenReturn(List.of(Context.USER.id(USERNAME)));
+    assertTrue(hiddenApplicationService.isHiddenByUsers(TYPE, NAME));
+    assertFalse("Another window's choices are not this one's", hiddenApplicationService.isHiddenByUsers(TYPE, "other"));
+  }
+
+  @Test
   public void copyHiddenChoicesOntoTheSameWindowChangesNothing() {
     hiddenApplicationService.copyHiddenChoices(TYPE, NAME, NAME);
     hiddenApplicationService.copyHiddenChoices(TYPE, NAME, " ");
