@@ -126,6 +126,13 @@
 
   <portlet-skin>
     <application-name>social</application-name>
+    <portlet-name>WelcomeMessage</portlet-name>
+    <skin-name>Enterprise</skin-name>
+    <css-path>/skin/css/portlet/WelcomeMessage/Style.css</css-path>
+  </portlet-skin>
+
+  <portlet-skin>
+    <application-name>social</application-name>
     <portlet-name>MembersPortlet</portlet-name>
     <skin-name>Enterprise</skin-name>
     <additional-module>PeopleList</additional-module>
@@ -2394,6 +2401,34 @@
       <script>
         <minify>false</minify>
         <path>/js/parentSpaceListing.bundle.js</path>
+      </script>
+      <depends>
+        <module>commonVueComponents</module>
+      </depends>
+      <depends>
+        <module>vue</module>
+      </depends>
+      <depends>
+        <module>vuetify</module>
+      </depends>
+      <depends>
+        <module>eXoVueI18n</module>
+      </depends>
+      <depends>
+        <module>extensionRegistry</module>
+      </depends>
+      <depends>
+        <module>translationField</module>
+      </depends>
+    </module>
+  </portlet>
+
+  <portlet>
+    <name>WelcomeMessage</name>
+    <module>
+      <script>
+        <minify>false</minify>
+        <path>/js/welcomeMessage.bundle.js</path>
       </script>
       <depends>
         <module>commonVueComponents</module>
