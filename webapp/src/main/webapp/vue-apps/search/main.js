@@ -32,18 +32,44 @@ document.onclick = (event) => {
   }
 };
 
-export async function init(tagName) {
+/**
+ * Opens the search drawer on a search asked by another application of the page
+ *
+ * @param {object} request {term, types, spaceIds}, no type or no space for all
+ * @param {Array} connectors search connectors, for a page without the search button
+ * @returns {Promise<void>} resolved once the drawer was asked to open
+ */
+export async function openSearch(request, connectors) {
+  if (initialized) {
+    document.dispatchEvent(new CustomEvent('search-request', {detail: request}));
+  } else if (document.querySelector(`#${appId}`)) {
+    await init(null, request);
+  } else {
+    const parent = document.createElement('div');
+    parent.id = appId;
+    document.querySelector('#vuetify-apps').appendChild(parent);
+    await Vue.prototype.$utils.importSkin('social', 'Search');
+    await init(null, request, JSON.parse(JSON.stringify(connectors)));
+  }
+}
+
+export async function init(tagName, request, hostedConnectors) {
   if (initialized || !document.querySelector(`#${appId}`)) {
     return;
   }
   initialized = true;
-  const connectors = JSON.parse(document.getElementById('searchConnectorsDefaultValue').value);
-  const skinUrls = JSON.parse(document.getElementById('searchSkinUrlsDefaultValue').value);
+  const connectors = hostedConnectors || JSON.parse(document.getElementById('searchConnectorsDefaultValue').value);
+  const skinUrls = hostedConnectors ? [] : JSON.parse(document.getElementById('searchSkinUrlsDefaultValue').value);
+  if (hostedConnectors) {
+    await importSkins(connectors);
+  }
   await new Promise(resolve => Vue.createApp({
     data: {
       disableAutoSearch: false,
       disablePlaceholder: false,
       tagName,
+      request,
+      buttonHidden: !!hostedConnectors,
       connectors,
       skinUrls,
     },
@@ -70,4 +96,10 @@ export async function init(tagName) {
     i18n: exoi18n.i18n,
   }, `#${appId}`, appName));
   Vue.prototype.$utils.includeExtensions('SearchExtension');
+}
+
+function importSkins(connectors) {
+  return Promise.all(connectors
+    .filter(connector => connector.cssModule?.includes('/'))
+    .map(connector => Vue.prototype.$utils.importSkin(...connector.cssModule.split('/'))));
 }

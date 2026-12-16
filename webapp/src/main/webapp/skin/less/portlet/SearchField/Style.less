@@ -1,0 +1,50 @@
+/**
+
+  This file is part of the Meeds project (https://meeds.io/).
+
+  Copyright (C) 2026 Meeds Association contact@meeds.io
+
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU Lesser General Public
+  License as published by the Free Software Foundation; either
+  version 3 of the License, or (at your option) any later version.
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+  Lesser General Public License for more details.
+  You should have received a copy of the GNU Lesser General Public License
+  along with this program; if not, write to the Free Software Foundation,
+  Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+
+*/
+
+@import "../../variables.less";
+
+.search-field {
+  width: 860px;
+  max-width: 100%;
+  height: 48px;
+  border-radius: 24px;
+  background-color: var(--allPagesSearchFieldBackground, fade(@baseBackgroundDefault, 55%));
+  box-shadow: 0 14px 30px -10px rgba(20, 32, 58, 0.3), 0 3px 8px rgba(20, 32, 58, 0.08);
+  box-sizing: border-box;
+  &:focus-within {
+    outline: 2px solid @primaryColor;
+    outline-offset: 2px;
+  }
+}
+
+input.search-field-input.ignore-vuetify-classes {
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: 0;
+  text-overflow: ellipsis;
+}
+
+.search-field-filters {
+  border-inline-start: 1px solid @greyColor;
+  cursor: help;
+}

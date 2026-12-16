@@ -1351,6 +1351,34 @@
   </portlet>
 
   <portlet>
+    <description>Search field opening the platform search, which can be limited to some spaces and content types</description>
+    <portlet-name>SearchField</portlet-name>
+    <display-name>Search</display-name>
+    <portlet-class>io.meeds.social.portlet.SearchFieldPortlet</portlet-class>
+    <init-param>
+      <name>portlet-view-dispatched-file-path</name>
+      <value>/WEB-INF/jsp/portlet/searchField.jsp</value>
+    </init-param>
+    <init-param>
+      <name>content-type</name>
+      <value>searchField</value>
+    </init-param>
+    <!-- The settings are edited from the application itself, in the page layout editor too -->
+    <init-param>
+      <name>layout-content-editable</name>
+      <value>true</value>
+    </init-param>
+    <supports>
+      <mime-type>text/html</mime-type>
+    </supports>
+    <supported-locale>en</supported-locale>
+    <resource-bundle>locale.portlet.SearchField</resource-bundle>
+    <portlet-info>
+      <title>Search</title>
+    </portlet-info>
+  </portlet>
+
+  <portlet>
     <portlet-name>PlatformName</portlet-name>
     <display-name>Platform Name</display-name>
     <portlet-class>org.exoplatform.commons.api.portlet.GenericDispatchedViewPortlet</portlet-class>

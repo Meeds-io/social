@@ -1,0 +1,113 @@
+/**
+ * This file is part of the Meeds project (https://meeds.io/).
+ *
+ * Copyright (C) 2020 - 2026 Meeds Association contact@meeds.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+ */
+package io.meeds.social.search.model;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+
+import org.apache.commons.lang3.StringUtils;
+
+import io.meeds.social.util.JsonUtils;
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/**
+ * Settings of a Search field window, stored as JSON in its preferences
+ */
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class SearchFieldSettings {
+
+  public static final int     MAX_FILTER_VALUES      = 100;
+
+  public static final int     MAX_PLACEHOLDER_LENGTH = 255;
+
+  private static final String CONTENT_TYPE_PATTERN   = "[\\w.-]{1,100}";
+
+  private static final String LANGUAGE_PATTERN       = "[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*";
+
+  /** Spaces to search in, empty for all */
+  private List<Long>          spaceIds;
+
+  /** Names of the search connectors to search with, empty for all */
+  private List<String>        contentTypes;
+
+  /** Custom placeholder by language, null for the one that follows the filters */
+  private Map<String, String> placeholder;
+
+  private Boolean             showFilterIcon;
+
+  /**
+   * @param json settings as stored or posted, blank for the default ones
+   * @return complete settings, holding only values the portlet can use
+   * @throws IllegalArgumentException when the settings can't be read
+   */
+  public static SearchFieldSettings parse(String json) {
+    SearchFieldSettings settings;
+    try {
+      settings = JsonUtils.fromJsonString(json, SearchFieldSettings.class);
+    } catch (Exception e) {
+      throw new IllegalArgumentException("searchField.settings.invalid", e);
+    }
+    if (settings == null) {
+      settings = new SearchFieldSettings();
+    }
+    return new SearchFieldSettings(normalizeSpaceIds(settings.spaceIds),
+                                   normalizeContentTypes(settings.contentTypes),
+                                   normalizePlaceholder(settings.placeholder),
+                                   !Boolean.FALSE.equals(settings.showFilterIcon));
+  }
+
+  private static List<Long> normalizeSpaceIds(List<Long> spaceIds) {
+    return spaceIds == null ? List.of() :
+                            spaceIds.stream()
+                                    .filter(id -> id != null && id > 0)
+                                    .distinct()
+                                    .limit(MAX_FILTER_VALUES)
+                                    .toList();
+  }
+
+  private static List<String> normalizeContentTypes(List<String> contentTypes) {
+    return contentTypes == null ? List.of() :
+                                contentTypes.stream()
+                                            .filter(Objects::nonNull)
+                                            .filter(type -> type.matches(CONTENT_TYPE_PATTERN))
+                                            .distinct()
+                                            .limit(MAX_FILTER_VALUES)
+                                            .toList();
+  }
+
+  private static Map<String, String> normalizePlaceholder(Map<String, String> placeholder) {
+    Map<String, String> result = new TreeMap<>();
+    if (placeholder != null) {
+      placeholder.forEach((language, label) -> {
+        if (language.matches(LANGUAGE_PATTERN) && StringUtils.isNotBlank(label)) {
+          result.put(language, StringUtils.left(label, MAX_PLACEHOLDER_LENGTH));
+        }
+      });
+    }
+    return result.isEmpty() ? null : result;
+  }
+
+}

@@ -107,6 +107,13 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 <script>
 
 export default {
+  props: {
+    // Whether the space of the page is left out when no space is selected
+    ignoreCurrentSpace: {
+      type: Boolean,
+      default: false,
+    },
+  },
   data() {
     return {
       menu: false,
@@ -174,21 +181,22 @@ export default {
     const search = window.location.search?.substring(1);
     const parameters = new URLSearchParams(search);
     const spaceIds = parameters?.getAll('spaceId') || [];
-    if (!spaceIds.length && spaceId) {
+    if (!spaceIds.length && spaceId && !this.ignoreCurrentSpace) {
       spaceIds.push(spaceId);
     }
     try {
-      await Promise.all(spaceIds.map(id => this.addSpaceIfMember(id)));
+      const spaces = await Promise.all(spaceIds.map(this.getSpaceIfMember));
+      // All at once: each change of the selection runs a search
+      this.selectedSpaces.push(...spaces.filter(Boolean));
     } finally {
       this.initialized = true;
     }
   },
   methods: {
-    async addSpaceIfMember(spaceId) {
-      const space = await this.$spaceService.getSpaceById(spaceId);
-      if (space?.isMember) {
-        this.selectedSpaces.push({ ...space, spaceId: space.id });
-      }
+    getSpaceIfMember(spaceId) {
+      return this.$spaceService.getSpaceById(spaceId)
+        .then(space => space?.isMember && { ...space, spaceId: space.id })
+        .catch(() => null);
     },
     deleteSpace(space) {
       const index = this.selectedSpaces.findIndex( item => space.spaceId === item.spaceId);

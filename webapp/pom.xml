@@ -461,6 +461,7 @@
                 <include>portlet/TopBarMenu/Style.less</include>
                 <include>portlet/VerticalMenu/Style.less</include>
                 <include>portlet/WelcomeMessage/Style.less</include>
+                <include>portlet/SearchField/Style.less</include>
                 <include>common/siteDetails/Style.less</include>
                 <include>portlet/organizational-chart/Style.less</include>
                 <!-- Deprecated Portlets -->

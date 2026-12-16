@@ -1,0 +1,97 @@
+<!--
+
+ This file is part of the Meeds project (https://meeds.io/).
+
+ Copyright (C) 2026 Meeds Association contact@meeds.io
+
+ This program is free software; you can redistribute it and/or
+ modify it under the terms of the GNU Lesser General Public
+ License as published by the Free Software Foundation; either
+ version 3 of the License, or (at your option) any later version.
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ Lesser General Public License for more details.
+
+ You should have received a copy of the GNU Lesser General Public License
+ along with this program; if not, write to the Free Software Foundation,
+ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+
+-->
+<template>
+  <v-app v-if="canView">
+    <v-card
+      class="hover-reveal-parent d-flex align-center justify-center border-box-sizing position-relative application-body pa-5"
+      min-width="100%"
+      max-width="100%"
+      flat>
+      <search-field-box
+        :placeholder="$root.getPlaceholder($root.settings, $root.spaces)"
+        :filters-title="$root.getFiltersTitle($root.settings, $root.spaces)"
+        :loading="opening"
+        @search="openSearch" />
+      <div
+        v-if="$root.canEdit"
+        :class="$vuetify.rtl ? 'l-0' : 'r-0'"
+        class="position-absolute z-index-two t-0 ma-1">
+        <v-btn
+          :title="$t('searchField.settings.edit')"
+          :aria-label="$t('searchField.settings.edit')"
+          class="hover-reveal"
+          small
+          icon
+          @click="openSettings">
+          <v-icon size="18">fa-cog</v-icon>
+        </v-btn>
+      </div>
+    </v-card>
+    <search-field-settings-drawer
+      v-if="settingsDrawer"
+      ref="settingsDrawer" />
+  </v-app>
+</template>
+<script>
+export default {
+  data: () => ({
+    settingsDrawer: false,
+    opening: false,
+  }),
+  computed: {
+    // A visitor may have no content type to search with
+    canView() {
+      return this.$root.canEdit || this.$root.connectors.length > 0;
+    },
+  },
+  mounted() {
+    this.$root.$updateApplicationVisibility(this.canView);
+  },
+  methods: {
+    openSearch(term) {
+      const {spaceIds, contentTypes} = this.$root.settings;
+      const request = {
+        term,
+        types: contentTypes,
+        // Without any space to name, the selected ones still limit the search: it finds nothing
+        spaceIds: this.$root.spaces.length ? this.$root.spaces.map(({id}) => id) : spaceIds.map(String),
+      };
+      this.opening = true;
+      window.require(['PORTLET/social/Search'],
+        app => app.openSearch(request, this.$root.connectors)
+          .catch(this.showError)
+          .finally(() => this.opening = false),
+        () => {
+          this.opening = false;
+          this.showError();
+        });
+    },
+    showError() {
+      this.$root.$emit('alert-message', this.$t('searchField.searchError'), 'error');
+    },
+    async openSettings() {
+      this.settingsDrawer = true;
+      await this.$nextTick();
+      this.$refs.settingsDrawer.open();
+    },
+  },
+};
+</script>

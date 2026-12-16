@@ -21,8 +21,6 @@ import WelcomeMessageContent from './components/WelcomeMessageContent.vue';
 import WelcomeMessageSettingsDrawer from './components/settings/WelcomeMessageSettingsDrawer.vue';
 import WelcomeMessageDeviceOptions from './components/settings/WelcomeMessageDeviceOptions.vue';
 
-import * as welcomeMessageService from './welcomeMessageService.js';
-
 const components = {
   'welcome-message-app': WelcomeMessageApp,
   'welcome-message-content': WelcomeMessageContent,
@@ -32,10 +30,4 @@ const components = {
 
 for (const key in components) {
   Vue.component(key, components[key]);
-}
-
-if (!Vue.prototype.$welcomeMessageService) {
-  window.Object.defineProperty(Vue.prototype, '$welcomeMessageService', {
-    value: welcomeMessageService,
-  });
 }
