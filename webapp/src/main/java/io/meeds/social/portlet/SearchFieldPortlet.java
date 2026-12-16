@@ -110,10 +110,8 @@ public class SearchFieldPortlet extends CMSPortlet {
 
   @Override
   protected void setViewRequestAttributes(String name, RenderRequest request, RenderResponse response) {
-    String username = request.getRemoteUser();
-    request.setAttribute("settings", getSettingsJson(request.getPreferences(), username));
     request.setAttribute("connectors",
-                         JsonUtils.toJsonString(CommonsUtils.getService(SearchService.class).getEnabledConnectors(username)));
+                         JsonUtils.toJsonString(CommonsUtils.getService(SearchService.class).getEnabledConnectors(request.getRemoteUser())));
   }
 
 }

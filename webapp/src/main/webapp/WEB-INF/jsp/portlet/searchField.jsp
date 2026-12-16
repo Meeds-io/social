@@ -1,4 +1,5 @@
 <%@ page import="org.apache.commons.text.StringEscapeUtils" %>
+<%@ page import="io.meeds.social.portlet.SearchFieldPortlet" %>
 <%@ taglib uri="http://java.sun.com/portlet_2_0" prefix="portlet" %>
 <portlet:defineObjects />
 <portlet:actionURL var="saveSettingsUrl" />
@@ -10,6 +11,7 @@
 %>
 <%
   String appId = "searchField" + renderRequest.getWindowID();
+  String settings = SearchFieldPortlet.getSettingsJson(renderRequest.getPreferences(), request.getRemoteUser());
   boolean canEdit = Boolean.TRUE.equals(request.getAttribute("canEdit"));
 %>
 <div class="VuetifyApp">
@@ -18,7 +20,7 @@
     id="<%=appId%>">
     <script type="text/javascript">
       require(['PORTLET/social/SearchField'], app => app.init(<%=scriptString(appId)%>, {
-        ...JSON.parse(<%=scriptString(request.getAttribute("settings"))%>),
+        ...JSON.parse(<%=scriptString(settings)%>),
         connectors: JSON.parse(<%=scriptString(request.getAttribute("connectors"))%>),
         canEdit: <%=canEdit%>,
         saveSettingsUrl: <%=scriptString(saveSettingsUrl)%>,
