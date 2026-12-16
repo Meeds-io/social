@@ -42,7 +42,6 @@ import org.exoplatform.commons.api.settings.data.Context;
 import org.exoplatform.commons.api.settings.data.Scope;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.utils.ExpressionUtil;
-import org.exoplatform.portal.config.UserPortalConfigService;
 import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteKey;
@@ -76,9 +75,6 @@ public class HiddenApplicationServiceImpl implements HiddenApplicationService {
 
   @Autowired
   private LayoutService                           layoutService;
-
-  @Autowired
-  private UserPortalConfigService                 portalConfigService;
 
   @Autowired
   private ResourceBundleManager                   resourceBundleManager;
@@ -247,34 +243,15 @@ public class HiddenApplicationServiceImpl implements HiddenApplicationService {
     // A window with no page reference is not on a page, the shared layout of
     // a site for instance: its plugin answers for it
     if (StringUtils.isNotBlank(application.getPageReference())) {
-      PageKey pageKey = PageKey.parse(application.getPageReference());
-      Page page = layoutService.getPage(pageKey);
-      if (page != null && PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, name)) {
-        application.setPageTitle(page.getTitle());
-        application.setSiteLabel(getSiteLabel(application.getPageReference(), language));
-      } else if (isInSiteLayout(pageKey.getSite(), name)) {
-        application.setPageReference(null);
-      } else {
-        // A setting outlives the window an editor removed from its page
+      Page page = layoutService.getPage(PageKey.parse(application.getPageReference()));
+      // A setting outlives the window an editor removed from its page
+      if (page == null || !PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, name)) {
         return null;
       }
+      application.setPageTitle(page.getTitle());
+      application.setSiteLabel(getSiteLabel(application.getPageReference(), language));
     }
     return application;
-  }
-
-  /**
-   * A window of a site's layout shows on every page of the site, while its
-   * setting records one page, which doesn't hold it. A displayed site shows
-   * with the layout of the meta portal
-   */
-  private boolean isInSiteLayout(SiteKey siteKey, String name) {
-    PortalConfig site = layoutService.getPortalConfig(siteKey);
-    if (site != null && site.isDisplayed()) {
-      site = layoutService.getPortalConfig(SiteKey.portal(portalConfigService.getMetaPortal()));
-    }
-    return site != null
-           && site.getPortalLayout() != null
-           && PageContentBlockUtils.hasWidgetWithSettingName(layoutService, site.getPortalLayout(), name);
   }
 
   private List<String> getHiddenKeys(String username) {

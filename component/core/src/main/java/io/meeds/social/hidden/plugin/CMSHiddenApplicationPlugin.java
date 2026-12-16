@@ -18,18 +18,30 @@
  */
 package io.meeds.social.hidden.plugin;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 
+import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.portal.config.UserPortalConfigService;
+import org.exoplatform.portal.config.model.Page;
+import org.exoplatform.portal.config.model.PortalConfig;
+import org.exoplatform.portal.mop.SiteFilter;
+import org.exoplatform.portal.mop.SiteKey;
+import org.exoplatform.portal.mop.SiteType;
+import org.exoplatform.portal.mop.page.PageKey;
+import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.services.resources.ResourceBundleService;
 import org.exoplatform.services.security.Identity;
 
 import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.cms.utils.PageContentBlockUtils;
 import io.meeds.social.hidden.model.HiddenApplication;
 import io.meeds.social.hidden.service.HiddenApplicationService;
 
@@ -39,8 +51,19 @@ import io.meeds.social.hidden.service.HiddenApplicationService;
  */
 public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlugin {
 
+  private static final int         MAX_SITES = 1000;
+
   @Autowired
   private CMSService               cmsService;
+
+  @Autowired
+  private LayoutService            layoutService;
+
+  @Autowired
+  private UserPortalConfigService  portalConfigService;
+
+  @Autowired
+  private UserACL                  userAcl;
 
   @Autowired
   @Lazy
@@ -56,17 +79,74 @@ public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlu
   @Override
   public HiddenApplication getApplication(String name, String language) {
     CMSSetting setting = cmsService.getSetting(getApplicationType(), name);
-    return setting == null ? null :
-                           new HiddenApplication(getApplicationType(),
-                                                 name,
-                                                 getTitle(language),
-                                                 setting.getPageReference(),
-                                                 hiddenApplicationService.isHideAllowed(getApplicationType(), name));
+    if (setting == null) {
+      return null;
+    }
+    return new HiddenApplication(getApplicationType(),
+                                 name,
+                                 getTitle(language),
+                                 getLayoutSite(setting) == null ? setting.getPageReference() : null,
+                                 hiddenApplicationService.isHideAllowed(getApplicationType(), name));
   }
 
   @Override
   public boolean canView(String name, Identity identity) {
-    return cmsService.hasAccessPermission(identity, getApplicationType(), name);
+    CMSSetting setting = cmsService.getSetting(getApplicationType(), name);
+    PortalConfig layoutSite = setting == null ? null : getLayoutSite(setting);
+    if (layoutSite == null) {
+      return cmsService.hasAccessPermission(identity, getApplicationType(), name);
+    }
+    // The meta portal's layout shows on the displayed sites too
+    return userAcl.hasAccessPermission(layoutSite, identity)
+           || (isMetaPortal(layoutSite)
+               && getDisplayedSites().stream().anyMatch(site -> userAcl.hasAccessPermission(site, identity)));
+  }
+
+  private List<PortalConfig> getDisplayedSites() {
+    SiteFilter filter = new SiteFilter();
+    filter.setSiteType(SiteType.PORTAL);
+    filter.setFilterByDisplayed(true);
+    filter.setDisplayed(true);
+    return layoutService.getSites(filter);
+  }
+
+  /**
+   * @return the site whose layout holds the window, which then shows on every
+   *         page of the site and not only on the one its setting records, null
+   *         for a window of a page
+   */
+  private PortalConfig getLayoutSite(CMSSetting setting) {
+    Page page = layoutService.getPage(PageKey.parse(setting.getPageReference()));
+    if (page != null && PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, setting.getName())) {
+      return null;
+    }
+    SiteKey siteKey = getSiteKey(setting);
+    SiteKey metaSiteKey = SiteKey.portal(portalConfigService.getMetaPortal());
+    PortalConfig site = findLayoutSite(Stream.of(siteKey, metaSiteKey), setting.getName());
+    if (site == null && siteKey.equals(metaSiteKey)) {
+      // A window first rendered in a site's draft records a page of the meta portal, whatever the site
+      site = findLayoutSite(layoutService.getSiteNames(SiteType.PORTAL, 0, MAX_SITES).stream().map(SiteKey::portal),
+                            setting.getName());
+    }
+    return site;
+  }
+
+  private PortalConfig findLayoutSite(Stream<SiteKey> siteKeys, String name) {
+    return siteKeys.map(layoutService::getPortalConfig)
+                   .filter(site -> site != null
+                                   && site.getPortalLayout() != null
+                                   && PageContentBlockUtils.hasWidgetWithSettingName(layoutService, site.getPortalLayout(), name))
+                   .findFirst()
+                   .orElse(null);
+  }
+
+  private SiteKey getSiteKey(CMSSetting setting) {
+    return PageKey.parse(setting.getPageReference()).getSite();
+  }
+
+  private boolean isMetaPortal(PortalConfig site) {
+    return StringUtils.equals(site.getType(), SiteType.PORTAL.getName())
+           && StringUtils.equals(site.getName(), portalConfigService.getMetaPortal());
   }
 
   private String getTitle(String language) {
