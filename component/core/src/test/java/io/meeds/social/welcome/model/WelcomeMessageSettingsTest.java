@@ -47,12 +47,12 @@ class WelcomeMessageSettingsTest {
   void shouldKeepEachDeviceSettingsThroughStorage() {
     WelcomeMessageSettings settings = WelcomeMessageSettings.parse("""
         {
-          "allowHiding": false,
+          "allowHiding": true,
           "desktop": {"showAvatar": false, "avatarSize": 96, "avatarPosition": "before", "showText": false, "text": "welcome", "showFirstName": false},
           "mobile": {"text": "custom", "customText": {"en": "Have a great day", "fr": "Belle journée", "pt_BR": " "}}
         }
         """);
-    assertFalse(settings.getAllowHiding());
+    assertTrue(settings.getAllowHiding());
     assertEquals(new WelcomeMessageDeviceSettings(false, 96, "before", false, "welcome", Map.of(), false), settings.getDesktop());
     assertEquals("custom", settings.getMobile().getText());
     assertEquals(Map.of("en", "Have a great day", "fr", "Belle journée"), settings.getMobile().getCustomText());
@@ -74,7 +74,7 @@ class WelcomeMessageSettingsTest {
     assertEquals(Map.of("en", StringUtils.repeat('a', 255)), settings.getDesktop().getCustomText());
     assertEquals(160, settings.getMobile().getAvatarSize());
     assertEquals("before", settings.getMobile().getAvatarPosition());
-    assertTrue(settings.getAllowHiding());
+    assertFalse(settings.getAllowHiding());
   }
 
   @Test

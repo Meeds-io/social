@@ -40,8 +40,7 @@
         <div class="text-body font-weight-bold text-start mb-2">{{ $t('welcomeMessage.settings.display') }}</div>
         <setting-option
           v-model="settings.allowHiding"
-          :label="$t('welcomeMessage.settings.allowHiding')"
-          :hint="$t('welcomeMessage.settings.allowHiding.hint')" />
+          :label="$t('welcomeMessage.settings.allowHiding')" />
         <welcome-message-device-options
           v-for="device in devices"
           :key="`${device.key}-${version}`"
@@ -108,6 +107,10 @@ export default {
       this.$refs.drawer.close();
     },
     update(device, key, value) {
+      // number-input emits its value when created, which is no change to preview
+      if (this.settings[device][key] === value) {
+        return;
+      }
       this.settings[device] = {...this.settings[device], [key]: value};
       this.previewedDevice = device;
     },
