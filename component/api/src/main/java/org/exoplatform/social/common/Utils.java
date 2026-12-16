@@ -30,7 +30,8 @@ public class Utils {
 
   private static final String         ADDRESS_SEPARATOR = "-";
 
-  private static final Pattern        COMBINING_MARKS   = Pattern.compile("\\p{M}+");
+  /** Combining marks, which carry the accents, and the format characters of Unicode's category Cf, such as the soft hyphen, the zero-width space and the direction marks. */
+  private static final Pattern        MARKS_AND_FORMATS = Pattern.compile("[\\p{M}\\p{Cf}]+");
 
   private static final Pattern        NOT_ADDRESS_CHARS = Pattern.compile("[^a-z0-9]+");
 
@@ -128,9 +129,11 @@ public class Utils {
   }
 
   /**
-   * Makes the address a link shows from a name: accents removed, lower case,
-   * the letters œ, æ, ß, ø, ł and đ written oe, ae, ss, o, l and d, every run
-   * of other characters replaced by one hyphen, none at either end.
+   * Makes the address a link shows from a name: accents and format characters
+   * (Unicode's category Cf: soft hyphen, zero-width space, direction marks…)
+   * removed, lower case, the letters œ, æ, ß, ø, ł and đ written oe, ae, ss,
+   * o, l and d, every run of other characters replaced by one hyphen, none at
+   * either end.
    * "Lettre d'été 2026" gives "lettre-d-ete-2026", "Meilleurs vœux"
    * "meilleurs-voeux". The result is not unique: the caller reads whether it
    * is taken.
@@ -143,7 +146,7 @@ public class Utils {
     if (StringUtils.isBlank(name)) {
       return "";
     }
-    String unaccented = COMBINING_MARKS.matcher(Normalizer.normalize(name, Normalizer.Form.NFD)).replaceAll("");
+    String unaccented = MARKS_AND_FORMATS.matcher(Normalizer.normalize(name, Normalizer.Form.NFD)).replaceAll("");
     String plain = StringUtils.replaceEach(unaccented.toLowerCase(Locale.ROOT), SPECIAL_LETTERS, PLAIN_LETTERS);
     String address = NOT_ADDRESS_CHARS.matcher(plain).replaceAll(ADDRESS_SEPARATOR);
     return StringUtils.strip(address, ADDRESS_SEPARATOR);
