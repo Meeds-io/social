@@ -22,6 +22,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,7 @@ public class SearchFieldSettingsTest {
 
   @Test
   public void shouldSearchEverywhereWhenNoSettingIsStored() {
-    SearchFieldSettings expected = new SearchFieldSettings(List.of(), List.of(), null, true);
+    SearchFieldSettings expected = new SearchFieldSettings(List.of(), List.of(), null, true, false);
     assertEquals(expected, SearchFieldSettings.parse(null));
     assertEquals(expected, SearchFieldSettings.parse(""));
     assertEquals(expected, SearchFieldSettings.parse("{}"));
@@ -49,13 +50,15 @@ public class SearchFieldSettingsTest {
           "spaceIds": [48, 12],
           "contentTypes": ["notes", "news"],
           "placeholder": {"en": "Search HR resources", "fr": "Rechercher dans les ressources RH", "pt_BR": " "},
-          "showFilterIcon": false
+          "showFilterIcon": false,
+          "allowHiding": true
         }
         """);
     assertEquals(List.of(48l, 12l), settings.getSpaceIds());
     assertEquals(List.of("notes", "news"), settings.getContentTypes());
     assertEquals(Map.of("en", "Search HR resources", "fr", "Rechercher dans les ressources RH"), settings.getPlaceholder());
     assertFalse(settings.getShowFilterIcon());
+    assertTrue(settings.getAllowHiding());
     assertEquals(settings, SearchFieldSettings.parse(JsonUtils.toJsonString(settings)));
   }
 
@@ -107,7 +110,7 @@ public class SearchFieldSettingsTest {
   }
 
   private String toJson(List<Long> spaceIds, List<String> contentTypes) {
-    return JsonUtils.toJsonString(new SearchFieldSettings(spaceIds, contentTypes, null, true));
+    return JsonUtils.toJsonString(new SearchFieldSettings(spaceIds, contentTypes, null, true, false));
   }
 
 }

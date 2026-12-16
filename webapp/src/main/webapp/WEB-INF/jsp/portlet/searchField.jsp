@@ -11,8 +11,11 @@
 %>
 <%
   String appId = "searchField" + renderRequest.getWindowID();
-  String settings = SearchFieldPortlet.getSettingsJson(renderRequest.getPreferences(), request.getRemoteUser());
+  String settings = SearchFieldPortlet.getSettingsJson(renderRequest.getPreferences(),
+                                                       (String) request.getAttribute("settingName"),
+                                                       request.getRemoteUser());
   boolean canEdit = Boolean.TRUE.equals(request.getAttribute("canEdit"));
+  boolean hidden = Boolean.TRUE.equals(request.getAttribute("hidden"));
 %>
 <div class="VuetifyApp">
   <div data-app="true"
@@ -23,6 +26,7 @@
         ...JSON.parse(<%=scriptString(settings)%>),
         connectors: JSON.parse(<%=scriptString(request.getAttribute("connectors"))%>),
         canEdit: <%=canEdit%>,
+        hidden: <%=hidden%>,
         saveSettingsUrl: <%=scriptString(saveSettingsUrl)%>,
         settingsUrl: <%=scriptString(settingsUrl)%>,
       }));

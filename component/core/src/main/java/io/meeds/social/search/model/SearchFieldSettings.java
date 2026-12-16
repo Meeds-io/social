@@ -58,6 +58,9 @@ public class SearchFieldSettings {
 
   private Boolean             showFilterIcon;
 
+  /** Whether each user can hide the search for themselves */
+  private Boolean             allowHiding;
+
   /**
    * @param json settings as stored, blank for the default ones
    * @return complete settings, holding only values the portlet can use
@@ -97,7 +100,8 @@ public class SearchFieldSettings {
     return new SearchFieldSettings(normalizeSpaceIds(settings.spaceIds),
                                    normalizeContentTypes(settings.contentTypes),
                                    normalizePlaceholder(settings.placeholder),
-                                   !Boolean.FALSE.equals(settings.showFilterIcon));
+                                   !Boolean.FALSE.equals(settings.showFilterIcon),
+                                   Boolean.TRUE.equals(settings.allowHiding));
   }
 
   private static <T> List<T> limit(List<T> values) {

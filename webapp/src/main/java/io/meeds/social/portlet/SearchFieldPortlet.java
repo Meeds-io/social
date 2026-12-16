@@ -19,7 +19,7 @@
 package io.meeds.social.portlet;
 
 import java.io.IOException;
-import java.util.Map;
+import java.util.List;
 
 import javax.portlet.ActionRequest;
 import javax.portlet.ActionResponse;
@@ -40,6 +40,7 @@ import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.core.search.SearchService;
 import org.exoplatform.social.core.space.spi.SpaceService;
 
+import io.meeds.social.portlet.model.SearchFieldStoredSettings;
 import io.meeds.social.search.model.SearchFieldSettings;
 import io.meeds.social.search.model.SearchFieldSpace;
 import io.meeds.social.util.JsonUtils;
@@ -48,7 +49,7 @@ import io.meeds.social.util.JsonUtils;
  * A search field that opens the platform's search drawer, limited in advance
  * to some spaces and content types
  */
-public class SearchFieldPortlet extends CMSPortlet {
+public class SearchFieldPortlet extends HideableCMSPortlet {
 
   public static final String SETTINGS_PREFERENCE = "settings";
 
@@ -56,25 +57,31 @@ public class SearchFieldPortlet extends CMSPortlet {
 
   /**
    * @param preferences window preferences
+   * @param name setting name of the window
    * @param username current user, null for a visitor
-   * @return JSON of the settings with the selected spaces the user can see,
-   *         the default settings when the stored ones can't be read: an
+   * @return JSON of the name and of the settings, with the selected spaces the
+   *         user can see
+   */
+  public static String getSettingsJson(PortletPreferences preferences, String name, String username) {
+    SearchFieldSettings settings = getSettings(preferences);
+    List<SearchFieldSpace> spaces = SearchFieldSpace.getMemberSpaces(settings.getSpaceIds(),
+                                                                     CommonsUtils.getService(SpaceService.class),
+                                                                     username);
+    return JsonUtils.toJsonString(new SearchFieldStoredSettings(name, settings, spaces));
+  }
+
+  /**
+   * @param preferences window preferences
+   * @return the stored settings, the default ones when they can't be read: an
    *         imported preference never blocks the page
    */
-  public static String getSettingsJson(PortletPreferences preferences, String username) {
-    SearchFieldSettings settings;
+  private static SearchFieldSettings getSettings(PortletPreferences preferences) {
     try {
-      settings = SearchFieldSettings.parse(preferences.getValue(SETTINGS_PREFERENCE, null));
+      return SearchFieldSettings.parse(preferences.getValue(SETTINGS_PREFERENCE, null));
     } catch (IllegalArgumentException e) {
       LOG.warn("Unreadable settings of a Search field window, the default ones are used", e);
-      settings = SearchFieldSettings.parse(null);
+      return SearchFieldSettings.parse(null);
     }
-    return JsonUtils.toJsonString(Map.of("settings",
-                                         settings,
-                                         "spaces",
-                                         SearchFieldSpace.getMemberSpaces(settings.getSpaceIds(),
-                                                                          CommonsUtils.getService(SpaceService.class),
-                                                                          username)));
   }
 
   @Override
@@ -90,28 +97,39 @@ public class SearchFieldPortlet extends CMSPortlet {
     if (StringUtils.isBlank(value)) {
       throw new PortletException("Settings are mandatory");
     }
+    SearchFieldSettings settings;
     try {
-      preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(SearchFieldSettings.parseSubmitted(value)));
+      settings = SearchFieldSettings.parseSubmitted(value);
     } catch (IllegalArgumentException e) {
       throw new PortletException("Settings refused", e);
     }
+    saveHidingAllowed(preferences, name, settings.getAllowHiding());
+    preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(settings));
     preferences.store();
   }
 
   /**
    * Answers the stored settings, which tell the drawer whether its save was
-   * applied: the portal answers a refused action with a 200
+   * applied, the portal answering a refused action with a 200, and the name,
+   * which a save can change
    */
   @Override
   public void serveResource(ResourceRequest request, ResourceResponse response) throws PortletException, IOException {
     response.setContentType("application/json");
-    response.getWriter().write(getSettingsJson(request.getPreferences(), request.getRemoteUser()));
+    PortletPreferences preferences = request.getPreferences();
+    response.getWriter().write(getSettingsJson(preferences, preferences.getValue(NAME, null), request.getRemoteUser()));
   }
 
   @Override
   protected void setViewRequestAttributes(String name, RenderRequest request, RenderResponse response) {
+    super.setViewRequestAttributes(name, request, response);
     request.setAttribute("connectors",
                          JsonUtils.toJsonString(CommonsUtils.getService(SearchService.class).getEnabledConnectors(request.getRemoteUser())));
+  }
+
+  @Override
+  protected boolean isHidingAllowed(PortletPreferences preferences) {
+    return getSettings(preferences).getAllowHiding();
   }
 
 }

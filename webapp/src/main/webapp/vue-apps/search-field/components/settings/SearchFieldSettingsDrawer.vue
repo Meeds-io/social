@@ -67,6 +67,9 @@
           v-model="draft.showFilterIcon"
           :label="$t('searchField.settings.showFilterIcon')"
           :hint="$t('searchField.settings.showFilterIcon.hint')" />
+        <setting-option
+          v-model="draft.allowHiding"
+          :label="$t('searchField.settings.allowHiding')" />
       </div>
     </template>
     <template #footer>
@@ -109,12 +112,14 @@ export default {
       return this.draft.inSpaces ? this.draft.spaces.map(({spaceId, displayName}) => ({id: spaceId, displayName})) : [];
     },
     settings() {
-      const {inSpaces, spaces, hiddenSpaceIds, byTypes, types, customPlaceholder, placeholder, showFilterIcon} = this.draft;
+      const {inSpaces, spaces, hiddenSpaceIds, byTypes, types, customPlaceholder, placeholder} = this.draft;
+      const {showFilterIcon, allowHiding} = this.draft;
       return {
         spaceIds: inSpaces ? [...spaces.map(({spaceId}) => Number(spaceId)), ...hiddenSpaceIds] : [],
         contentTypes: byTypes ? types : [],
         placeholder: customPlaceholder ? placeholder : null,
         showFilterIcon,
+        allowHiding,
       };
     },
     // The text in the default language is the one shown when a translation is missing
@@ -138,6 +143,7 @@ export default {
         customPlaceholder: !!settings.placeholder,
         placeholder: {...settings.placeholder},
         showFilterIcon: settings.showFilterIcon,
+        allowHiding: settings.allowHiding,
       };
       this.version++;
       this.$root.loadTypeLabels();
@@ -154,6 +160,11 @@ export default {
         .then(stored => {
           this.$root.settings = stored.settings;
           this.$root.spaces = stored.spaces;
+          // Users' choices to hide the search are kept by name: a new one has none
+          if (stored.name !== this.$root.name) {
+            this.$root.name = stored.name;
+            this.$root.hidden = false;
+          }
           if (!isSameSettings(settings, stored.settings)) {
             throw new Error('The settings of the search field were refused');
           }

@@ -127,6 +127,7 @@ import io.meeds.social.organizationalunit.storage.OrganizationalUnitStorageTest;
 import io.meeds.social.analytics.CollaborativeActivityDeclarationTest;
 import io.meeds.social.search.model.SearchFieldSettingsTest;
 import io.meeds.social.search.model.SearchFieldSpaceTest;
+import io.meeds.social.search.plugin.SearchFieldHiddenApplicationPluginTest;
 import io.meeds.social.welcome.model.WelcomeMessageSettingsTest;
 import io.meeds.social.welcome.plugin.WelcomeMessageHiddenApplicationPluginTest;
 import org.exoplatform.social.core.storage.cache.selector.CacheSelectorTest;
@@ -240,6 +241,7 @@ import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKeyTest;
     SpaceFilterKeysetTest.class,
     SearchFieldSettingsTest.class,
     SearchFieldSpaceTest.class,
+    SearchFieldHiddenApplicationPluginTest.class,
     WelcomeMessageSettingsTest.class,
     WelcomeMessageHiddenApplicationPluginTest.class
 })

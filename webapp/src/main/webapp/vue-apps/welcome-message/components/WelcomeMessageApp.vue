@@ -64,6 +64,7 @@
   </v-app>
 </template>
 <script>
+import {isInLayoutEditor} from '../../common/js/LayoutEditor.js';
 import {hasAvatar} from '../welcomeMessage.js';
 
 // The classes of the display options of the page layout editor, which its mobile view applies too
@@ -105,8 +106,7 @@ export default {
     },
   },
   mounted() {
-    const element = this.$el?.closest ? this.$el : this.$el?.parentElement;
-    this.inLayoutEditor = !!element?.closest?.('.layout-application[data-storage-id]');
+    this.inLayoutEditor = isInLayoutEditor(this);
     this.$root.$updateApplicationVisibility(this.canView);
   },
   methods: {
