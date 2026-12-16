@@ -74,17 +74,25 @@ public class SearchFieldSettingsTest {
   }
 
   @Test
-  public void shouldRefuseMoreFiltersThanTheLimit() {
+  public void shouldRefuseToSaveMoreFiltersThanTheLimit() {
     List<Long> spaceIds = IntStream.rangeClosed(1, 101).mapToObj(Long::valueOf).toList();
     List<String> contentTypes = spaceIds.stream().map(id -> "type" + id).toList();
-    SearchFieldSettings accepted = SearchFieldSettings.parse(toJson(spaceIds.subList(0, 100), contentTypes.subList(0, 100)));
-    assertEquals(spaceIds.subList(0, 100), accepted.getSpaceIds());
-    assertEquals(contentTypes.subList(0, 100), accepted.getContentTypes());
+    String atTheLimit = toJson(spaceIds.subList(0, 100), contentTypes.subList(0, 100));
+    assertEquals(SearchFieldSettings.parse(atTheLimit), SearchFieldSettings.parseSubmitted(atTheLimit));
 
     String tooManySpaces = toJson(spaceIds, List.of());
-    assertThrows(IllegalArgumentException.class, () -> SearchFieldSettings.parse(tooManySpaces));
+    assertThrows(IllegalArgumentException.class, () -> SearchFieldSettings.parseSubmitted(tooManySpaces));
     String tooManyTypes = toJson(List.of(), contentTypes);
-    assertThrows(IllegalArgumentException.class, () -> SearchFieldSettings.parse(tooManyTypes));
+    assertThrows(IllegalArgumentException.class, () -> SearchFieldSettings.parseSubmitted(tooManyTypes));
+  }
+
+  @Test
+  public void shouldKeepFilteringWhenMoreFiltersThanTheLimitAreStored() {
+    List<Long> spaceIds = IntStream.rangeClosed(1, 101).mapToObj(Long::valueOf).toList();
+    List<String> contentTypes = spaceIds.stream().map(id -> "type" + id).toList();
+    SearchFieldSettings settings = SearchFieldSettings.parse(toJson(spaceIds, contentTypes));
+    assertEquals(spaceIds.subList(0, 100), settings.getSpaceIds());
+    assertEquals(contentTypes.subList(0, 100), settings.getContentTypes());
   }
 
   @Test

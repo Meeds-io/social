@@ -59,12 +59,32 @@ public class SearchFieldSettings {
   private Boolean             showFilterIcon;
 
   /**
-   * @param json settings as stored or posted, blank for the default ones
+   * @param json settings as stored, blank for the default ones
+   * @return complete settings, holding only values the portlet can use
+   * @throws IllegalArgumentException when the settings can't be read
+   */
+  public static SearchFieldSettings parse(String json) {
+    SearchFieldSettings settings = read(json);
+    settings.spaceIds = limit(settings.spaceIds);
+    settings.contentTypes = limit(settings.contentTypes);
+    return settings;
+  }
+
+  /**
+   * @param json settings as posted by an editor
    * @return complete settings, holding only values the portlet can use
    * @throws IllegalArgumentException when the settings can't be read or hold
    *           more than {@link #MAX_FILTER_VALUES} spaces or content types
    */
-  public static SearchFieldSettings parse(String json) {
+  public static SearchFieldSettings parseSubmitted(String json) {
+    SearchFieldSettings settings = read(json);
+    if (settings.spaceIds.size() > MAX_FILTER_VALUES || settings.contentTypes.size() > MAX_FILTER_VALUES) {
+      throw new IllegalArgumentException("searchField.settings.tooManyFilters");
+    }
+    return settings;
+  }
+
+  private static SearchFieldSettings read(String json) {
     SearchFieldSettings settings;
     try {
       settings = JsonUtils.fromJsonString(json, SearchFieldSettings.class);
@@ -80,28 +100,25 @@ public class SearchFieldSettings {
                                    !Boolean.FALSE.equals(settings.showFilterIcon));
   }
 
+  private static <T> List<T> limit(List<T> values) {
+    return values.stream().limit(MAX_FILTER_VALUES).toList();
+  }
+
   private static List<Long> normalizeSpaceIds(List<Long> spaceIds) {
     return spaceIds == null ? List.of() :
-                            checkSize(spaceIds.stream()
-                                              .filter(id -> id != null && id > 0)
-                                              .distinct()
-                                              .toList());
+                            spaceIds.stream()
+                                    .filter(id -> id != null && id > 0)
+                                    .distinct()
+                                    .toList();
   }
 
   private static List<String> normalizeContentTypes(List<String> contentTypes) {
     return contentTypes == null ? List.of() :
-                                checkSize(contentTypes.stream()
-                                                      .filter(Objects::nonNull)
-                                                      .filter(type -> type.matches(CONTENT_TYPE_PATTERN))
-                                                      .distinct()
-                                                      .toList());
-  }
-
-  private static <T> List<T> checkSize(List<T> values) {
-    if (values.size() > MAX_FILTER_VALUES) {
-      throw new IllegalArgumentException("searchField.settings.tooManyFilters");
-    }
-    return values;
+                                contentTypes.stream()
+                                            .filter(Objects::nonNull)
+                                            .filter(type -> type.matches(CONTENT_TYPE_PATTERN))
+                                            .distinct()
+                                            .toList();
   }
 
   private static Map<String, String> normalizePlaceholder(Map<String, String> placeholder) {

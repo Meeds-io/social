@@ -91,7 +91,7 @@ public class SearchFieldPortlet extends CMSPortlet {
       throw new PortletException("Settings are mandatory");
     }
     try {
-      preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(SearchFieldSettings.parse(value)));
+      preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(SearchFieldSettings.parseSubmitted(value)));
     } catch (IllegalArgumentException e) {
       throw new PortletException("Settings refused", e);
     }
