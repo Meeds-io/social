@@ -58,7 +58,7 @@ public class WelcomeMessageSettings {
     if (settings == null) {
       settings = new WelcomeMessageSettings();
     }
-    return new WelcomeMessageSettings(!Boolean.FALSE.equals(settings.allowHiding),
+    return new WelcomeMessageSettings(Boolean.TRUE.equals(settings.allowHiding),
                                       WelcomeMessageDeviceSettings.normalize(settings.desktop,
                                                                              DEFAULT_DESKTOP_AVATAR_SIZE,
                                                                              WelcomeMessageDeviceSettings.AVATAR_ABOVE),

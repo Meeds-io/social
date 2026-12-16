@@ -19,20 +19,22 @@
 
 -->
 <template>
-  <v-app v-if="canView">
+  <v-app v-if="canView" :class="appClass">
     <v-card
-      :class="cardClass"
       class="hover-reveal-parent d-flex flex-column align-center justify-center border-box-sizing position-relative application-body pa-5"
       min-width="100%"
       max-width="100%"
       flat>
-      <welcome-message-content
+      <!-- d-flex would win over the display class on a same element -->
+      <div
         v-for="device in devices"
         :key="device.key"
-        :settings="settings[device.key]"
-        :user="$root.user"
-        :class="device.displayClass"
-        heading />
+        :class="device.displayClass">
+        <welcome-message-content
+          :settings="settings[device.key]"
+          :user="$root.user"
+          heading />
+      </div>
       <div
         v-if="$root.canEdit || canHide"
         :class="$vuetify.rtl ? 'l-0' : 'r-0'"
@@ -87,7 +89,7 @@ export default {
     devices() {
       return this.inLayoutEditor ? DEVICES : this.filledDevices;
     },
-    cardClass() {
+    appClass() {
       return this.devices.length === 1 && this.devices[0].displayClass;
     },
     canHide() {
