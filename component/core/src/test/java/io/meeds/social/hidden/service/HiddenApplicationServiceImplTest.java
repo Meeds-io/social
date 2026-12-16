@@ -62,6 +62,8 @@ import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.api.settings.SettingValue;
 import org.exoplatform.commons.api.settings.data.Context;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.portal.config.UserPortalConfigService;
+import org.exoplatform.portal.config.model.Container;
 import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteKey;
@@ -93,6 +95,9 @@ public class HiddenApplicationServiceImplTest {
 
   @Mock
   private LayoutService                           layoutService;
+
+  @Mock
+  private UserPortalConfigService                 portalConfigService;
 
   @Mock
   private ResourceBundleManager                   resourceBundleManager;
@@ -265,6 +270,47 @@ public class HiddenApplicationServiceImplTest {
     assertEquals("First", first.getTitle());
     assertEquals("Overview", first.getPageTitle());
     assertEquals("Digital Workplace", first.getSiteLabel());
+  }
+
+  @Test
+  public void getHiddenApplicationsKeepsAWindowOfTheSiteLayoutWithNoPage() {
+    when(settingService.getSettingsByContextAndScope(Context.USER.getName(),
+                                                     USERNAME,
+                                                     HIDDEN_APPLICATIONS_SCOPE.getName(),
+                                                     HIDDEN_APPLICATIONS_SCOPE.getId())).thenReturn(Map.of(KEY,
+                                                                                                           SettingValue.create("1")));
+    when(plugin.getApplication(NAME, "fr")).thenAnswer(invocation -> new HiddenApplication(TYPE, NAME, "Hello", PAGE_REFERENCE, true));
+    when(plugin.canView(NAME, identity)).thenReturn(true);
+    when(layoutService.getPage(PageKey.parse(PAGE_REFERENCE))).thenReturn(new Page());
+    PortalConfig site = site(false);
+    Container layout = site.getPortalLayout();
+    when(layoutService.getPortalConfig(SiteKey.portal("dw"))).thenReturn(site);
+
+    try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
+      blocks.when(() -> PageContentBlockUtils.hasWidgetWithSettingName(layoutService, layout, NAME)).thenReturn(true);
+      HiddenApplication application = hiddenApplicationService.getHiddenApplications(USERNAME, "fr").get(0);
+      assertEquals(NAME, application.getName());
+      assertNull("The page its setting records doesn't hold it", application.getPageReference());
+      assertNull(application.getPageTitle());
+
+      // That page deleted, the window still shows on the others
+      when(layoutService.getPage(PageKey.parse(PAGE_REFERENCE))).thenReturn(null);
+      assertEquals(1, hiddenApplicationService.getHiddenApplications(USERNAME, "fr").size());
+
+      // A displayed site shows with the layout of the meta portal
+      when(portalConfigService.getMetaPortal()).thenReturn("meta");
+      PortalConfig displayedSite = site(true);
+      when(layoutService.getPortalConfig(SiteKey.portal("dw"))).thenReturn(displayedSite);
+      when(layoutService.getPortalConfig(SiteKey.portal("meta"))).thenReturn(site);
+      assertEquals(1, hiddenApplicationService.getHiddenApplications(USERNAME, "fr").size());
+    }
+  }
+
+  private PortalConfig site(boolean displayed) {
+    PortalConfig site = new PortalConfig();
+    site.setPortalLayout(new Container());
+    site.setDisplayed(displayed);
+    return site;
   }
 
   @Test
