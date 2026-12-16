@@ -32,6 +32,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 
+import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.portal.config.UserPortalConfigService;
+import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.services.resources.ResourceBundleService;
 
 import io.meeds.social.cms.model.CMSSetting;
@@ -57,6 +60,15 @@ public class SearchFieldHiddenApplicationPluginTest {
   private CMSService                         cmsService;
 
   @Mock
+  private LayoutService                      layoutService;
+
+  @Mock
+  private UserPortalConfigService            portalConfigService;
+
+  @Mock
+  private UserACL                            userAcl;
+
+  @Mock
   private HiddenApplicationService           hiddenApplicationService;
 
   @Mock
@@ -68,6 +80,7 @@ public class SearchFieldHiddenApplicationPluginTest {
   @Test
   public void shouldDescribeTheWindow() {
     when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, "portal::dw::home", 0));
+    when(portalConfigService.getMetaPortal()).thenReturn("dw");
     when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
     when(resourceBundleService.getResourceBundle("locale.portlet.SearchField", Locale.FRENCH)).thenReturn(BUNDLE);
 
