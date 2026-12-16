@@ -39,6 +39,14 @@ class UtilsTest {
   }
 
   @Test
+  void testReadableAddressWritesItsSixSpecialLettersAsPlainLetters() {
+    assertEquals("meilleurs-voeux-2027", Utils.toReadableAddress("Meilleurs vœux 2027"));
+    assertEquals("oeuvres-sociales", Utils.toReadableAddress("Œuvres sociales"));
+    assertEquals("strasse", Utils.toReadableAddress("Straße"));
+    assertEquals("aero-lodz-dorde", Utils.toReadableAddress("Ærø Łódź Đorđe"));
+  }
+
+  @Test
   void testReadableAddressReplacesARunOfOtherCharactersByOneHyphen() {
     assertEquals("hr-finance-news", Utils.toReadableAddress("HR & Finance: news!"));
     assertEquals("weekly-news", Utils.toReadableAddress("Weekly  --  News"));
