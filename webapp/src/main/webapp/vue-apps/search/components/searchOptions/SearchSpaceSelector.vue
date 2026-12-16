@@ -185,9 +185,11 @@ export default {
       spaceIds.push(spaceId);
     }
     try {
-      const spaces = await Promise.all(spaceIds.map(this.getSpaceIfMember));
-      // All at once: each change of the selection runs a search
-      this.selectedSpaces.push(...spaces.filter(Boolean));
+      const spaces = (await Promise.all(spaceIds.map(this.getSpaceIfMember))).filter(Boolean);
+      // All at once: each change of the selection runs a search, and an empty one would drop the space filter
+      if (spaces.length) {
+        this.selectedSpaces.push(...spaces);
+      }
     } finally {
       this.initialized = true;
     }

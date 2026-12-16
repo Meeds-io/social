@@ -18,26 +18,26 @@
  */
 package io.meeds.social.search.model;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 
-import org.junit.jupiter.api.Test;
+import org.junit.Test;
 
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
 
-class SearchFieldSpaceTest {
+public class SearchFieldSpaceTest {
 
   private static final String USERNAME     = "mary";
 
   private final SpaceService  spaceService = mock(SpaceService.class);
 
   @Test
-  void shouldGiveOnlyTheSpacesTheUserIsAMemberOf() {
+  public void shouldGiveOnlyTheSpacesTheUserIsAMemberOf() {
     Space legal = mockSpace(48, "legal", "Legal");
     Space hr = mockSpace(12, "hr", "HR");
     mockSpace(30, "secret", "Secret project");
@@ -49,7 +49,7 @@ class SearchFieldSpaceTest {
   }
 
   @Test
-  void shouldGiveNoSpaceToAVisitor() {
+  public void shouldGiveNoSpaceToAVisitor() {
     mockSpace(12, "hr", "HR");
     when(spaceService.isMember(any(Space.class), any())).thenReturn(true);
 

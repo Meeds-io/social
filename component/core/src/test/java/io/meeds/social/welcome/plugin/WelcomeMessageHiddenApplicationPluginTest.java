@@ -18,10 +18,10 @@
  */
 package io.meeds.social.welcome.plugin;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -30,11 +30,11 @@ import java.util.ListResourceBundle;
 import java.util.Locale;
 import java.util.ResourceBundle;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import org.exoplatform.services.resources.ResourceBundleService;
 import org.exoplatform.services.security.Identity;
@@ -44,8 +44,8 @@ import io.meeds.social.cms.service.CMSService;
 import io.meeds.social.hidden.model.HiddenApplication;
 import io.meeds.social.hidden.service.HiddenApplicationService;
 
-@ExtendWith(MockitoExtension.class)
-class WelcomeMessageHiddenApplicationPluginTest {
+@RunWith(MockitoJUnitRunner.class)
+public class WelcomeMessageHiddenApplicationPluginTest {
 
   private static final String                   TYPE   = "welcomeMessage";
 
@@ -77,7 +77,7 @@ class WelcomeMessageHiddenApplicationPluginTest {
   private WelcomeMessageHiddenApplicationPlugin plugin;
 
   @Test
-  void shouldDescribeTheWindowInTheUserLanguage() {
+  public void shouldDescribeTheWindowInTheUserLanguage() {
     when(cmsService.getSetting(TYPE, NAME)).thenReturn(setting);
     when(setting.getPageReference()).thenReturn("portal::dw::home");
     when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
@@ -90,12 +90,12 @@ class WelcomeMessageHiddenApplicationPluginTest {
   }
 
   @Test
-  void shouldNotDescribeAWindowWithoutSetting() {
+  public void shouldNotDescribeAWindowWithoutSetting() {
     assertNull(plugin.getApplication(NAME, "en"));
   }
 
   @Test
-  void shouldFollowTheAccessPermissionOfTheWindow() {
+  public void shouldFollowTheAccessPermissionOfTheWindow() {
     assertFalse(plugin.canView(NAME, identity));
     when(cmsService.hasAccessPermission(identity, TYPE, NAME)).thenReturn(true);
     assertTrue(plugin.canView(NAME, identity));

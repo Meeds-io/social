@@ -80,6 +80,8 @@ export default {
           .catch(this.showError)
           .finally(() => this.opening = false),
         () => {
+          // RequireJS keeps a failed load: without this, the next search would wait for it forever
+          window.require.undef?.('PORTLET/social/Search');
           this.opening = false;
           this.showError();
         });

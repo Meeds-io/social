@@ -18,22 +18,22 @@
  */
 package io.meeds.social.welcome.model;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import java.util.Map;
 
 import org.apache.commons.lang3.StringUtils;
-import org.junit.jupiter.api.Test;
+import org.junit.Test;
 
 import io.meeds.social.util.JsonUtils;
 
-class WelcomeMessageSettingsTest {
+public class WelcomeMessageSettingsTest {
 
   @Test
-  void shouldGiveTheDefaultSettingsWhenNoneIsStored() {
+  public void shouldGiveTheDefaultSettingsWhenNoneIsStored() {
     WelcomeMessageSettings expected =
                                     new WelcomeMessageSettings(false,
                                                                new WelcomeMessageDeviceSettings(true, 64, "above", true, "hello", Map.of(), true),
@@ -44,7 +44,7 @@ class WelcomeMessageSettingsTest {
   }
 
   @Test
-  void shouldKeepEachDeviceSettingsThroughStorage() {
+  public void shouldKeepEachDeviceSettingsThroughStorage() {
     WelcomeMessageSettings settings = WelcomeMessageSettings.parse("""
         {
           "allowHiding": true,
@@ -56,29 +56,29 @@ class WelcomeMessageSettingsTest {
     assertEquals(new WelcomeMessageDeviceSettings(false, 96, "before", false, "welcome", Map.of(), false), settings.getDesktop());
     assertEquals("custom", settings.getMobile().getText());
     assertEquals(Map.of("en", "Have a great day", "fr", "Belle journée"), settings.getMobile().getCustomText());
-    assertEquals(40, settings.getMobile().getAvatarSize());
+    assertEquals(40, settings.getMobile().getAvatarSize().intValue());
     assertEquals(settings, WelcomeMessageSettings.parse(JsonUtils.toJsonString(settings)));
   }
 
   @Test
-  void shouldReplaceValuesThePortletCannotRender() {
+  public void shouldReplaceValuesThePortletCannotRender() {
     WelcomeMessageSettings settings = WelcomeMessageSettings.parse("""
         {
           "desktop": {"avatarSize": 8, "avatarPosition": "under", "text": "bye", "customText": {"<b>": "Text", "en": "%s"}},
           "mobile": {"avatarSize": 5000, "avatarPosition": ""}
         }
         """.formatted(StringUtils.repeat('a', 300)));
-    assertEquals(32, settings.getDesktop().getAvatarSize());
+    assertEquals(32, settings.getDesktop().getAvatarSize().intValue());
     assertEquals("above", settings.getDesktop().getAvatarPosition());
     assertEquals("hello", settings.getDesktop().getText());
     assertEquals(Map.of("en", StringUtils.repeat('a', 255)), settings.getDesktop().getCustomText());
-    assertEquals(160, settings.getMobile().getAvatarSize());
+    assertEquals(160, settings.getMobile().getAvatarSize().intValue());
     assertEquals("before", settings.getMobile().getAvatarPosition());
     assertFalse(settings.getAllowHiding());
   }
 
   @Test
-  void shouldRefuseUnreadableSettings() {
+  public void shouldRefuseUnreadableSettings() {
     assertThrows(IllegalArgumentException.class, () -> WelcomeMessageSettings.parse("{not json"));
   }
 
