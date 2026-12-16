@@ -24,10 +24,12 @@ import static org.exoplatform.social.attachment.AttachmentService.ATTACHMENT_CRE
 import static org.exoplatform.social.attachment.AttachmentService.ATTACHMENT_DELETED_EVENT;
 import static org.junit.Assert.assertThrows;
 
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -35,6 +37,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import javax.imageio.ImageIO;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.services.listener.Event;
@@ -507,6 +511,29 @@ public class AttachmentServiceTest extends AbstractCoreTest {
     }
   }
 
+  /**
+   * An image attachment read at a size by a viewer who did not upload it gets
+   * the thumbnail of social's file plugin, which admits the file's updater,
+   * the user this read passes: not the whole original the read falls back to
+   * when the thumbnail is refused.
+   */
+  public void testGetAttachmentInputStreamAtASizeAnswersTheThumbnail() throws Exception { // NOSONAR
+    String fileId = createAttachment(USERNAME, Files.readAllBytes(new File(getClass().getClassLoader()
+                                                                                  .getResource("test.png")
+                                                                                  .getFile()).toPath()));
+    Identity viewerAclIdentity = startSessionAndRegisterAs("mary");
+    hasViewPermission.set(true);
+
+    int originalWidth;
+    try (InputStream inputStream = attachmentService.getAttachmentInputStream(OBJECT_TYPE, objectId, fileId, "0x0", viewerAclIdentity)) {
+      originalWidth = ImageIO.read(inputStream).getWidth();
+    }
+    try (InputStream inputStream = attachmentService.getAttachmentInputStream(OBJECT_TYPE, objectId, fileId, "50x50", viewerAclIdentity)) {
+      BufferedImage thumbnail = ImageIO.read(inputStream);
+      assertTrue(thumbnail.getWidth() < originalWidth);
+    }
+  }
+
   public void testDeleteAttachments() throws Exception { // NOSONAR
     String fileId = createAttachment(USERNAME);
     ObjectAttachmentList objectAttachmentList = attachmentService.getAttachments(OBJECT_TYPE, objectId);
@@ -560,11 +587,20 @@ public class AttachmentServiceTest extends AbstractCoreTest {
   }
 
   private void uploadResource() throws IOException, Exception {
+    uploadResource(new byte[0]);
+  }
+
+  private void uploadResource(byte[] content) throws IOException, Exception {
     File tempFile = File.createTempFile("image", "temp");
+    Files.write(tempFile.toPath(), content);
     uploadService.createUploadResource(UPLOAD_ID, tempFile.getPath(), FILE_NAME, MIME_TYPE);
   }
 
   private String createAttachment(String username) throws IOException, Exception {
+    return createAttachment(username, new byte[0]);
+  }
+
+  private String createAttachment(String username, byte[] content) throws IOException, Exception {
     try {
       String identityId = identityManager.getOrCreateUserIdentity(username).getId();
       FileAttachmentResourceList attachmentList = new FileAttachmentResourceList();
@@ -578,7 +614,7 @@ public class AttachmentServiceTest extends AbstractCoreTest {
       fileAttachmentObject.setAltText(ALT_TEXT);
       fileAttachmentObject.setFormat(FORMAT);
       attachmentList.setUploadedFiles(Collections.singletonList(fileAttachmentObject));
-      uploadResource();
+      uploadResource(content);
 
       attachmentService.saveAttachments(attachmentList);
       ObjectAttachmentList objectAttachmentList = attachmentService.getAttachments(OBJECT_TYPE, objectId);

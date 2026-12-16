@@ -19,13 +19,17 @@
 package org.exoplatform.social.core.thumbnail;
 
 import java.io.ByteArrayInputStream;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
 
+import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.file.services.FileService;
@@ -34,6 +38,7 @@ import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
 import org.exoplatform.services.thumbnail.ImageResizeService;
 import org.exoplatform.services.thumbnail.ImageThumbnailService;
+import org.exoplatform.social.common.ObjectAlreadyExistsException;
 import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.model.MetadataItem;
 import org.exoplatform.social.metadata.model.MetadataKey;
@@ -43,8 +48,34 @@ import org.exoplatform.social.metadata.thumbnail.model.ThumbnailObject;
 import io.meeds.portal.thumbnail.model.FileContent;
 import io.meeds.portal.thumbnail.plugin.ImageThumbnailPlugin;
 import io.meeds.social.image.plugin.FileThumbnailPlugin;
+import io.meeds.social.image.plugin.StoredSourceThumbnailPlugin;
 
+/**
+ * Stores, per object id and size, the thumbnail the resize produced, as a
+ * file of the file service pointed to by a thumbnail metadata item.
+ * <p>
+ * When the source is the stored file itself (the {@link FileItem} entry
+ * points, and the plugins implementing {@link StoredSourceThumbnailPlugin})
+ * and the resize returns it unscaled, no copy is stored: a thumbnail metadata
+ * item flagged {@link #THUMBNAIL_UNSCALED_PROPERTY} records that outcome,
+ * keeping the source's last-modified date, so that the source is not decoded
+ * again at the next read. Its parent is the source file's id for a
+ * {@link FileItem} source, none for a plugin's, whose bytes are answered
+ * unstored until the source's date changes.
+ */
 public class ImageThumbnailServiceImpl implements ImageThumbnailService {
+
+  /**
+   * Property of a thumbnail metadata item recording that the source was not
+   * scaled at that size and that no copy of it is stored
+   */
+  public static final String THUMBNAIL_UNSCALED_PROPERTY    = "unscaled";
+
+  /**
+   * Property of an unscaled thumbnail metadata item keeping the source's
+   * last-modified date, in milliseconds; absent when the source has none
+   */
+  public static final String THUMBNAIL_SOURCE_DATE_PROPERTY = "sourceUpdatedDate";
 
   private static final Log LOG = ExoLogger.getExoLogger(ImageThumbnailService.class);
 
@@ -58,13 +89,13 @@ public class ImageThumbnailServiceImpl implements ImageThumbnailService {
 
   private static final String       THUMBNAIL_HEIGHT_PROPERTY = "height";
 
+  private static final Map<String, ImageThumbnailPlugin> imageThumbnailPlugins = new HashMap<>();
+
   private final MetadataService     metadataService;
 
   private final FileService         fileService;
 
   private final ImageResizeService  imageResizeService;
-
-  private static final Map<String, ImageThumbnailPlugin> imageThumbnailPlugins = new HashMap<>();
 
   public ImageThumbnailServiceImpl(MetadataService metadataService,
                                    FileService fileService,
@@ -105,6 +136,10 @@ public class ImageThumbnailServiceImpl implements ImageThumbnailService {
     }
   }
 
+  /**
+   * {@inheritDoc} When the resize returns the file unscaled, no copy is
+   * stored and the file itself is answered, as for a 0x0 size.
+   */
   @Override
   public FileItem getOrCreateThumbnail(ImageResizeService resizeSupplier, FileItem file, int width, int height) throws Exception {
     if (file == null) {
@@ -117,83 +152,98 @@ public class ImageThumbnailServiceImpl implements ImageThumbnailService {
       resizeSupplier = imageResizeService;
     }
     FileInfo fileInfo = file.getFileInfo();
-    FileItem thumbnail = getThumbnail(Long.toString(fileInfo.getId()), width, height);
+    String fileId = Long.toString(fileInfo.getId());
+    FileItem thumbnail = getThumbnail(fileId, width, height);
     if (thumbnail != null) {
       return thumbnail;
-    } else {
-      FileContent fileContent = new FileContent(Long.toString(fileInfo.getId()), fileInfo.getName(), fileInfo.getMimetype(), file.getAsStream());
-      return createThumbnail(resizeSupplier,
-              Long.toString(fileInfo.getId()),
-              fileContent,
-              file.getFileInfo().getUpdater(),
-              width,
-              height);
     }
+    byte[] source = IOUtils.toByteArray(file.getAsStream());
+    byte[] imageContent = resizeSupplier.scaleImage(source, width, height, false, false);
+    // The resize answers its input array itself when it did not scale it
+    if (imageContent == source) {
+      recordUnscaled(fileId, fileId, fileInfo.getUpdatedDate(), width, height);
+      return file;
+    }
+    FileContent fileContent = new FileContent(fileId, fileInfo.getName(), fileInfo.getMimetype(), null);
+    return storeThumbnail(fileId, fileContent, imageContent, fileInfo.getUpdater(), width, height);
   }
 
+  /**
+   * {@inheritDoc} For a plugin implementing
+   * {@link StoredSourceThumbnailPlugin}, a source the resize returns unscaled
+   * is answered unstored, with the source's last-modified date, or the read's
+   * time when the source has none.
+   */
   @Override
   public FileItem getOrCreateThumbnail(String fileType, String id, String userName, int width, int height) throws Exception {
     ImageThumbnailPlugin imageThumbnailPlugin = imageThumbnailPlugins.get(fileType);
     if (!imageThumbnailPlugin.hasAccessPermission(id, userName)) {
       throw new IllegalArgumentException("Error checking access rights for on document'" + id + "' fro user " + userName);
     }
-    String thumnailId = fileType.equals(FileThumbnailPlugin.FILE_TYPE) ? id : fileType + id;
-    FileItem thumbnail = getThumbnail(thumnailId, width, height);
-    if (thumbnail != null) {
-      return thumbnail;
-    } else {
-      if (imageThumbnailPlugin != null) {
-        FileContent fileContent = imageThumbnailPlugin.getImage(id, userName);
-        if (fileContent != null) {
-          return createThumbnail(imageResizeService, thumnailId, fileContent, userName, width, height);
-        }
-        return null;
+    String thumbnailId = fileType.equals(FileThumbnailPlugin.FILE_TYPE) ? id : fileType + id;
+    MetadataItem thumbnailItem = getNewestThumbnailItem(thumbnailId, width, height);
+    boolean unscaledSource = thumbnailItem != null && isUnscaledWithNoFile(thumbnailItem);
+    if (thumbnailItem != null && !unscaledSource) {
+      FileItem thumbnail = readFile(thumbnailItem);
+      if (thumbnail != null) {
+        return thumbnail;
       }
     }
-    return null;
+    FileContent fileContent = imageThumbnailPlugin.getImage(id, userName);
+    if (fileContent == null) {
+      return null;
+    }
+    byte[] source = IOUtils.toByteArray(fileContent.getContent());
+    if (unscaledSource && isSameSourceDate(thumbnailItem, fileContent.getUpdatedDate())) {
+      return toUnstoredFileItem(fileContent, source, userName);
+    }
+    byte[] imageContent = imageResizeService.scaleImage(source, width, height, false, false);
+    if (unscaledSource) {
+      deleteThumbnailItems(thumbnailId, width, height);
+    }
+    // The resize answers its input array itself when it did not scale it
+    if (imageContent == source && imageThumbnailPlugin instanceof StoredSourceThumbnailPlugin) {
+      recordUnscaled(thumbnailId, null, fileContent.getUpdatedDate(), width, height);
+      return toUnstoredFileItem(fileContent, source, userName);
+    }
+    return storeThumbnail(thumbnailId, fileContent, imageContent, userName, width, height);
   }
 
+  /**
+   * {@inheritDoc} An item recording that a plugin's source was not scaled
+   * holds no file: none is answered for it. An item recording that a stored
+   * file was not scaled answers that file.
+   */
   @Override
   public FileItem getThumbnail(String id, int width, int height) throws Exception {
-    ThumbnailObject thumbnailObject = new ThumbnailObject(THUMBNAIL_OBJECT_TYPE, id);
-    List<MetadataItem> metadataItemList =
-                                        metadataService.getMetadataItemsByMetadataTypeAndObject(THUMBNAIL_METADATA_TYPE.getName(),
-                                                                                                thumbnailObject);
-    List<MetadataItem> items = metadataItemList.stream()
-                                               .filter(metadataItem -> metadataItem.getProperties() != null
-                                                       && metadataItem.getProperties()
-                                                       .get(THUMBNAIL_WIDTH_PROPERTY)
-                                                       .equals(String.valueOf(width))
-                                                       && metadataItem.getProperties()
-                                                       .get(THUMBNAIL_HEIGHT_PROPERTY)
-                                                       .equals(String.valueOf(height)))
-                                               .toList();
-    if (!items.isEmpty()) {
-      long fileId = Long.parseLong(items.get(0).getParentObjectId());
-      try {
-        return fileService.getFile(fileId);
-      } catch (FileStorageException e) {
-        LOG.warn("Error while getting thumbnail for image with file Id {}, original Image will be returned",
-                 fileId,
-                 e.getMessage());
-        return null;
-      }
-    }
-    return null;
+    MetadataItem thumbnailItem = getNewestThumbnailItem(id, width, height);
+    return thumbnailItem == null ? null : readFile(thumbnailItem);
   }
 
   @Override
   public FileItem createThumbnail(String id, FileContent fileContent, String userName, int width, int height) throws Exception {
-    return createThumbnail(imageResizeService, id, fileContent, userName, width, height);
+    byte[] imageContent = imageResizeService.scaleImage(IOUtils.toByteArray(fileContent.getContent()), width, height, false, false);
+    return storeThumbnail(id, fileContent, imageContent, userName, width, height);
   }
 
-  private FileItem createThumbnail(ImageResizeService resizeSupplier,
-                                   String id,
-                                   FileContent fileContent,
-                                   String userName,
-                                   int width,
-                                   int height) throws Exception {
-    byte[] imageContent = resizeSupplier.scaleImage(IOUtils.toByteArray(fileContent.getContent()), width, height, false, false);
+  @Override
+  public void deleteThumbnails(Long fileId) {
+    deleteThumbnails(FileThumbnailPlugin.FILE_TYPE, Long.toString(fileId));
+  }
+
+  @Override
+  public void deleteThumbnails(String fileType, String fileId) {
+    String thumnailId = fileType.equals(FileThumbnailPlugin.FILE_TYPE) ? fileId : fileType + fileId;
+    ThumbnailObject thumbnailObject = new ThumbnailObject(THUMBNAIL_OBJECT_TYPE, thumnailId);
+    metadataService.deleteMetadataItemsByMetadataTypeAndObject(THUMBNAIL_METADATA_TYPE.getName(), thumbnailObject);
+  }
+
+  private FileItem storeThumbnail(String id,
+                                  FileContent fileContent,
+                                  byte[] imageContent,
+                                  String userName,
+                                  int width,
+                                  int height) throws Exception {
     FileItem thumbnail = new FileItem(null,
             fileContent.getName(),
             fileContent.getMimeType(),
@@ -208,23 +258,113 @@ public class ImageThumbnailServiceImpl implements ImageThumbnailService {
     ThumbnailObject thumbnailMetadataObject = new ThumbnailObject(THUMBNAIL_OBJECT_TYPE,
             id,
             Long.toString(thumbnailFileInfo.getId()));
-    MetadataKey metadataKey = new MetadataKey(THUMBNAIL_METADATA_TYPE.getName(), THUMBNAIL_METADATA_TYPE.getName(), 0);
-    Map<String, String> properties = new HashMap<>();
-    properties.put(THUMBNAIL_WIDTH_PROPERTY, String.valueOf(width));
-    properties.put(THUMBNAIL_HEIGHT_PROPERTY, String.valueOf(height));
-    metadataService.createMetadataItem(thumbnailMetadataObject, metadataKey, properties);
+    metadataService.createMetadataItem(thumbnailMetadataObject, getThumbnailMetadataKey(), getSizeProperties(width, height));
     return thumbnailFileItem;
   }
 
-  @Override
-  public void deleteThumbnails(Long fileId) {
-    deleteThumbnails(FileThumbnailPlugin.FILE_TYPE, Long.toString(fileId));
+  private void recordUnscaled(String id,
+                              String sourceFileId,
+                              Date sourceDate,
+                              int width,
+                              int height) throws ObjectAlreadyExistsException {
+    Map<String, String> properties = getSizeProperties(width, height);
+    properties.put(THUMBNAIL_UNSCALED_PROPERTY, Boolean.TRUE.toString());
+    if (sourceDate != null) {
+      properties.put(THUMBNAIL_SOURCE_DATE_PROPERTY, String.valueOf(sourceDate.getTime()));
+    }
+    metadataService.createMetadataItem(new ThumbnailObject(THUMBNAIL_OBJECT_TYPE, id, sourceFileId),
+                                       getThumbnailMetadataKey(),
+                                       properties);
   }
 
-  @Override
-  public void deleteThumbnails(String fileType, String fileId) {
-    String thumnailId = fileType.equals(FileThumbnailPlugin.FILE_TYPE) ? fileId : fileType + fileId;
-    ThumbnailObject thumbnailObject = new ThumbnailObject(THUMBNAIL_OBJECT_TYPE, thumnailId);
-    metadataService.deleteMetadataItemsByMetadataTypeAndObject(THUMBNAIL_METADATA_TYPE.getName(), thumbnailObject);
+  /**
+   * Deletes each thumbnail item of an id for a size, one by one, before a new
+   * outcome is recorded for it. An item already deleted by a concurrent read
+   * is skipped.
+   */
+  private void deleteThumbnailItems(String id, int width, int height) {
+    for (MetadataItem thumbnailItem : getThumbnailItems(id, width, height)) {
+      try {
+        metadataService.deleteMetadataItem(thumbnailItem.getId(), false);
+      } catch (ObjectNotFoundException e) {
+        LOG.debug("Thumbnail item {} of {} already deleted", thumbnailItem.getId(), id);
+      }
+    }
+  }
+
+  /**
+   * @return the thumbnail item of an id for a size created last, compared by
+   *         creation date then by id, whatever the order the metadata storage
+   *         lists them in
+   */
+  private MetadataItem getNewestThumbnailItem(String id, int width, int height) {
+    return getThumbnailItems(id, width, height).stream()
+                                               .max(Comparator.comparingLong(MetadataItem::getCreatedDate)
+                                                              .thenComparingLong(MetadataItem::getId))
+                                               .orElse(null);
+  }
+
+  private List<MetadataItem> getThumbnailItems(String id, int width, int height) {
+    ThumbnailObject thumbnailObject = new ThumbnailObject(THUMBNAIL_OBJECT_TYPE, id);
+    List<MetadataItem> metadataItemList =
+                                        metadataService.getMetadataItemsByMetadataTypeAndObject(THUMBNAIL_METADATA_TYPE.getName(),
+                                                                                                thumbnailObject);
+    String widthValue = String.valueOf(width);
+    String heightValue = String.valueOf(height);
+    return metadataItemList.stream()
+                           .filter(metadataItem -> metadataItem.getProperties() != null
+                                                   && widthValue.equals(metadataItem.getProperties()
+                                                                                    .get(THUMBNAIL_WIDTH_PROPERTY))
+                                                   && heightValue.equals(metadataItem.getProperties()
+                                                                                     .get(THUMBNAIL_HEIGHT_PROPERTY)))
+                           .toList();
+  }
+
+  private FileItem readFile(MetadataItem thumbnailItem) throws Exception {
+    if (StringUtils.isBlank(thumbnailItem.getParentObjectId())) {
+      return null;
+    }
+    long fileId = Long.parseLong(thumbnailItem.getParentObjectId());
+    try {
+      return fileService.getFile(fileId);
+    } catch (FileStorageException e) {
+      LOG.warn("Error while getting thumbnail for image with file Id {}, original Image will be returned",
+               fileId,
+               e.getMessage());
+      return null;
+    }
+  }
+
+  private boolean isUnscaledWithNoFile(MetadataItem thumbnailItem) {
+    return Boolean.parseBoolean(thumbnailItem.getProperties().get(THUMBNAIL_UNSCALED_PROPERTY))
+           && StringUtils.isBlank(thumbnailItem.getParentObjectId());
+  }
+
+  private boolean isSameSourceDate(MetadataItem thumbnailItem, Date sourceDate) {
+    return Objects.equals(thumbnailItem.getProperties().get(THUMBNAIL_SOURCE_DATE_PROPERTY),
+                          sourceDate == null ? null : String.valueOf(sourceDate.getTime()));
+  }
+
+  private FileItem toUnstoredFileItem(FileContent fileContent, byte[] source, String userName) throws Exception {
+    return new FileItem(null,
+                        fileContent.getName(),
+                        fileContent.getMimeType(),
+                        SOCIAL_NAME_SPACE,
+                        source.length,
+                        fileContent.getUpdatedDate() == null ? new Date() : fileContent.getUpdatedDate(),
+                        userName,
+                        false,
+                        new ByteArrayInputStream(source));
+  }
+
+  private MetadataKey getThumbnailMetadataKey() {
+    return new MetadataKey(THUMBNAIL_METADATA_TYPE.getName(), THUMBNAIL_METADATA_TYPE.getName(), 0);
+  }
+
+  private Map<String, String> getSizeProperties(int width, int height) {
+    Map<String, String> properties = new HashMap<>();
+    properties.put(THUMBNAIL_WIDTH_PROPERTY, String.valueOf(width));
+    properties.put(THUMBNAIL_HEIGHT_PROPERTY, String.valueOf(height));
+    return properties;
   }
 }

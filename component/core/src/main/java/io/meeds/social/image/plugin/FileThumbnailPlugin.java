@@ -18,6 +18,8 @@
  */
 package io.meeds.social.image.plugin;
 
+import org.apache.commons.lang3.StringUtils;
+
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
@@ -28,13 +30,27 @@ import org.exoplatform.commons.utils.CommonsUtils;
 import io.meeds.portal.thumbnail.model.FileContent;
 import io.meeds.portal.thumbnail.plugin.ImageThumbnailPlugin;
 
-public class FileThumbnailPlugin extends ImageThumbnailPlugin {
+public class FileThumbnailPlugin extends ImageThumbnailPlugin implements StoredSourceThumbnailPlugin {
 
   public static final String FILE_TYPE = "file";
 
   @Override
   public String getFileType() {
     return FILE_TYPE;
+  }
+
+  /**
+   * A file of the file service carries no audience of its own: its thumbnail
+   * is answered to the user who last updated it, the user each caller of this
+   * type resolves on the server from the file it read.
+   */
+  @Override
+  public boolean hasAccessPermission(String fileId, String username) {
+    if (StringUtils.isBlank(username) || !StringUtils.isNumeric(fileId)) {
+      return false;
+    }
+    FileInfo fileInfo = CommonsUtils.getService(FileService.class).getFileInfo(Long.parseLong(fileId));
+    return fileInfo != null && username.equals(fileInfo.getUpdater());
   }
 
   @Override
