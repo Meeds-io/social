@@ -41,6 +41,7 @@ import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.manager.IdentityManager;
 
 import io.meeds.social.hidden.service.HiddenApplicationService;
+import io.meeds.social.portlet.model.WelcomeMessageStoredSettings;
 import io.meeds.social.util.JsonUtils;
 import io.meeds.social.welcome.model.WelcomeMessageSettings;
 import io.meeds.social.welcome.plugin.WelcomeMessageHiddenApplicationPlugin;
@@ -116,7 +117,8 @@ public class WelcomeMessagePortlet extends CMSPortlet {
     response.setContentType("application/json");
     PortletPreferences preferences = request.getPreferences();
     response.getWriter()
-            .write(JsonUtils.toJsonString(new StoredSettings(preferences.getValue(NAME, null), getSettings(preferences))));
+            .write(JsonUtils.toJsonString(new WelcomeMessageStoredSettings(preferences.getValue(NAME, null),
+                                                                          getSettings(preferences))));
   }
 
   @Override
@@ -144,9 +146,6 @@ public class WelcomeMessagePortlet extends CMSPortlet {
 
   private HiddenApplicationService getHiddenApplicationService() {
     return CommonsUtils.getService(HiddenApplicationService.class);
-  }
-
-  public record StoredSettings(String name, WelcomeMessageSettings settings) {
   }
 
 }
