@@ -48,6 +48,16 @@
         enterkeyhint="search"
         autocomplete="off"
         type="text">
+      <v-btn
+        v-if="term"
+        :title="$t('searchField.clear')"
+        :aria-label="$t('searchField.clear')"
+        class="search-field-clear flex-shrink-0 me-1"
+        small
+        icon
+        @click="clear">
+        <v-icon size="16">fa-times</v-icon>
+      </v-btn>
       <v-tooltip
         v-if="filtersTitle"
         bottom>
@@ -93,6 +103,10 @@ export default {
     term: '',
   }),
   methods: {
+    clear() {
+      this.term = '';
+      this.$refs.input.focus();
+    },
     search() {
       const term = this.term.trim();
       if (term) {
