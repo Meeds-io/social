@@ -40,7 +40,6 @@ import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.manager.IdentityManager;
 
-import io.meeds.social.hidden.service.HiddenApplicationService;
 import io.meeds.social.portlet.model.WelcomeMessageStoredSettings;
 import io.meeds.social.util.JsonUtils;
 import io.meeds.social.welcome.model.WelcomeMessageSettings;
@@ -50,7 +49,7 @@ import io.meeds.social.welcome.plugin.WelcomeMessageHiddenApplicationPlugin;
  * Greets the current user with their avatar, a short text and their first
  * name
  */
-public class WelcomeMessagePortlet extends CMSPortlet {
+public class WelcomeMessagePortlet extends HideableCMSPortlet {
 
   public static final String  SETTINGS_PREFERENCE = "settings";
 
@@ -97,12 +96,7 @@ public class WelcomeMessagePortlet extends CMSPortlet {
     } catch (IllegalArgumentException e) {
       throw new PortletException("Settings refused", e);
     }
-    if (!settings.getAllowHiding().equals(getSettings(preferences).getAllowHiding())) {
-      // A draft shares its name with the live window, whose users' choices must stay until the publication
-      name = duplicateSetting(name);
-      getHiddenApplicationService().setHideAllowed(APPLICATION_TYPE, name, settings.getAllowHiding());
-      preferences.setValue(NAME, name);
-    }
+    saveHidingAllowed(preferences, name, settings.getAllowHiding());
     preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(settings));
     preferences.store();
   }
@@ -123,10 +117,8 @@ public class WelcomeMessagePortlet extends CMSPortlet {
 
   @Override
   protected void setViewRequestAttributes(String name, RenderRequest request, RenderResponse response) {
+    super.setViewRequestAttributes(name, request, response);
     String username = request.getRemoteUser();
-    HiddenApplicationService hiddenApplicationService = getHiddenApplicationService();
-    boolean allowHiding = hiddenApplicationService.isHideAllowed(APPLICATION_TYPE, name);
-    request.setAttribute("hidden", allowHiding && hiddenApplicationService.isHidden(APPLICATION_TYPE, name, username));
     if (StringUtils.isNotBlank(username)) {
       Profile profile = CommonsUtils.getService(IdentityManager.class).getOrCreateUserIdentity(username).getProfile();
       request.setAttribute("firstName", profile.getProperty(Profile.FIRST_NAME));
@@ -135,17 +127,9 @@ public class WelcomeMessagePortlet extends CMSPortlet {
     }
   }
 
-  /**
-   * Records whether users can hide a window when its setting is created: a
-   * copied window brings its settings, not this record
-   */
   @Override
-  protected void postSettingInit(PortletPreferences preferences, String name) {
-    getHiddenApplicationService().setHideAllowed(APPLICATION_TYPE, name, getSettings(preferences).getAllowHiding());
-  }
-
-  private HiddenApplicationService getHiddenApplicationService() {
-    return CommonsUtils.getService(HiddenApplicationService.class);
+  protected boolean isHidingAllowed(PortletPreferences preferences) {
+    return getSettings(preferences).getAllowHiding();
   }
 
 }

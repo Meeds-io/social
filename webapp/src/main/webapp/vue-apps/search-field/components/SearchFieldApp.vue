@@ -31,10 +31,11 @@
         :loading="opening"
         @search="openSearch" />
       <div
-        v-if="$root.canEdit"
+        v-if="$root.canEdit || canHide"
         :class="$vuetify.rtl ? 'l-0' : 'r-0'"
         class="position-absolute z-index-two t-0 ma-1">
         <v-btn
+          v-if="$root.canEdit"
           :title="$t('searchField.settings.edit')"
           :aria-label="$t('searchField.settings.edit')"
           class="hover-reveal"
@@ -43,6 +44,13 @@
           @click="openSettings">
           <v-icon size="18">fa-cog</v-icon>
         </v-btn>
+        <hide-application-button
+          v-if="canHide"
+          :name="$root.name"
+          :label="$t('searchField.hide')"
+          :error-label="$t('searchField.hideError')"
+          type="searchField"
+          @hidden="$root.hidden = true" />
       </div>
     </v-card>
     <search-field-settings-drawer
@@ -51,18 +59,33 @@
   </v-app>
 </template>
 <script>
+import {isInLayoutEditor} from '../../common/js/LayoutEditor.js';
+
 export default {
   data: () => ({
     settingsDrawer: false,
     opening: false,
+    inLayoutEditor: false,
   }),
   computed: {
+    canHide() {
+      return this.$root.settings.allowHiding && !!eXo.env.portal.userName;
+    },
     // A visitor may have no content type to search with
-    canView() {
+    canSearch() {
       return this.$root.canEdit || this.$root.connectors.length > 0;
+    },
+    canView() {
+      return this.inLayoutEditor || (this.canSearch && !(this.$root.settings.allowHiding && this.$root.hidden));
+    },
+  },
+  watch: {
+    canView() {
+      this.$root.$updateApplicationVisibility(this.canView);
     },
   },
   mounted() {
+    this.inLayoutEditor = isInLayoutEditor(this);
     this.$root.$updateApplicationVisibility(this.canView);
   },
   methods: {

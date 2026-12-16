@@ -20,9 +20,11 @@ package io.meeds.social.portlet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -37,24 +39,31 @@ import javax.portlet.ActionResponse;
 import javax.portlet.PortletConfig;
 import javax.portlet.PortletException;
 import javax.portlet.PortletPreferences;
+import javax.portlet.RenderRequest;
 
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.portal.webui.application.UIPortlet;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
+import org.exoplatform.social.core.search.SearchService;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
+import org.exoplatform.social.webui.Utils;
 
+import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.hidden.service.HiddenApplicationService;
 import io.meeds.social.search.model.SearchFieldSettings;
 import io.meeds.social.util.JsonUtils;
 
@@ -76,6 +85,15 @@ class SearchFieldPortletTest {
 
   @Mock
   private SpaceService                      spaceService;
+
+  @Mock
+  private SearchService                     searchService;
+
+  @Mock
+  private HiddenApplicationService          hiddenApplicationService;
+
+  @Mock
+  private RenderRequest                     renderRequest;
 
   @Mock
   private Space                             space;
@@ -100,6 +118,8 @@ class SearchFieldPortletTest {
   void setUp() throws PortletException {
     commonsUtils = mockStatic(CommonsUtils.class);
     commonsUtils.when(() -> CommonsUtils.getService(SpaceService.class)).thenReturn(spaceService);
+    commonsUtils.when(() -> CommonsUtils.getService(SearchService.class)).thenReturn(searchService);
+    commonsUtils.when(() -> CommonsUtils.getService(HiddenApplicationService.class)).thenReturn(hiddenApplicationService);
     containerContext = mockStatic(ExoContainerContext.class);
     containerContext.when(() -> ExoContainerContext.getService(CMSService.class)).thenReturn(cmsService);
     ConversationState.setCurrent(new ConversationState(identity));
@@ -125,7 +145,51 @@ class SearchFieldPortletTest {
     portlet.processAction(request, response);
 
     verify(preferences).setValue("settings", JsonUtils.toJsonString(SearchFieldSettings.parse(SETTINGS)));
+    verify(preferences, never()).setValue(eq("name"), any());
     verify(preferences).store();
+  }
+
+  @Test
+  void shouldKeepTheChoicesOfTheLiveWindowWhenADraftChangesTheHiding() throws Exception {
+    when(cmsService.hasEditPermission(identity, TYPE, NAME)).thenReturn(true);
+    when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, "portal::site::page", 5));
+    when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
+    when(request.getParameter("settings")).thenReturn("{\"allowHiding\": true}");
+
+    try (MockedStatic<Utils> utils = mockStatic(Utils.class); MockedStatic<UIPortlet> uiPortlet = mockStatic(UIPortlet.class)) {
+      utils.when(Utils::getViewerIdentityId).thenReturn("1");
+      portlet.processAction(request, response);
+    }
+
+    ArgumentCaptor<String> name = ArgumentCaptor.forClass(String.class);
+    verify(preferences).setValue(eq("name"), name.capture());
+    assertNotEquals(NAME, name.getValue());
+    verify(cmsService).saveSettingName(TYPE, name.getValue(), "portal::site::page", 5, 1);
+    verify(hiddenApplicationService).setHideAllowed(TYPE, name.getValue(), true);
+    verify(preferences).setValue("settings", JsonUtils.toJsonString(SearchFieldSettings.parse("{\"allowHiding\": true}")));
+    verify(preferences).store();
+  }
+
+  @Test
+  void shouldTellWhetherTheUserHidTheWindow() {
+    when(renderRequest.getRemoteUser()).thenReturn("mary");
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(false, true);
+    when(hiddenApplicationService.isHidden(TYPE, NAME, "mary")).thenReturn(true);
+
+    portlet.setViewRequestAttributes(NAME, renderRequest, null);
+    verify(renderRequest).setAttribute("hidden", false);
+    portlet.setViewRequestAttributes(NAME, renderRequest, null);
+    verify(renderRequest).setAttribute("hidden", true);
+  }
+
+  @Test
+  void shouldRecordWhetherACopiedWindowCanBeHidden() {
+    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": true}", "{}");
+
+    portlet.postSettingInit(preferences, "copy");
+    verify(hiddenApplicationService).setHideAllowed(TYPE, "copy", true);
+    portlet.postSettingInit(preferences, "copy");
+    verify(hiddenApplicationService).setHideAllowed(TYPE, "copy", false);
   }
 
   @Test
@@ -158,18 +222,19 @@ class SearchFieldPortletTest {
     when(spaceService.isMember(space, "mary")).thenReturn(true);
     when(space.getDisplayName()).thenReturn("Legal");
 
-    assertTrue(SearchFieldPortlet.getSettingsJson(preferences, "mary").contains("Legal"));
-    assertFalse(SearchFieldPortlet.getSettingsJson(preferences, "john").contains("Legal"));
-    assertFalse(SearchFieldPortlet.getSettingsJson(preferences, null).contains("Legal"));
+    assertTrue(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary").contains("Legal"));
+    assertFalse(SearchFieldPortlet.getSettingsJson(preferences, NAME, "john").contains("Legal"));
+    assertFalse(SearchFieldPortlet.getSettingsJson(preferences, NAME, null).contains("Legal"));
   }
 
   @Test
   void shouldSearchEverywhereWhenTheStoredSettingsCannotBeRead() {
     when(preferences.getValue("settings", null)).thenReturn("{not json");
 
-    JSONObject json = new JSONObject(SearchFieldPortlet.getSettingsJson(preferences, "mary"));
+    JSONObject json = new JSONObject(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary"));
     assertEquals(0, json.getJSONObject("settings").getJSONArray("spaceIds").length());
     assertEquals(0, json.getJSONArray("spaces").length());
+    assertEquals(NAME, json.getString("name"));
   }
 
 }
