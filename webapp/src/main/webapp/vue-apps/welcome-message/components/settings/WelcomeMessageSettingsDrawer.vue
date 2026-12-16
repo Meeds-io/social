@@ -121,8 +121,13 @@ export default {
       this.saving = true;
       return saveSettings(this.$root.saveSettingsUrl, settings)
         .then(() => getSettings(this.$root.settingsUrl))
-        .then(stored => {
+        .then(({name, settings: stored}) => {
           this.$root.settings = stored;
+          // The users' choices to hide the message are kept by name
+          if (name !== this.$root.name) {
+            this.$root.name = name;
+            this.$root.hidden = false;
+          }
           if (!isSameSettings(settings, stored)) {
             throw new Error('The settings of the welcome message were refused');
           }

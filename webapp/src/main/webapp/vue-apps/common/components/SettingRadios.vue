@@ -25,7 +25,7 @@
     :aria-label="label"
     class="mb-4"
     role="group">
-    <div v-if="!hideLabel" class="text-body text-start mb-2">{{ label }}</div>
+    <div class="text-body text-start mb-2">{{ label }}</div>
     <v-radio-group
       :value="value"
       class="mt-0 pa-0"
@@ -49,11 +49,6 @@ export default {
     label: {
       type: String,
       default: null,
-    },
-    // Keeps the label for screen readers only, when a title above already says it
-    hideLabel: {
-      type: Boolean,
-      default: false,
     },
     value: {
       type: String,
