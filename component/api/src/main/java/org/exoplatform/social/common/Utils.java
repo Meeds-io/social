@@ -34,6 +34,11 @@ public class Utils {
 
   private static final Pattern        NOT_ADDRESS_CHARS = Pattern.compile("[^a-z0-9]+");
 
+  /** The six lower-case letters an address writes as plain letters, and how it writes each. */
+  private static final String[]       SPECIAL_LETTERS   = { "œ", "æ", "ß", "ø", "ł", "đ" };
+
+  private static final String[]       PLAIN_LETTERS     = { "oe", "ae", "ss", "o", "l", "d" };
+
   private Utils() {
     // static class, no need to constructor, thus it's 'private'
   }
@@ -124,9 +129,11 @@ public class Utils {
 
   /**
    * Makes the address a link shows from a name: accents removed, lower case,
-   * every run of other characters replaced by one hyphen, none at either end.
-   * "Lettre d'été 2026" gives "lettre-d-ete-2026". The result is not unique:
-   * the caller reads whether it is taken.
+   * the letters œ, æ, ß, ø, ł and đ written oe, ae, ss, o, l and d, every run
+   * of other characters replaced by one hyphen, none at either end.
+   * "Lettre d'été 2026" gives "lettre-d-ete-2026", "Meilleurs vœux"
+   * "meilleurs-voeux". The result is not unique: the caller reads whether it
+   * is taken.
    *
    * @param  name a name as typed
    * @return      the address, made of a-z, 0-9 and single hyphens; empty when
@@ -137,7 +144,8 @@ public class Utils {
       return "";
     }
     String unaccented = COMBINING_MARKS.matcher(Normalizer.normalize(name, Normalizer.Form.NFD)).replaceAll("");
-    String address = NOT_ADDRESS_CHARS.matcher(unaccented.toLowerCase(Locale.ROOT)).replaceAll(ADDRESS_SEPARATOR);
+    String plain = StringUtils.replaceEach(unaccented.toLowerCase(Locale.ROOT), SPECIAL_LETTERS, PLAIN_LETTERS);
+    String address = NOT_ADDRESS_CHARS.matcher(plain).replaceAll(ADDRESS_SEPARATOR);
     return StringUtils.strip(address, ADDRESS_SEPARATOR);
   }
 
