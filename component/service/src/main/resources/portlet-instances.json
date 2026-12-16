@@ -55,6 +55,25 @@
         "*:/platform/web-contributors"
       ],
       "system":true
+    },
+    {
+      "nameId":"SearchField",
+      "categoryNameId":"tools",
+      "portletName":"SearchField",
+      "names":{
+        "en":"layout.portletInstance.SearchField.name"
+      },
+      "descriptions":{
+        "en":"layout.portletInstance.SearchField.description"
+      },
+      "illustrationPath":"war:/../images/searchField.webp",
+      "preferences":[
+      ],
+      "permissions":[
+        "*:/platform/administrators",
+        "*:/platform/web-contributors"
+      ],
+      "system":true
     }
   ]
 }

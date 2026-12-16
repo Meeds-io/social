@@ -1,0 +1,97 @@
+/**
+ * This file is part of the Meeds project (https://meeds.io/).
+ *
+ * Copyright (C) 2020 - 2026 Meeds Association contact@meeds.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+ */
+package io.meeds.social.search.model;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+
+import org.apache.commons.lang3.StringUtils;
+import org.junit.jupiter.api.Test;
+
+import io.meeds.social.util.JsonUtils;
+
+class SearchFieldSettingsTest {
+
+  @Test
+  void shouldSearchEverywhereWhenNoSettingIsStored() {
+    SearchFieldSettings expected = new SearchFieldSettings(List.of(), List.of(), null, true);
+    assertEquals(expected, SearchFieldSettings.parse(null));
+    assertEquals(expected, SearchFieldSettings.parse(""));
+    assertEquals(expected, SearchFieldSettings.parse("{}"));
+  }
+
+  @Test
+  void shouldKeepTheSettingsThroughStorage() {
+    SearchFieldSettings settings = SearchFieldSettings.parse("""
+        {
+          "spaceIds": [48, 12],
+          "contentTypes": ["notes", "news"],
+          "placeholder": {"en": "Search HR resources", "fr": "Rechercher dans les ressources RH", "pt_BR": " "},
+          "showFilterIcon": false
+        }
+        """);
+    assertEquals(List.of(48l, 12l), settings.getSpaceIds());
+    assertEquals(List.of("notes", "news"), settings.getContentTypes());
+    assertEquals(Map.of("en", "Search HR resources", "fr", "Rechercher dans les ressources RH"), settings.getPlaceholder());
+    assertFalse(settings.getShowFilterIcon());
+    assertEquals(settings, SearchFieldSettings.parse(JsonUtils.toJsonString(settings)));
+  }
+
+  @Test
+  void shouldDropValuesThePortletCannotUse() {
+    SearchFieldSettings settings = SearchFieldSettings.parse("""
+        {
+          "spaceIds": [5, 0, -3, null, 5],
+          "contentTypes": ["notes", "<script>", "", null, "notes"],
+          "placeholder": {"<b>": "Text", "en": "%s"}
+        }
+        """.formatted(StringUtils.repeat('a', 300)));
+    assertEquals(List.of(5l), settings.getSpaceIds());
+    assertEquals(List.of("notes"), settings.getContentTypes());
+    assertEquals(Map.of("en", StringUtils.repeat('a', 255)), settings.getPlaceholder());
+  }
+
+  @Test
+  void shouldLimitTheNumberOfFilters() {
+    List<Long> spaceIds = IntStream.rangeClosed(1, 150).mapToObj(Long::valueOf).toList();
+    List<String> contentTypes = spaceIds.stream().map(id -> "type" + id).toList();
+    String json = JsonUtils.toJsonString(new SearchFieldSettings(spaceIds, contentTypes, null, true));
+    SearchFieldSettings settings = SearchFieldSettings.parse(json);
+    assertEquals(spaceIds.subList(0, 100), settings.getSpaceIds());
+    assertEquals(contentTypes.subList(0, 100), settings.getContentTypes());
+  }
+
+  @Test
+  void shouldFollowTheFiltersWhenTheCustomPlaceholderIsEmpty() {
+    assertNull(SearchFieldSettings.parse("{\"placeholder\": {\"en\": \" \"}}").getPlaceholder());
+  }
+
+  @Test
+  void shouldRefuseUnreadableSettings() {
+    assertThrows(IllegalArgumentException.class, () -> SearchFieldSettings.parse("{not json"));
+    assertThrows(IllegalArgumentException.class, () -> SearchFieldSettings.parse("{\"spaceIds\": [\"hr\"]}"));
+  }
+
+}

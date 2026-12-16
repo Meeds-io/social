@@ -18,7 +18,7 @@
  */
 /**
  * @param {string} settingsUrl resource URL of the portlet
- * @returns {Promise<object>} the stored settings
+ * @returns {Promise<object>} the stored settings, as the portlet answers them
  */
 export function getSettings(settingsUrl) {
   return fetch(settingsUrl.replaceAll('&amp;', '&'), {
@@ -26,7 +26,7 @@ export function getSettings(settingsUrl) {
     credentials: 'include',
   }).then(resp => {
     if (!resp?.ok) {
-      throw new Error('Error while retrieving the settings of the welcome message');
+      throw new Error('Error while retrieving the settings of the application');
     }
     return resp.json();
   });
@@ -50,7 +50,28 @@ export function saveSettings(saveSettingsUrl, settings) {
     body: new URLSearchParams({settings: JSON.stringify(settings)}).toString(),
   }).then(resp => {
     if (!resp?.ok) {
-      throw new Error('Error while saving the settings of the welcome message');
+      throw new Error('Error while saving the settings of the application');
     }
   });
+}
+
+/**
+ * @param {object} settings settings as sent
+ * @param {object} stored settings as read again
+ * @returns {boolean} whether both are the same, whatever the order of the keys
+ *          and without the empty translations, which are not stored
+ */
+export function isSameSettings(settings, stored) {
+  return serialize(settings) === serialize(stored);
+}
+
+function serialize(value) {
+  if (!value || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  return Object.keys(value)
+    .filter(key => value[key] !== null && !(typeof value[key] === 'string' && !value[key].trim()))
+    .sort()
+    .map(key => `${key}:{${serialize(value[key])}}`)
+    .join(',');
 }

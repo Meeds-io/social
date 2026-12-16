@@ -114,6 +114,7 @@ let config = {
     parentSpaceListing: './src/main/webapp/vue-apps/space-parent-listing/main.js',
     subspacesList: './src/main/webapp/vue-apps/subspaces-list/main.js',
     welcomeMessage: './src/main/webapp/vue-apps/welcome-message/main.js',
+    searchField: './src/main/webapp/vue-apps/search-field/main.js',
     emojiPicker: './src/main/webapp/vue-apps/emoji-picker/main.js',
     userStatusPopup: './src/main/webapp/vue-apps/user-status-popup/main.js',
     spaceMembersDrawer: './src/main/webapp/vue-apps/space-members-drawer/main.js',

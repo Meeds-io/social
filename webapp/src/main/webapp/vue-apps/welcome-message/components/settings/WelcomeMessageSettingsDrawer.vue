@@ -73,6 +73,8 @@
   </exo-drawer>
 </template>
 <script>
+import {getSettings, isSameSettings, saveSettings} from '../../../common/js/PortletSettingsService.js';
+
 export default {
   data: () => ({
     settings: null,
@@ -117,11 +119,11 @@ export default {
     save() {
       const settings = JSON.parse(JSON.stringify(this.settings));
       this.saving = true;
-      return this.$welcomeMessageService.saveSettings(this.$root.saveSettingsUrl, settings)
-        .then(() => this.$welcomeMessageService.getSettings(this.$root.settingsUrl))
+      return saveSettings(this.$root.saveSettingsUrl, settings)
+        .then(() => getSettings(this.$root.settingsUrl))
         .then(stored => {
           this.$root.settings = stored;
-          if (this.serialize(stored) !== this.serialize(settings)) {
+          if (!isSameSettings(settings, stored)) {
             throw new Error('The settings of the welcome message were refused');
           }
           this.$root.$emit('alert-message', this.$t('welcomeMessage.settings.saved'), 'success');
@@ -129,17 +131,6 @@ export default {
         })
         .catch(() => this.$root.$emit('alert-message', this.$t('welcomeMessage.settings.saveError'), 'error'))
         .finally(() => this.saving = false);
-    },
-    // In one order of the keys, without the empty translations, which are not stored
-    serialize(value) {
-      if (!value || typeof value !== 'object') {
-        return JSON.stringify(value);
-      }
-      return Object.keys(value)
-        .filter(key => value[key] !== null && !(typeof value[key] === 'string' && !value[key].trim()))
-        .sort()
-        .map(key => `${key}:{${this.serialize(value[key])}}`)
-        .join(',');
     },
   },
 };
