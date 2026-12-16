@@ -18,24 +18,24 @@
  */
 package io.meeds.social.search.model;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 
 import org.apache.commons.lang3.StringUtils;
-import org.junit.jupiter.api.Test;
+import org.junit.Test;
 
 import io.meeds.social.util.JsonUtils;
 
-class SearchFieldSettingsTest {
+public class SearchFieldSettingsTest {
 
   @Test
-  void shouldSearchEverywhereWhenNoSettingIsStored() {
+  public void shouldSearchEverywhereWhenNoSettingIsStored() {
     SearchFieldSettings expected = new SearchFieldSettings(List.of(), List.of(), null, true);
     assertEquals(expected, SearchFieldSettings.parse(null));
     assertEquals(expected, SearchFieldSettings.parse(""));
@@ -43,7 +43,7 @@ class SearchFieldSettingsTest {
   }
 
   @Test
-  void shouldKeepTheSettingsThroughStorage() {
+  public void shouldKeepTheSettingsThroughStorage() {
     SearchFieldSettings settings = SearchFieldSettings.parse("""
         {
           "spaceIds": [48, 12],
@@ -60,7 +60,7 @@ class SearchFieldSettingsTest {
   }
 
   @Test
-  void shouldDropValuesThePortletCannotUse() {
+  public void shouldDropValuesThePortletCannotUse() {
     SearchFieldSettings settings = SearchFieldSettings.parse("""
         {
           "spaceIds": [5, 0, -3, null, 5],
@@ -74,24 +74,32 @@ class SearchFieldSettingsTest {
   }
 
   @Test
-  void shouldLimitTheNumberOfFilters() {
-    List<Long> spaceIds = IntStream.rangeClosed(1, 150).mapToObj(Long::valueOf).toList();
+  public void shouldRefuseMoreFiltersThanTheLimit() {
+    List<Long> spaceIds = IntStream.rangeClosed(1, 101).mapToObj(Long::valueOf).toList();
     List<String> contentTypes = spaceIds.stream().map(id -> "type" + id).toList();
-    String json = JsonUtils.toJsonString(new SearchFieldSettings(spaceIds, contentTypes, null, true));
-    SearchFieldSettings settings = SearchFieldSettings.parse(json);
-    assertEquals(spaceIds.subList(0, 100), settings.getSpaceIds());
-    assertEquals(contentTypes.subList(0, 100), settings.getContentTypes());
+    SearchFieldSettings accepted = SearchFieldSettings.parse(toJson(spaceIds.subList(0, 100), contentTypes.subList(0, 100)));
+    assertEquals(spaceIds.subList(0, 100), accepted.getSpaceIds());
+    assertEquals(contentTypes.subList(0, 100), accepted.getContentTypes());
+
+    String tooManySpaces = toJson(spaceIds, List.of());
+    assertThrows(IllegalArgumentException.class, () -> SearchFieldSettings.parse(tooManySpaces));
+    String tooManyTypes = toJson(List.of(), contentTypes);
+    assertThrows(IllegalArgumentException.class, () -> SearchFieldSettings.parse(tooManyTypes));
   }
 
   @Test
-  void shouldFollowTheFiltersWhenTheCustomPlaceholderIsEmpty() {
+  public void shouldFollowTheFiltersWhenTheCustomPlaceholderIsEmpty() {
     assertNull(SearchFieldSettings.parse("{\"placeholder\": {\"en\": \" \"}}").getPlaceholder());
   }
 
   @Test
-  void shouldRefuseUnreadableSettings() {
+  public void shouldRefuseUnreadableSettings() {
     assertThrows(IllegalArgumentException.class, () -> SearchFieldSettings.parse("{not json"));
     assertThrows(IllegalArgumentException.class, () -> SearchFieldSettings.parse("{\"spaceIds\": [\"hr\"]}"));
+  }
+
+  private String toJson(List<Long> spaceIds, List<String> contentTypes) {
+    return JsonUtils.toJsonString(new SearchFieldSettings(spaceIds, contentTypes, null, true));
   }
 
 }

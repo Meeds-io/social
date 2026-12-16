@@ -97,8 +97,9 @@ public class WelcomeMessagePortlet extends CMSPortlet {
       throw new PortletException("Settings refused", e);
     }
     preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(settings));
-    preferences.store();
+    // Before store(): its failure then keeps the settings from being saved
     getHiddenApplicationService().setHideAllowed(APPLICATION_TYPE, name, settings.getAllowHiding());
+    preferences.store();
   }
 
   /**
@@ -116,7 +117,6 @@ public class WelcomeMessagePortlet extends CMSPortlet {
     String username = request.getRemoteUser();
     HiddenApplicationService hiddenApplicationService = getHiddenApplicationService();
     boolean allowHiding = hiddenApplicationService.isHideAllowed(APPLICATION_TYPE, name);
-    request.setAttribute("allowHiding", allowHiding);
     request.setAttribute("hidden", allowHiding && hiddenApplicationService.isHidden(APPLICATION_TYPE, name, username));
     if (StringUtils.isNotBlank(username)) {
       Profile profile = CommonsUtils.getService(IdentityManager.class).getOrCreateUserIdentity(username).getProfile();
@@ -127,8 +127,8 @@ public class WelcomeMessagePortlet extends CMSPortlet {
   }
 
   /**
-   * Opens the hiding of a window to its users when its setting is created,
-   * and only then: an editor who turned it off is not overridden
+   * Records whether users can hide a window when its setting is created: a
+   * copied window brings its settings, not this record
    */
   @Override
   protected void postSettingInit(PortletPreferences preferences, String name) {
