@@ -126,7 +126,7 @@ export default {
       choice: 'any',
       space: [],
       selectedSpaces: [],
-      // Whether the search is limited to spaces the user isn't a member of only
+      // Whether the search is limited to spaces that can't be shown to the user only
       hiddenSpaces: false,
       initialized: false,
       pressInPanel: false,
@@ -189,7 +189,8 @@ export default {
     const search = window.location.search?.substring(1);
     const parameters = new URLSearchParams(search);
     const spaceIds = parameters?.getAll('spaceId') || [];
-    if (!spaceIds.length && spaceId && !this.ignoreCurrentSpace) {
+    const filtered = spaceIds.length > 0;
+    if (!filtered && spaceId && !this.ignoreCurrentSpace) {
       spaceIds.push(spaceId);
     }
     try {
@@ -198,7 +199,7 @@ export default {
       if (spaces.length) {
         this.selectedSpaces.push(...spaces);
       } else {
-        this.hiddenSpaces = this.ignoreCurrentSpace && spaceIds.length > 0;
+        this.hiddenSpaces = filtered;
       }
     } finally {
       this.initialized = true;
