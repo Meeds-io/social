@@ -17,16 +17,29 @@
  Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 -->
 <template>
-  <v-btn
-    id="preview-attachment-download"
-    :href="downloadUrl"
-    :download="filename"
-    :class="!isMobile && 'icon-large-size' || 'icon-medium-size'"
-    :title="$t('attachment.imageDownload')"
-    icon
-    class="white--text ml-1">
-    <i class="fas fa-download"></i>
-  </v-btn>
+  <v-tooltip
+    :disabled="!downloadDisabled"
+    content-class="previewAttachmentDownloadTooltip"
+    bottom>
+    <template #activator="{ on }">
+      <div class="previewAttachmentDownload d-inline-block" v-on="on">
+        <v-btn
+          id="preview-attachment-download"
+          :href="downloadDisabled ? null : downloadUrl"
+          :download="downloadDisabled ? null : filename"
+          :disabled="downloadDisabled"
+          :dark="downloadDisabled"
+          :class="!isMobile && 'icon-large-size' || 'icon-medium-size'"
+          :title="downloadDisabled ? null : $t('attachment.imageDownload')"
+          :aria-label="downloadDisabled ? $t('attachment.download.disabled') : $t('attachment.imageDownload')"
+          icon
+          class="white--text ml-1">
+          <i class="fas fa-download"></i>
+        </v-btn>
+      </div>
+    </template>
+    <span>{{ $t('attachment.download.disabled') }}</span>
+  </v-tooltip>
 </template>
 <script>
 export default {
@@ -46,6 +59,9 @@ export default {
     },
     downloadUrl() {
       return this.attachment?.downloadUrl;
+    },
+    downloadDisabled() {
+      return !!this.attachment?.downloadDisabled;
     },
   },
 };

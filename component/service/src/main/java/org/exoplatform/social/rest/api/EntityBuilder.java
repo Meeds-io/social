@@ -58,6 +58,7 @@ import io.meeds.social.html.utils.HtmlUtils;
 import io.meeds.social.reaction.service.ReactionService;
 import io.meeds.social.reaction.storage.ReactionStorage;
 import io.meeds.social.report.service.ActivityReportService;
+import io.meeds.social.space.security.service.SpaceSecurityService;
 import io.meeds.social.translation.service.TranslationService;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -103,6 +104,7 @@ import org.exoplatform.services.rest.impl.ApplicationContextImpl;
 import org.exoplatform.services.rest.impl.provider.JsonEntityProvider;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.social.common.RealtimeListAccess;
+import org.exoplatform.social.core.activity.model.ActivityFile;
 import org.exoplatform.social.core.activity.model.ActivitySearchResult;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.binding.model.GroupSpaceBinding;
@@ -254,6 +256,8 @@ public class EntityBuilder {
   }
 
   private static SpaceService        spaceService;
+
+  private static SpaceSecurityService spaceSecurityService;
 
   private static OrganizationService organizationService;
 
@@ -1355,6 +1359,7 @@ public class EntityBuilder {
 
     Identity poster = getIdentityManager().getIdentity(activity.getPosterId());
     ActivityEntity activityEntity = new ActivityEntity(activity);
+    activityEntity.setFiles(markKeptInsideFiles(activityEntity.getFiles()));
     activityEntity.setHref(RestUtils.getRestUrl(ACTIVITIES_TYPE, activity.getId(), restPath));
     LinkEntity identityLink;
     if (expandFields.contains(RestProperties.IDENTITY)) {
@@ -1617,6 +1622,7 @@ public class EntityBuilder {
     MentionUtils.substituteRoleWithLocale(comment, userLocale);
 
     CommentEntity commentEntity = new CommentEntity(comment);
+    commentEntity.setFiles(markKeptInsideFiles(commentEntity.getFiles()));
     commentEntity.setHref(RestUtils.getRestUrl(ACTIVITIES_TYPE, comment.getId(), restPath));
 
     List<String> expandFields = new ArrayList<>();
@@ -2458,6 +2464,55 @@ public class EntityBuilder {
       spaceService = ExoContainerContext.getService(SpaceService.class);
     }
     return spaceService;
+  }
+
+  public static SpaceSecurityService getSpaceSecurityService() {
+    if (spaceSecurityService == null) {
+      spaceSecurityService = ExoContainerContext.getService(SpaceSecurityService.class);
+    }
+    return spaceSecurityService;
+  }
+
+  /**
+   * The files an activity or a comment is answered with: a copy of each file,
+   * marked with whether the space of its document keeps its documents inside,
+   * read from the cached space (TR-P1), once per distinct space. The files the
+   * activity cache holds are never marked, so that the flag follows a change
+   * of the setting at the next answer, whatever the cache holds.
+   *
+   * @param files the activity's files, as the activity cache holds them
+   * @return a marked copy of each file, or {@code files} itself when it is
+   *         null or empty
+   */
+  public static List<ActivityFile> markKeptInsideFiles(List<ActivityFile> files) {
+    if (CollectionUtils.isEmpty(files)) {
+      return files;
+    }
+    Map<String, Boolean> keptInsideSpaces = new HashMap<>();
+    return files.stream().map(file -> {
+      ActivityFile answeredFile = file.clone();
+      answeredFile.setKeptInsideSpace(isKeptInsideSpace(file.getSpaceId(), keptInsideSpaces));
+      return answeredFile;
+    }).toList();
+  }
+
+  /**
+   * @param spaceId a space's technical id, null for a document of no space
+   * @param keptInsideSpaces the decisions already read, by space id, which
+   *          this call completes
+   * @return true when that space keeps its documents inside, as its cached
+   *         display settings say; false for no space, and for a space no
+   *         longer found
+   */
+  public static boolean isKeptInsideSpace(String spaceId, Map<String, Boolean> keptInsideSpaces) {
+    if (StringUtils.isBlank(spaceId)) {
+      return false;
+    }
+    return keptInsideSpaces.computeIfAbsent(spaceId, id -> {
+      Space space = getSpaceService().getSpaceById(id);
+      return space != null
+          && getSpaceSecurityService().isDocumentsKeptInside(getSpaceSecurityService().getDisplaySettings(space));
+    });
   }
 
   /**
