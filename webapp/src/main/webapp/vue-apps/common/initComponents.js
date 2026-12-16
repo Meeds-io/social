@@ -51,6 +51,8 @@ import HelpDrawer from './components/HelpDrawer.vue';
 import HelpLabel from './components/HelpLabel.vue';
 import HelpTooltip from './components/HelpTooltip.vue';
 import NumberInput from './components/NumberInput.vue';
+import SettingOption from './components/SettingOption.vue';
+import SettingRadios from './components/SettingRadios.vue';
 import NumberFormat from './components/NumberFormat.vue';
 import PublicWidgetHiddenWarning from './components/PublicWidgetHiddenWarning.vue';
 import SerializeDrawer from './components/SerializeDrawer.vue';
@@ -107,6 +109,8 @@ const components = {
   'help-label': HelpLabel,
   'help-tooltip': HelpTooltip,
   'number-input': NumberInput,
+  'setting-option': SettingOption,
+  'setting-radios': SettingRadios,
   'number-format': NumberFormat,
   'public-widget-hidden-warning': PublicWidgetHiddenWarning,
   'serialize-drawer': SerializeDrawer,

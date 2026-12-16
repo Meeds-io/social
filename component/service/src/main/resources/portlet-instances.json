@@ -36,6 +36,25 @@
         "Everyone"
       ],
       "system":true
+    },
+    {
+      "nameId":"WelcomeMessage",
+      "categoryNameId":"tools",
+      "portletName":"WelcomeMessage",
+      "names":{
+        "en":"layout.portletInstance.WelcomeMessage.name"
+      },
+      "descriptions":{
+        "en":"layout.portletInstance.WelcomeMessage.description"
+      },
+      "illustrationPath":"war:/../images/welcomeMessage.webp",
+      "preferences":[
+      ],
+      "permissions":[
+        "*:/platform/administrators",
+        "*:/platform/web-contributors"
+      ],
+      "system":true
     }
   ]
 }
