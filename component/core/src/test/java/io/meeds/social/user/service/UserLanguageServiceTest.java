@@ -27,6 +27,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -91,7 +92,7 @@ public class UserLanguageServiceTest {
     assertEquals("pt_BR", userLanguageService.saveUserLanguage(USERNAME, "pt-BR"));
     assertEquals("pt_BR", userLanguageService.saveUserLanguage(USERNAME, "pt_BR"));
 
-    verify(writer(), org.mockito.Mockito.times(2)).saveAttribute(USERNAME,
+    verify(writer(), times(2)).saveAttribute(USERNAME,
                                                                  UserProfileAttributeWriter.USER_LANGUAGE_ATTRIBUTE,
                                                                  "pt_BR");
   }

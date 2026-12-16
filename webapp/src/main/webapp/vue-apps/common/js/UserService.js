@@ -501,10 +501,11 @@ export function saveLanguage(language) {
     },
     body: language,
   }).then((resp) => {
-    if (!resp || !resp.ok) {
+    if (!resp?.ok) {
       // A refusal answers its message code in the error body's message, LANGUAGE:INVALID for a language the
       // platform does not offer
-      return (resp?.text?.() || Promise.resolve(''))
+      const body = resp?.text ? resp.text() : Promise.resolve('');
+      return body
         .catch(() => '')
         .then(text => {
           let code = text;
