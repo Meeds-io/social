@@ -59,11 +59,13 @@ export default {
       this.saving = true;
       return this.$userService.saveLanguage(this.value)
         .then(() => window.location.replace(this.getUrlWithoutLanguage()))
-        .catch(() => {
+        .catch(e => {
           this.saving = false;
+          // A language the platform no longer offers is told apart from any other failure
+          const key = e?.message === 'LANGUAGE:INVALID' ? 'UserSettings.language.invalid' : 'UserSettings.language.error';
           document.dispatchEvent(new CustomEvent('alert-message', {detail: {
             alertType: 'error',
-            alertMessage: this.$t('UserSettings.language.error'),
+            alertMessage: this.$t(key),
           }}));
         });
     },

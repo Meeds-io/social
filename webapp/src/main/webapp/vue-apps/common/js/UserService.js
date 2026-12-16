@@ -502,7 +502,19 @@ export function saveLanguage(language) {
     body: language,
   }).then((resp) => {
     if (!resp || !resp.ok) {
-      throw new Error('Error while saving the language of the user');
+      // A refusal answers its message code in the error body's message, LANGUAGE:INVALID for a language the
+      // platform does not offer
+      return (resp?.text?.() || Promise.resolve(''))
+        .catch(() => '')
+        .then(text => {
+          let code = text;
+          try {
+            code = JSON.parse(text)?.message || text;
+          } catch {
+            // The body is the message code itself
+          }
+          throw new Error(code || resp?.status || 'Error while saving the language of the user');
+        });
     }
   });
 }
