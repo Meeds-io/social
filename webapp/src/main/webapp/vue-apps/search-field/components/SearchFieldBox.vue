@@ -61,9 +61,8 @@
       <v-tooltip
         v-if="filtersTitle"
         bottom>
-        <template #activator="{on, attrs}">
+        <template #activator="{on}">
           <span
-            v-bind="attrs"
             :aria-label="filtersTitle"
             class="search-field-filters d-flex align-center flex-shrink-0 ps-3"
             role="img"

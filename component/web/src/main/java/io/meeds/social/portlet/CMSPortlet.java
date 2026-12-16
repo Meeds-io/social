@@ -53,6 +53,7 @@ import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.webui.Utils;
 
+import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.service.CMSService;
 
 public class CMSPortlet extends GenericDispatchedViewPortlet {
@@ -142,6 +143,24 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
    */
   protected boolean canEdit(String name, Identity userAclIdentity) {
     return getCmsService().hasEditPermission(getCurrentAclIdentity(), contentType, name);
+  }
+
+  /**
+   * Creates a setting for a window that shares its one with another window, as
+   * a draft does with the live one. The same users can edit both: the page is
+   * the one of the current setting, never the one the window renders under
+   *
+   * @param name current Setting Name
+   * @return the name of the new setting
+   */
+  protected String duplicateSetting(String name) {
+    CMSSetting setting = getCmsService().getSetting(contentType, name);
+    if (setting == null) {
+      throw new IllegalStateException(String.format("CMS Setting %s/%s doesn't exist", contentType, name));
+    }
+    String newName = generateRandomId();
+    saveSettingName(newName, setting.getPageReference(), setting.getSpaceId());
+    return newName;
   }
 
   protected void setViewRequestAttributes(String name, RenderRequest request, RenderResponse response) {

@@ -96,21 +96,27 @@ public class WelcomeMessagePortlet extends CMSPortlet {
     } catch (IllegalArgumentException e) {
       throw new PortletException("Settings refused", e);
     }
+    if (!settings.getAllowHiding().equals(getSettings(preferences).getAllowHiding())) {
+      // A draft shares its name with the live window, whose users' choices must stay until the publication
+      name = duplicateSetting(name);
+      getHiddenApplicationService().setHideAllowed(APPLICATION_TYPE, name, settings.getAllowHiding());
+      preferences.setValue(NAME, name);
+    }
     preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(settings));
-    // Before store(), which its failure then prevents. The preferences are saved after this action: if that fails, this
-    // choice is already recorded, and the next save aligns both
-    getHiddenApplicationService().setHideAllowed(APPLICATION_TYPE, name, settings.getAllowHiding());
     preferences.store();
   }
 
   /**
    * Answers the stored settings, which tell the drawer whether its save was
-   * applied: the portal answers a refused action with a 200
+   * applied, the portal answering a refused action with a 200, and the name,
+   * which a save can change
    */
   @Override
   public void serveResource(ResourceRequest request, ResourceResponse response) throws PortletException, IOException {
     response.setContentType("application/json");
-    response.getWriter().write(JsonUtils.toJsonString(getSettings(request.getPreferences())));
+    PortletPreferences preferences = request.getPreferences();
+    response.getWriter()
+            .write(JsonUtils.toJsonString(new StoredSettings(preferences.getValue(NAME, null), getSettings(preferences))));
   }
 
   @Override
@@ -138,6 +144,9 @@ public class WelcomeMessagePortlet extends CMSPortlet {
 
   private HiddenApplicationService getHiddenApplicationService() {
     return CommonsUtils.getService(HiddenApplicationService.class);
+  }
+
+  public record StoredSettings(String name, WelcomeMessageSettings settings) {
   }
 
 }

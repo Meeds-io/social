@@ -19,36 +19,48 @@
 package io.meeds.social.portlet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+
+import java.io.PrintWriter;
+import java.io.StringWriter;
 
 import javax.portlet.ActionRequest;
 import javax.portlet.ActionResponse;
 import javax.portlet.PortletConfig;
 import javax.portlet.PortletException;
 import javax.portlet.PortletPreferences;
+import javax.portlet.ResourceRequest;
+import javax.portlet.ResourceResponse;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.portal.webui.application.UIPortlet;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
+import org.exoplatform.social.webui.Utils;
 
+import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.service.CMSService;
 import io.meeds.social.hidden.service.HiddenApplicationService;
 import io.meeds.social.util.JsonUtils;
@@ -85,6 +97,16 @@ class WelcomeMessagePortletTest {
   @Mock
   private PortletPreferences                preferences;
 
+  @Mock
+  private ResourceRequest                   resourceRequest;
+
+  @Mock
+  private ResourceResponse                  resourceResponse;
+
+  private MockedStatic<Utils>               utils;
+
+  private MockedStatic<UIPortlet>           uiPortlet;
+
   private MockedStatic<CommonsUtils>        commonsUtils;
 
   private MockedStatic<ExoContainerContext> containerContext;
@@ -95,6 +117,9 @@ class WelcomeMessagePortletTest {
     commonsUtils.when(() -> CommonsUtils.getService(HiddenApplicationService.class)).thenReturn(hiddenApplicationService);
     containerContext = mockStatic(ExoContainerContext.class);
     containerContext.when(() -> ExoContainerContext.getService(CMSService.class)).thenReturn(cmsService);
+    utils = mockStatic(Utils.class);
+    utils.when(Utils::getViewerIdentityId).thenReturn("1");
+    uiPortlet = mockStatic(UIPortlet.class);
     ConversationState.setCurrent(new ConversationState(identity));
     lenient().when(request.getPreferences()).thenReturn(preferences);
     lenient().when(preferences.getValue("name", null)).thenReturn(NAME);
@@ -105,25 +130,61 @@ class WelcomeMessagePortletTest {
   @AfterEach
   void tearDown() {
     ConversationState.setCurrent(null);
+    uiPortlet.close();
+    utils.close();
     containerContext.close();
     commonsUtils.close();
   }
 
   @Test
-  void shouldSaveTheSettingsAndWhetherUsersCanHideTheWindow() throws Exception {
+  void shouldSaveTheSettingsAndKeepTheNameWhenTheHidingIsUnchanged() throws Exception {
     when(cmsService.hasEditPermission(identity, TYPE, NAME)).thenReturn(true);
+    when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
     when(request.getParameter("settings")).thenReturn(SETTINGS);
 
     portlet.processAction(request, response);
 
     verify(preferences).setValue("settings", JsonUtils.toJsonString(WelcomeMessageSettings.parse(SETTINGS)));
-    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+    verify(preferences, never()).setValue(eq("name"), any());
     verify(preferences).store();
+    verifyNoInteractions(hiddenApplicationService);
+  }
+
+  @Test
+  void shouldKeepTheChoicesOfTheLiveWindowWhenADraftChangesTheHiding() throws Exception {
+    when(cmsService.hasEditPermission(identity, TYPE, NAME)).thenReturn(true);
+    when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, "portal::site::page", 5));
+    when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
+    when(request.getParameter("settings")).thenReturn("{\"allowHiding\": false}");
+
+    portlet.processAction(request, response);
+
+    ArgumentCaptor<String> name = ArgumentCaptor.forClass(String.class);
+    verify(preferences).setValue(eq("name"), name.capture());
+    assertNotEquals(NAME, name.getValue());
+    verify(cmsService).saveSettingName(TYPE, name.getValue(), "portal::site::page", 5, 1);
+    verify(hiddenApplicationService).setHideAllowed(TYPE, name.getValue(), false);
+    verifyNoMoreInteractions(hiddenApplicationService);
+    verify(preferences).store();
+  }
+
+  @Test
+  void shouldAnswerTheNameWithTheStoredSettings() throws Exception {
+    StringWriter answer = new StringWriter();
+    when(resourceRequest.getPreferences()).thenReturn(preferences);
+    when(resourceResponse.getWriter()).thenReturn(new PrintWriter(answer));
+    when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
+
+    portlet.serveResource(resourceRequest, resourceResponse);
+
+    assertEquals("{\"name\":\"window\",\"settings\":" + JsonUtils.toJsonString(WelcomeMessageSettings.parse(SETTINGS)) + "}",
+                 answer.toString());
   }
 
   @Test
   void shouldNotSaveTheSettingsWhenTheHidingIsNotSaved() throws Exception {
     when(cmsService.hasEditPermission(identity, TYPE, NAME)).thenReturn(true);
+    when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, "portal::site::page", 5));
     when(request.getParameter("settings")).thenReturn(SETTINGS);
     doThrow(new IllegalStateException()).when(hiddenApplicationService).setHideAllowed(any(), any(), anyBoolean());
 

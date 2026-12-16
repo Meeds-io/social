@@ -30,6 +30,7 @@
       @input="$emit('update:selected', $event === 'selected')" />
     <div
       v-if="selected"
+      ref="types"
       :aria-label="$t('searchField.settings.types')"
       role="group">
       <v-checkbox
@@ -99,6 +100,9 @@ export default {
     toggle(name, checked) {
       const types = this.types.filter(type => type !== name);
       this.$emit('update:types', checked ? [...types, name] : types);
+      // The browser restores the native state once the click is over, which a screen reader announces
+      window.setTimeout(() => this.$refs.types?.querySelectorAll('input[type="checkbox"]')
+        .forEach((input, index) => input.checked = this.types.includes(this.options[index]?.name)));
     },
   },
 };
