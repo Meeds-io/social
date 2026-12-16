@@ -491,3 +491,18 @@ export function getUserCardSettings() {
     }
   });
 }
+
+export function saveLanguage(language) {
+  return fetch('/social/rest/language', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'text/plain',
+    },
+    body: language,
+  }).then((resp) => {
+    if (!resp || !resp.ok) {
+      throw new Error('Error while saving the language of the user');
+    }
+  });
+}

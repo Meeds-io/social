@@ -26,6 +26,7 @@
           {{ $t('UserSettings.button.cancel') }}
         </v-btn>
         <v-btn
+          :loading="saving"
           class="btn btn-primary"
           @click="saveLanguage">
           {{ $t('UserSettings.button.apply') }}
@@ -47,16 +48,37 @@ export default {
       default: null,
     },
   },
+  data: () => ({
+    saving: false,
+  }),
   methods: {
     open() {
       this.$refs.userLanguageDrawer.open();
     },
     saveLanguage() {
-      const lang = this.value.replace('_', '-');
-      const url = window.location.href
-        .replace(`${eXo.env.portal.context}/${eXo.env.portal.language}`, eXo.env.portal.context)
-        .replace(eXo.env.portal.context, `${eXo.env.portal.context}/${lang}`);
-      window.location.replace(url);
+      this.saving = true;
+      return this.$userService.saveLanguage(this.value)
+        .then(() => window.location.replace(this.getUrlWithoutLanguage()))
+        .catch(() => {
+          this.saving = false;
+          document.dispatchEvent(new CustomEvent('alert-message', {detail: {
+            alertType: 'error',
+            alertMessage: this.$t('UserSettings.language.error'),
+          }}));
+        });
+    },
+    // The page is reloaded at its address without a language, so that it shows in the language saved
+    getUrlWithoutLanguage() {
+      const context = eXo.env.portal.context;
+      const path = window.location.pathname.substring(context.length);
+      const segments = path.split('/');
+      const names = [eXo.env.portal.language, ...(this.languages || []).map(language => language.value)]
+        .filter(Boolean)
+        .map(language => language.replace('_', '-').toLowerCase());
+      if (segments[1] && names.includes(segments[1].replace('_', '-').toLowerCase())) {
+        segments.splice(1, 1);
+      }
+      return `${context}${segments.join('/')}${window.location.search}${window.location.hash}`;
     },
     cancel() {
       this.$refs.userLanguageDrawer.close();
