@@ -26,13 +26,24 @@
     </div>
     <div class="my-3 text-body font-weight-bold"> {{ $t('attachment.fileNotPreviewed') }} </div>
     <div class="my-3 text-body font-weight-medium error-color"> {{ errorMessage }} </div>
-    <v-btn
-      color="primary"
-      text
-      :href="downloadUrl"
-      :download="filename">
-      {{ $t('attachment.downloadFile') }}
-    </v-btn>
+    <v-tooltip
+      :disabled="!downloadDisabled"
+      content-class="attachmentDefaultPreviewDownloadTooltip"
+      bottom>
+      <template #activator="{ on }">
+        <div class="attachmentDefaultPreviewDownload d-inline-block" v-on="on">
+          <v-btn
+            :href="downloadDisabled ? null : downloadUrl"
+            :download="downloadDisabled ? null : filename"
+            :disabled="downloadDisabled"
+            color="primary"
+            text>
+            {{ $t('attachment.downloadFile') }}
+          </v-btn>
+        </div>
+      </template>
+      <span>{{ $t('attachment.download.disabled') }}</span>
+    </v-tooltip>
   </v-card>
 </template>
 <script>
@@ -63,6 +74,9 @@ export default {
     },
     downloadUrl() {
       return this.attachment.downloadUrl;
+    },
+    downloadDisabled() {
+      return !!this.attachment.downloadDisabled;
     },
   },
 };
