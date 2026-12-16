@@ -236,11 +236,17 @@ public class ActivityFile implements Serializable, Cloneable {
   }
 
   /**
+   * A copy constructor or factory cannot replace this method: the activity
+   * processors of other add-ons build subclasses whose fields social does not
+   * know (ecms's attachment processor adds the document's path, repository and
+   * workspace), and only {@link Object#clone()} copies them.
+   *
    * @return a shallow copy of this file, of the same class and with every
    *         field, a subclass's included, so that a REST answer can mark its
    *         copy without writing into the file the activity cache holds
    */
   @Override
+  @SuppressWarnings("java:S2975")
   public ActivityFile clone() {
     try {
       return (ActivityFile) super.clone();

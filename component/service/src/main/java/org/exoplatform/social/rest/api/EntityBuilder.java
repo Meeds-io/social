@@ -2493,7 +2493,7 @@ public class EntityBuilder {
       ActivityFile answeredFile = file.clone();
       answeredFile.setKeptInsideSpace(isKeptInsideSpace(file.getSpaceId(), keptInsideSpaces));
       return answeredFile;
-    }).collect(Collectors.toList());
+    }).toList();
   }
 
   /**
