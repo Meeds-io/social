@@ -19,10 +19,12 @@
 package org.exoplatform.social.rest.impl.activity;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 import javax.annotation.security.RolesAllowed;
 import javax.ws.rs.DELETE;
@@ -58,6 +60,7 @@ import org.exoplatform.social.common.RealtimeListAccess;
 import org.exoplatform.social.core.activity.ActivityFilter;
 import org.exoplatform.social.core.activity.ActivityStreamType;
 import org.exoplatform.social.core.activity.filter.ActivitySearchFilter;
+import org.exoplatform.social.core.activity.model.ActivityFile;
 import org.exoplatform.social.core.activity.model.ActivitySearchResult;
 import org.exoplatform.social.core.activity.model.ActivityStream.Type;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
@@ -72,6 +75,7 @@ import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
 import org.exoplatform.social.rest.api.EntityBuilder;
+import org.exoplatform.social.rest.api.RestProperties;
 import org.exoplatform.social.rest.api.RestUtils;
 import org.exoplatform.social.rest.entity.ActivityCommentCollectionEntity;
 import org.exoplatform.social.rest.entity.ActivityEntity;
@@ -361,7 +365,8 @@ public class ActivityRest implements ResourceContainer {
                                                    authenticatedUser,
                                                    expand,
                                                    LocalizationFilter.getCurrentLocale(),
-                                                   EntityBuilder.getAnonymizationEtagValue()));
+                                                   EntityBuilder.getAnonymizationEtagValue(),
+                                                   computeKeptInsideSpaces(activity, expand)));
     EntityTag eTag = new EntityTag(eTagValue, true);
     Response.ResponseBuilder builder = request.evaluatePreconditions(eTag);
     if (builder == null) {
@@ -1175,6 +1180,55 @@ public class ActivityRest implements ResourceContainer {
     for (String activityId : preloadActivityIds) {
       String activityLoadingURL = "/portal/rest/v1/social/activities/" + activityId + "?expand=" + expand;
       responseBuilder.header("Link", "<" + activityLoadingURL + ">; rel=preload; as=fetch; crossorigin=use-credentials");
+    }
+  }
+
+  /**
+   * The "keep documents inside" decisions the answer's file flags depend on,
+   * by space id, read from the cached spaces before the conditional request
+   * is evaluated, so that a change of the setting changes the ETag: the space
+   * of each of the activity's files, and on a space stream the stream's space;
+   * with {@code shared} expanded, the same for the shared original. The
+   * comments the answer embeds are left out: listing them would query the
+   * database at each revalidation.
+   *
+   * @param activity the activity answered
+   * @param expand the answer's expand parameter
+   * @return each space id followed by its decision, sorted by space id: a
+   *         list, whose hash depends on the position of each decision, so
+   *         that two spaces changing in opposite directions still change it
+   */
+  private List<Object> computeKeptInsideSpaces(ExoSocialActivity activity, String expand) {
+    Map<String, Boolean> keptInsideSpaces = new TreeMap<>();
+    addKeptInsideSpaces(activity, keptInsideSpaces);
+    if (StringUtils.isNotBlank(expand) && Arrays.asList(expand.split(",")).contains(RestProperties.SHARED)
+        && activity.getTemplateParams() != null) {
+      String originalActivityId = activity.getTemplateParams().get(ActivityManager.SHARED_ACTIVITY_ID_PARAM);
+      ExoSocialActivity originalActivity = StringUtils.isBlank(originalActivityId) ? null :
+                                                                                    activityManager.getActivity(originalActivityId);
+      if (originalActivity != null) {
+        addKeptInsideSpaces(originalActivity, keptInsideSpaces);
+      }
+    }
+    List<Object> decisions = new ArrayList<>();
+    keptInsideSpaces.forEach((spaceId, keptInside) -> {
+      decisions.add(spaceId);
+      decisions.add(keptInside);
+    });
+    return decisions;
+  }
+
+  private void addKeptInsideSpaces(ExoSocialActivity activity, Map<String, Boolean> keptInsideSpaces) {
+    if (activity.getFiles() != null) {
+      for (ActivityFile file : activity.getFiles()) {
+        EntityBuilder.isKeptInsideSpace(file.getSpaceId(), keptInsideSpaces);
+      }
+    }
+    if (activity.getActivityStream() != null && activity.getActivityStream().getType() == Type.SPACE) {
+      Space streamSpace = spaceService.getSpaceByPrettyName(activity.getActivityStream().getPrettyId());
+      if (streamSpace != null) {
+        EntityBuilder.isKeptInsideSpace(streamSpace.getId(), keptInsideSpaces);
+      }
     }
   }
 
