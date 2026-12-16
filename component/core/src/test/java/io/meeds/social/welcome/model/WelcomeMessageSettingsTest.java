@@ -35,7 +35,7 @@ class WelcomeMessageSettingsTest {
   @Test
   void shouldGiveTheDefaultSettingsWhenNoneIsStored() {
     WelcomeMessageSettings expected =
-                                    new WelcomeMessageSettings(true,
+                                    new WelcomeMessageSettings(false,
                                                                new WelcomeMessageDeviceSettings(true, 64, "above", true, "hello", Map.of(), true),
                                                                new WelcomeMessageDeviceSettings(true, 40, "before", true, "hello", Map.of(), true));
     assertEquals(expected, WelcomeMessageSettings.parse(null));
