@@ -46,6 +46,20 @@ class UtilsTest {
     assertEquals("aero-lodz-dorde", Utils.toReadableAddress("Ærø Łódź Đorđe"));
   }
 
+  /**
+   * A soft hyphen, a zero-width space or joiner, a direction mark: a name
+   * pasted from a page or a document may carry one. Each is removed, so the
+   * word it sits in stays whole.
+   */
+  @Test
+  void testReadableAddressRemovesAFormatCharacterInsideAWord() {
+    assertEquals("newsletter", Utils.toReadableAddress("News\u00ADletter"));
+    assertEquals("newsletter", Utils.toReadableAddress("News\u200Bletter"));
+    assertEquals("newsletter", Utils.toReadableAddress("News\u200Dletter"));
+    assertEquals("weeklynews", Utils.toReadableAddress("Weekly\u200ENews"));
+    assertEquals("weeklynews", Utils.toReadableAddress("Weekly\u200FNews"));
+  }
+
   @Test
   void testReadableAddressReplacesARunOfOtherCharactersByOneHyphen() {
     assertEquals("hr-finance-news", Utils.toReadableAddress("HR & Finance: news!"));
