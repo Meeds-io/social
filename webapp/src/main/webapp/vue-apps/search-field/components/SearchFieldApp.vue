@@ -67,6 +67,9 @@ export default {
   },
   methods: {
     openSearch(term) {
+      if (this.opening) {
+        return;
+      }
       const {spaceIds, contentTypes} = this.$root.settings;
       const request = {
         term,

@@ -97,7 +97,8 @@ public class WelcomeMessagePortlet extends CMSPortlet {
       throw new PortletException("Settings refused", e);
     }
     preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(settings));
-    // Before store(): its failure then keeps the settings from being saved
+    // Before store(), which its failure then prevents. The preferences are saved after this action: if that fails, the
+    // close button follows the former settings until the next save
     getHiddenApplicationService().setHideAllowed(APPLICATION_TYPE, name, settings.getAllowHiding());
     preferences.store();
   }

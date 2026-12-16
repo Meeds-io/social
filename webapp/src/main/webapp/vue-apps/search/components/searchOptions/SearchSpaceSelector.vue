@@ -95,7 +95,12 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
           @delete-selected-space="deleteSpace" />
       </v-card>
     </v-menu>
-    <div v-if="this.selectedSpaces.length" class="selectedSpaces">
+    <div v-if="hiddenSpaces" class="selectedSpaces">
+      <search-selected-space-item
+        :space="{displayName: $t('search.space.filter.hidden')}"
+        @delete-selected-space="removeHiddenSpaces" />
+    </div>
+    <div v-else-if="this.selectedSpaces.length" class="selectedSpaces">
       <search-selected-space-item
         v-for="space in selectedSpaceItems"
         :key="space.id"
@@ -121,6 +126,8 @@ export default {
       choice: 'any',
       space: [],
       selectedSpaces: [],
+      // Whether the search is limited to spaces the user isn't a member of only
+      hiddenSpaces: false,
       initialized: false,
       pressInPanel: false,
     };
@@ -162,12 +169,13 @@ export default {
       this.space = null;
     },
     selectedSpaces() {
+      this.hiddenSpaces = false;
       const selectedSpaceIds = this.selectedSpaces.map(item => item.spaceId);
       this.$root.$emit('spaces-changed', selectedSpaceIds);
     },
     menu() {
       this.endPressInPanel();
-      if (this.menu && this.selectedSpaces.length) {
+      if (this.menu && (this.hiddenSpaces || this.selectedSpaces.length)) {
         this.choice = 'space';
       }
       if (this.menu) {
@@ -189,6 +197,8 @@ export default {
       // All at once: each change of the selection runs a search, and an empty one would drop the space filter
       if (spaces.length) {
         this.selectedSpaces.push(...spaces);
+      } else {
+        this.hiddenSpaces = this.ignoreCurrentSpace && spaceIds.length > 0;
       }
     } finally {
       this.initialized = true;
@@ -203,6 +213,9 @@ export default {
     deleteSpace(space) {
       const index = this.selectedSpaces.findIndex( item => space.spaceId === item.spaceId);
       this.selectedSpaces.splice(index, 1);
+    },
+    removeHiddenSpaces() {
+      this.selectedSpaces = [];
     },
     closeMenu() {
       this.menu = false;

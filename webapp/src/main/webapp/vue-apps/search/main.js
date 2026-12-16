@@ -45,10 +45,13 @@ export async function openSearch(request, connectors) {
   } else if (document.querySelector(`#${appId}`)) {
     await init(null, request);
   } else {
+    await importSkins(['social/Search', ...connectors.map(connector => connector.cssModule)]);
+    if (document.querySelector(`#${appId}`)) {
+      return openSearch(request, connectors);
+    }
     const parent = document.createElement('div');
     parent.id = appId;
     document.querySelector('#vuetify-apps').appendChild(parent);
-    await Vue.prototype.$utils.importSkin('social', 'Search');
     await init(null, request, JSON.parse(JSON.stringify(connectors)));
   }
 }
@@ -60,9 +63,6 @@ export async function init(tagName, request, hostedConnectors) {
   initialized = true;
   const connectors = hostedConnectors || JSON.parse(document.getElementById('searchConnectorsDefaultValue').value);
   const skinUrls = hostedConnectors ? [] : JSON.parse(document.getElementById('searchSkinUrlsDefaultValue').value);
-  if (hostedConnectors) {
-    await importSkins(connectors);
-  }
   await new Promise(resolve => Vue.createApp({
     data: {
       disableAutoSearch: false,
@@ -98,8 +98,9 @@ export async function init(tagName, request, hostedConnectors) {
   Vue.prototype.$utils.includeExtensions('SearchExtension');
 }
 
-function importSkins(connectors) {
-  return Promise.all(connectors
-    .filter(connector => connector.cssModule?.includes('/'))
-    .map(connector => Vue.prototype.$utils.importSkin(...connector.cssModule.split('/'))));
+// A style that can't be loaded doesn't keep the search from opening
+function importSkins(modules) {
+  return Promise.allSettled(modules
+    .filter(module => module?.includes('/'))
+    .map(module => Vue.prototype.$utils.importSkin(...module.split('/'))));
 }
