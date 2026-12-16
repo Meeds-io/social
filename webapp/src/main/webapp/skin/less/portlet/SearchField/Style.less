@@ -40,7 +40,8 @@ input.search-field-input.ignore-vuetify-classes {
   border: 0;
   background: transparent;
   box-shadow: none;
-  outline: 0;
+  // The focus ring is around the whole field, over the platform one of the inputs
+  outline: 0 !important;
   text-overflow: ellipsis;
 }
 
