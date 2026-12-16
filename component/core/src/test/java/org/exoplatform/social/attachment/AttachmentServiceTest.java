@@ -590,7 +590,7 @@ public class AttachmentServiceTest extends AbstractCoreTest {
     uploadResource(new byte[0]);
   }
 
-  private void uploadResource(byte[] content) throws IOException, Exception {
+  private void uploadResource(byte[] content) throws Exception {
     File tempFile = File.createTempFile("image", "temp");
     Files.write(tempFile.toPath(), content);
     uploadService.createUploadResource(UPLOAD_ID, tempFile.getPath(), FILE_NAME, MIME_TYPE);
@@ -600,7 +600,7 @@ public class AttachmentServiceTest extends AbstractCoreTest {
     return createAttachment(username, new byte[0]);
   }
 
-  private String createAttachment(String username, byte[] content) throws IOException, Exception {
+  private String createAttachment(String username, byte[] content) throws Exception {
     try {
       String identityId = identityManager.getOrCreateUserIdentity(username).getId();
       FileAttachmentResourceList attachmentList = new FileAttachmentResourceList();

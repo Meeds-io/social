@@ -385,7 +385,7 @@ public class ImageThumbnailServiceImplTest extends AbstractCoreTest {
    * is answered with the read's time, and the next read calls no resize.
    */
   public void testFilePluginSourceWithNoDateKeepsItsFlag() throws Exception {
-    FileItem file = writeFile("testAvatar", "image/png", testPng());
+    FileItem file = writeFile("testAvatar", "image/png", readTestPng());
     String fileId = Long.toString(file.getFileInfo().getId());
 
     FileItem answer = imageThumbnailService.getOrCreateThumbnail(FileThumbnailPlugin.FILE_TYPE, fileId, "john", 500, 500);
@@ -407,7 +407,7 @@ public class ImageThumbnailServiceImplTest extends AbstractCoreTest {
    * refused, for a size already stored and for a new one.
    */
   public void testFilePluginRefusesAUserOtherThanTheUpdater() throws Exception {
-    FileItem file = writeFile("testAvatar", "image/png", testPng());
+    FileItem file = writeFile("testAvatar", "image/png", readTestPng());
     String fileId = Long.toString(file.getFileInfo().getId());
     assertNotNull(imageThumbnailService.getOrCreateThumbnail(FileThumbnailPlugin.FILE_TYPE, fileId, "john", 45, 45));
 
@@ -483,7 +483,7 @@ public class ImageThumbnailServiceImplTest extends AbstractCoreTest {
     return getContainer().getComponentInstanceOfType(FileService.class).writeFile(fileItem);
   }
 
-  private byte[] testPng() throws Exception {
+  private byte[] readTestPng() throws Exception {
     File file = new File(getClass().getClassLoader().getResource("test.png").getFile());
     return Files.readAllBytes(file.toPath());
   }

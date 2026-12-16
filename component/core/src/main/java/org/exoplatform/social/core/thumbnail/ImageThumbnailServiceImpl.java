@@ -29,6 +29,7 @@ import java.util.Objects;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import org.exoplatform.commons.ObjectAlreadyExistsException;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
@@ -38,7 +39,6 @@ import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
 import org.exoplatform.services.thumbnail.ImageResizeService;
 import org.exoplatform.services.thumbnail.ImageThumbnailService;
-import org.exoplatform.social.common.ObjectAlreadyExistsException;
 import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.model.MetadataItem;
 import org.exoplatform.social.metadata.model.MetadataKey;
@@ -289,7 +289,7 @@ public class ImageThumbnailServiceImpl implements ImageThumbnailService {
       try {
         metadataService.deleteMetadataItem(thumbnailItem.getId(), false);
       } catch (ObjectNotFoundException e) {
-        LOG.debug("Thumbnail item {} of {} already deleted", thumbnailItem.getId(), id);
+        LOG.debug("Thumbnail item {} of {} already deleted", thumbnailItem.getId(), id, e);
       }
     }
   }
@@ -322,7 +322,7 @@ public class ImageThumbnailServiceImpl implements ImageThumbnailService {
                            .toList();
   }
 
-  private FileItem readFile(MetadataItem thumbnailItem) throws Exception {
+  private FileItem readFile(MetadataItem thumbnailItem) {
     if (StringUtils.isBlank(thumbnailItem.getParentObjectId())) {
       return null;
     }
