@@ -22,7 +22,7 @@
 <!-- The search field: the magnifier, the input and the icon telling that the search is prefiltered -->
 <template>
   <!-- The card gives its own corners to its first child -->
-  <div class="flex-grow-1">
+  <div class="full-width">
     <form
       class="search-field d-flex align-center mx-auto px-5"
       role="search"
