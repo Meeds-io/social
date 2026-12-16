@@ -44,6 +44,8 @@ import java.util.UUID;
 
 import javax.imageio.ImageIO;
 
+import org.mockito.ArgumentCaptor;
+
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
@@ -218,6 +220,10 @@ public class ImageThumbnailServiceImplTest extends AbstractCoreTest {
       FileItem answer = imageThumbnailService.getOrCreateThumbnail(STORED_SOURCE_TYPE, documentId, "john", size[0], size[1]);
 
       assertUnstoredSource(answer, image, sourceDate);
+      // The source is read once: the array resized is the one answered
+      ArgumentCaptor<byte[]> resized = ArgumentCaptor.forClass(byte[].class);
+      verify(imageResizeService).scaleImage(resized.capture(), eq(size[0]), eq(size[1]), anyBoolean(), anyBoolean());
+      assertSame(answer.getAsByte(), resized.getValue());
       MetadataItem item = getSingleItem(thumbnailId, size[0], size[1]);
       assertEquals("true", item.getProperties().get(ImageThumbnailServiceImpl.THUMBNAIL_UNSCALED_PROPERTY));
       assertEquals(String.valueOf(sourceDate.getTime()),
@@ -438,6 +444,7 @@ public class ImageThumbnailServiceImplTest extends AbstractCoreTest {
   private void assertUnstoredSource(FileItem answer, byte[] source, Date sourceDate) {
     assertNull(answer.getFileInfo().getId());
     assertTrue(Arrays.equals(source, answer.getAsByte()));
+    assertEquals(source.length, answer.getFileInfo().getSize());
     assertEquals(sourceDate, answer.getFileInfo().getUpdatedDate());
   }
 

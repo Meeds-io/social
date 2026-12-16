@@ -193,9 +193,11 @@ public class ImageThumbnailServiceImpl implements ImageThumbnailService {
     if (fileContent == null) {
       return null;
     }
-    byte[] source = IOUtils.toByteArray(fileContent.getContent());
+    // The source is read once, into the item answered when it is not scaled
+    FileItem sourceItem = toUnstoredFileItem(fileContent, userName);
+    byte[] source = sourceItem.getAsByte();
     if (unscaledSource && isSameSourceDate(thumbnailItem, fileContent.getUpdatedDate())) {
-      return toUnstoredFileItem(fileContent, source, userName);
+      return sourceItem;
     }
     byte[] imageContent = imageResizeService.scaleImage(source, width, height, false, false);
     if (unscaledSource) {
@@ -204,7 +206,7 @@ public class ImageThumbnailServiceImpl implements ImageThumbnailService {
     // The resize answers its input array itself when it did not scale it
     if (imageContent == source && imageThumbnailPlugin instanceof StoredSourceThumbnailPlugin) {
       recordUnscaled(thumbnailId, null, fileContent.getUpdatedDate(), width, height);
-      return toUnstoredFileItem(fileContent, source, userName);
+      return sourceItem;
     }
     return storeThumbnail(thumbnailId, fileContent, imageContent, userName, width, height);
   }
@@ -330,7 +332,7 @@ public class ImageThumbnailServiceImpl implements ImageThumbnailService {
     } catch (FileStorageException e) {
       LOG.warn("Error while getting thumbnail for image with file Id {}, original Image will be returned",
                fileId,
-               e.getMessage());
+               e);
       return null;
     }
   }
@@ -345,16 +347,18 @@ public class ImageThumbnailServiceImpl implements ImageThumbnailService {
                           sourceDate == null ? null : String.valueOf(sourceDate.getTime()));
   }
 
-  private FileItem toUnstoredFileItem(FileContent fileContent, byte[] source, String userName) throws Exception {
-    return new FileItem(null,
-                        fileContent.getName(),
-                        fileContent.getMimeType(),
-                        SOCIAL_NAME_SPACE,
-                        source.length,
-                        fileContent.getUpdatedDate() == null ? new Date() : fileContent.getUpdatedDate(),
-                        userName,
-                        false,
-                        new ByteArrayInputStream(source));
+  private FileItem toUnstoredFileItem(FileContent fileContent, String userName) throws Exception {
+    FileItem fileItem = new FileItem(null,
+                                     fileContent.getName(),
+                                     fileContent.getMimeType(),
+                                     SOCIAL_NAME_SPACE,
+                                     0,
+                                     fileContent.getUpdatedDate() == null ? new Date() : fileContent.getUpdatedDate(),
+                                     userName,
+                                     false,
+                                     fileContent.getContent());
+    fileItem.getFileInfo().setSize(Objects.requireNonNull(fileItem.getAsByte(), "Thumbnail plugin answered no content").length);
+    return fileItem;
   }
 
   private MetadataKey getThumbnailMetadataKey() {
