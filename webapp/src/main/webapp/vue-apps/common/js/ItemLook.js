@@ -1,0 +1,343 @@
+/*
+ * This file is part of the Meeds project (https://meeds.io/).
+ *
+ * Copyright (C) 2026 Meeds Association contact@meeds.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ */
+
+// How an application draws its items (links, shortcuts, cards, buttons…) from a look its settings hold: the skin's
+// look-* and hover-* classes draw it, this module gives their classes and colors. A look has:
+//   layout      CARDS, ROW (pills) or COLUMN (lines, whose icon alone is drawn over the style)
+//   style       NONE, FILLED, TINT or OUTLINE
+//   border      a light ring around a filled card
+//   radius      the corners of a card in pixels, one value or four joined by '-', top left first then clockwise
+//   ownColors   whether each item takes its own color, color being the one of an item without any
+//   color       #RRGGBB or #RRGGBBAA, empty for the branding's primary color
+//   showIcon, iconSize, showName, showDescription, namePosition (INSIDE or BELOW a card)
+//   hoverEffect NONE, LIFT, POP or SHINE, in CARDS and ROW
+//   hAlign, vAlign (START, CENTER or END), listInRow
+//   compact     false for a list made before the looks: its cards keep their size, and its items with no color stay so
+
+export const LAYOUTS = ['CARDS', 'COLUMN', 'ROW'];
+
+export const STYLES = ['NONE', 'FILLED', 'TINT', 'OUTLINE'];
+
+export const HOVER_EFFECTS = ['NONE', 'LIFT', 'POP', 'SHINE'];
+
+export const ICON_SIZES = {S: 20, M: 26, L: 32};
+
+export const MIN_ICON_SIZE = 12;
+
+export const MAX_ICON_SIZE = 80;
+
+export const CORNERS = {SQUARE: '0', ROUNDED: '8', CIRCLE: '120'};
+
+export const MAX_RADIUS = 120;
+
+// Dark enough for a white icon to contrast with each at 4.5:1
+export const SUGGESTED_COLORS = {
+  purple: '#7257FF',
+  orange: '#CE4811',
+  pink: '#D82980',
+  teal: '#278276',
+  blue: '#2376CA',
+  ochre: '#9D6B0A',
+  red: '#D43D3D',
+  gray: '#68768A',
+};
+
+const NEW_LOOK = {
+  border: true,
+  radius: CORNERS.ROUNDED,
+  ownColors: true,
+  compact: true,
+  listInRow: true,
+  hAlign: 'CENTER',
+  vAlign: 'CENTER',
+};
+
+// What picking a layout always sets
+const LAYOUT_LOOKS = {
+  CARDS: {showIcon: true, iconSize: ICON_SIZES.M, showName: true, showDescription: false, namePosition: 'BELOW', hoverEffect: 'SHINE'},
+  ROW: {showIcon: true, iconSize: ICON_SIZES.S, showName: true, showDescription: false, namePosition: 'BELOW', hoverEffect: 'NONE'},
+  COLUMN: {showIcon: true, iconSize: ICON_SIZES.L, showName: true, showDescription: false, namePosition: 'BELOW', hoverEffect: 'NONE'},
+};
+
+const LAYOUT_STYLES = {CARDS: 'FILLED', ROW: 'NONE', COLUMN: 'NONE'};
+
+// The room around the icon of a card, and around the one of a line
+const CARD_ICON_SPACING = 38;
+const TILE_ICON_SPACING = 14;
+
+const WHITE = '#FFFFFF';
+const BLACK = '#000000';
+const MIN_ICON_CONTRAST = 3;
+
+// The skin's @primaryColorDefault
+const DEFAULT_PRIMARY_COLOR = '#3F8487';
+
+// Read once: a theme change reloads the page
+let skinPrimaryColor = null;
+const skinIconColors = new WeakMap();
+
+/**
+ * @param {string} layout a layout
+ * @returns {object} the look a new list of this layout starts with
+ */
+export function getNewLook(layout) {
+  return {...NEW_LOOK, ...LAYOUT_LOOKS[layout], layout, style: LAYOUT_STYLES[layout], color: null};
+}
+
+/**
+ * The look a list takes when a layout is picked: the layout's own icon size, names and hover effect, and the style
+ * the list last had in that layout. A list made before the looks gets a whole new one, and its own back with its layout.
+ *
+ * @param {object} look the current look
+ * @param {string} layout the layout picked
+ * @param {object} visited the looks left since the settings were opened, by layout
+ * @param {object} defaults what the application's own new lists start with instead
+ * @returns {object} the look of the layout
+ */
+export function pickLayout(look, layout, visited = {}, defaults = {}) {
+  const previous = visited[layout];
+  if (previous && !previous.compact) {
+    return previous;
+  }
+  const kept = look?.compact ? look : {color: getSolidColor(look?.color) && look.color};
+  return {
+    ...getNewLook(layout),
+    ...defaults,
+    ...kept,
+    ...LAYOUT_LOOKS[layout],
+    layout,
+    style: previous?.style || LAYOUT_STYLES[layout],
+  };
+}
+
+/**
+ * @param {string} radius the corners
+ * @returns {Array} the four corners in pixels, top left first then clockwise
+ */
+export function getCorners(radius) {
+  const corners = String(radius || CORNERS.SQUARE).split('-').map(Number);
+  return corners.length === 4 ? corners : Array(4).fill(corners[0]);
+}
+
+/**
+ * @param {object} look a look
+ * @returns {number} the size in pixels of a card, or of the tile behind the icon of a line
+ */
+export function getItemSize(look) {
+  return look.iconSize + (look.layout === 'COLUMN' ? TILE_ICON_SPACING : CARD_ICON_SPACING);
+}
+
+export function isCircle(look, size = getItemSize(look)) {
+  return look.layout === 'CARDS' && Math.min(...getCorners(look.radius)) * 2 >= size;
+}
+
+// A circle has no room for a name
+export function isNameBelow(look, size) {
+  return look.layout === 'CARDS' && (look.namePosition === 'BELOW' || isCircle(look, size));
+}
+
+export function isBordered(look) {
+  return look.layout === 'CARDS' && look.style === 'FILLED' && !!look.border;
+}
+
+/**
+ * @param {object} look a look
+ * @returns {string} the class of an item that plays the look's hover effect, empty for none
+ */
+export function getHoverClass(look) {
+  if (look.layout === 'COLUMN' || !look.hoverEffect || look.hoverEffect === 'NONE') {
+    return '';
+  }
+  return look.hoverEffect === 'LIFT' && look.layout === 'CARDS' ? 'hover-lift-shadow' : `hover-${look.hoverEffect.toLowerCase()}`;
+}
+
+/**
+ * @param {object} look a look
+ * @returns {string} the padding of a list that clips its edges, over which its items move: a pill that grows widens more than its margin
+ */
+export function getHoverRoom(look) {
+  if (!getHoverClass(look)) {
+    return '';
+  }
+  return look.hoverEffect === 'POP' && look.layout === 'ROW' ? 'py-1 px-2' : 'py-1';
+}
+
+/**
+ * @param {object} look a look
+ * @param {string} ownColor the item's own color, none for an item without any
+ * @returns {string} the color the item is drawn with, null for an item of a list made before the looks that has none
+ */
+export function getItemColor(look, ownColor) {
+  const color = look.ownColors && ownColor || look.color;
+  // A card made before the looks is filled only with a color: any other style was picked since
+  return color || (look.compact || look.layout === 'CARDS' && look.style !== 'FILLED' ? getSkinPrimaryColor() : null);
+}
+
+/**
+ * @param {object} look a look
+ * @param {string} ownColor the item's own color, none for an item without any
+ * @returns {boolean} whether a color shows behind the item
+ */
+export function isFilled(look, ownColor) {
+  return (look.style === 'FILLED' || look.style === 'TINT') && !!getSolidColor(getItemColor(look, ownColor));
+}
+
+/**
+ * The classes and style of what the look draws: a card, a pill, or the tile behind the icon of a line
+ *
+ * @param {object} look a look
+ * @param {string} ownColor the item's own color, none for an item without any
+ * @returns {object} its classes, as an array, and its style
+ */
+export function getShape(look, ownColor) {
+  const color = getItemColor(look, ownColor);
+  const solidColor = getSolidColor(color);
+  const style = {};
+  if (look.layout !== 'ROW') {
+    style.borderRadius = look.layout === 'COLUMN' ? `${CORNERS.ROUNDED}px` : getCorners(look.radius).map(corner => `${corner}px`).join(' ');
+  }
+  const classes = [];
+  if (look.style === 'FILLED' && color) {
+    classes.push('look-filled');
+    const [from, to] = getGradient(color, !look.compact && !look.ownColors);
+    style['--look-from'] = from;
+    style['--look-to'] = to;
+  } else if (look.style === 'TINT' && solidColor) {
+    classes.push('look-tint');
+    style['--look-color'] = solidColor;
+  } else if (look.style === 'OUTLINE') {
+    classes.push('look-outline');
+    style['--look-color'] = solidColor || 'var(--allPagesBorderColor, #E1E8EE)';
+  } else if (look.style !== 'FILLED' || look.layout !== 'CARDS') {
+    classes.push('look-none');
+  }
+  if (isBordered(look)) {
+    classes.push('look-ring');
+  }
+  return {classes, style};
+}
+
+/**
+ * @param {object} look a look
+ * @param {string} ownColor the item's own color, none for an item without any
+ * @param {string} skinIconColor what getSkinIconColor returns where the item is
+ * @returns {string} the color of the item's icon, null where the page's own stays
+ */
+export function getIconColor(look, ownColor, skinIconColor) {
+  const color = getItemColor(look, ownColor);
+  if (look.style !== 'FILLED') {
+    return getSolidColor(color);
+  }
+  // A light fill keeps the skin's icon color while it shows enough
+  const readableColor = getReadableColor(color);
+  return readableColor === BLACK && getContrast(skinIconColor, color) >= MIN_ICON_CONTRAST ? skinIconColor : readableColor;
+}
+
+/**
+ * @param {object} look a look
+ * @param {string} ownColor the item's own color, none for an item without any
+ * @returns {string} the color of a name written over the item's fill, null elsewhere: the page's own stays
+ */
+export function getNameColor(look, ownColor) {
+  return look.style === 'FILLED' && look.layout !== 'COLUMN' ? getReadableColor(getItemColor(look, ownColor)) : null;
+}
+
+/**
+ * @param {string} color a color
+ * @returns {string} its #RRGGBB form, so that an icon is never transparent, null for none or a fully transparent one
+ */
+export function getSolidColor(color) {
+  return parseColor(color)?.[3] ? color.substring(0, 7) : null;
+}
+
+// color-picker offers no transparency from a #RRGGBB color
+export function withAlpha(color) {
+  return /^#[0-9a-f]{6}$/i.test(color || '') ? `${color}FF` : color;
+}
+
+// The branding's primary color as #RRGGBB, whatever the shape the stylesheet gives it in
+export function getSkinPrimaryColor() {
+  skinPrimaryColor = skinPrimaryColor || readColor(probe => probe.style.color = `var(--allPagesPrimaryColor, ${DEFAULT_PRIMARY_COLOR})`);
+  return skinPrimaryColor;
+}
+
+// The color of the skin's icon-default-color class where an application is: its page and its own style may set it
+export function getSkinIconColor(appElement) {
+  const container = appElement?.parentElement || document.body;
+  if (!skinIconColors.has(container)) {
+    skinIconColors.set(container, readColor(probe => probe.className = 'icon-default-color', container));
+  }
+  return skinIconColors.get(container);
+}
+
+function readColor(setColor, container = document.body) {
+  const probe = document.createElement('span');
+  setColor(probe);
+  container.appendChild(probe);
+  const channels = window.getComputedStyle(probe).color.match(/^rgba?\((\d+), (\d+), (\d+)/);
+  probe.remove();
+  return channels
+    ? `#${channels.slice(1, 4).map(channel => Number(channel).toString(16).padStart(2, '0')).join('').toUpperCase()}`
+    : DEFAULT_PRIMARY_COLOR;
+}
+
+// White or black, whichever contrasts more with the fill, null with none or one that lets more than half of the page through
+function getReadableColor(fill) {
+  const rgba = parseColor(fill);
+  if (!rgba || rgba[3] < 0.5) {
+    return null;
+  }
+  return getContrast(WHITE, fill) >= getContrast(BLACK, fill) ? WHITE : BLACK;
+}
+
+function getContrast(color, otherColor) {
+  const luminances = [getLuminance(color), getLuminance(otherColor)];
+  return (Math.max(...luminances) + 0.05) / (Math.min(...luminances) + 0.05);
+}
+
+// The WCAG relative luminance of a color, laid over white when translucent
+function getLuminance(color) {
+  const rgba = parseColor(color);
+  return rgba.slice(0, 3)
+    .map(channel => (channel * rgba[3] + 255 * (1 - rgba[3])) / 255)
+    .map(channel => (channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)))
+    .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+}
+
+// The channels of a #RRGGBB or #RRGGBBAA color, null for another
+function parseColor(color) {
+  const channels = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$/i.exec(color || '');
+  return channels && [1, 2, 3].map(index => parseInt(channels[index], 16)).concat(channels[4] ? parseInt(channels[4], 16) / 255 : 1);
+}
+
+// Shaded away from the icon's color only: the icon contrasts with every part at least as much as with the color itself.
+// Flat when mostly transparent, the icon keeping the page's color
+function getGradient(color, flat) {
+  const rgba = parseColor(color);
+  const readableColor = !flat && getReadableColor(color);
+  return [
+    readableColor === BLACK ? mixColor(rgba, 255) : color,
+    readableColor === WHITE ? mixColor(rgba, 0) : color,
+  ];
+}
+
+// 20 % closer to white (255) or black (0)
+function mixColor(rgba, channel) {
+  return `rgba(${rgba.slice(0, 3).map(value => Math.round(value + (channel - value) * 0.2)).join(', ')}, ${rgba[3]})`;
+}
