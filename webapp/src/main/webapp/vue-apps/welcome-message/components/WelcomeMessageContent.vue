@@ -19,31 +19,49 @@
 
 -->
 
-<!-- The greeting of one device: the avatar with the line above or beside it -->
+<!-- The message of one device: the avatar above or beside the date, the greeting and the subtitle -->
 <template>
-  <component
-    :is="heading ? 'h1' : 'div'"
-    v-if="avatar || greeting"
-    :class="above ? 'flex-column' : 'flex-row'"
-    class="welcome-message-greeting d-flex align-center justify-center ma-0">
+  <div
+    v-if="avatar || hasLines"
+    :class="blockClass"
+    class="welcome-message-greeting d-flex full-width">
     <v-avatar
       v-if="avatar"
       :size="settings.avatarSize"
-      :class="greeting && (above ? 'mb-3' : 'me-4')"
+      :class="hasLines && (above ? 'mb-3' : 'me-4')"
       class="welcome-message-avatar flex-shrink-0">
-      <img :src="user.avatarUrl" :alt="greeting ? '' : user.fullName">
+      <img :src="user.avatarUrl" :alt="lines.greeting ? '' : user.fullName">
     </v-avatar>
-    <span
-      v-if="greeting"
-      :class="above ? 'text-center' : 'text-start'"
-      class="text-title text-break">{{ greeting }}</span>
-  </component>
-  <div v-else class="text-subtitle text-center">
+    <div
+      v-if="hasLines"
+      :class="linesClass"
+      class="min-width-0 text-break">
+      <div
+        v-if="lines.date"
+        :class="(lines.greeting || lines.subtitle) && 'mb-1'"
+        class="welcome-message-date text-subtitle font-weight-bold">
+        {{ lines.date }}
+      </div>
+      <component
+        :is="heading ? 'h1' : 'div'"
+        v-if="lines.greeting"
+        :class="lines.subtitle && 'mb-1'"
+        class="welcome-message-text text-title ma-0">
+        {{ lines.greeting }}
+      </component>
+      <div
+        v-if="lines.subtitle"
+        class="welcome-message-subtitle text-subtitle">
+        {{ lines.subtitle }}
+      </div>
+    </div>
+  </div>
+  <div v-else class="text-subtitle text-center full-width">
     {{ $t('welcomeMessage.nothingToShow') }}
   </div>
 </template>
 <script>
-import {hasAvatar} from '../welcomeMessage.js';
+import {hasAvatar, hasLines} from '../welcomeMessage.js';
 
 export default {
   props: {
@@ -69,8 +87,27 @@ export default {
     avatar() {
       return hasAvatar(this.settings, this.user);
     },
-    greeting() {
-      return this.$root.getGreeting(this.settings);
+    lines() {
+      return this.$root.getLines(this.settings);
+    },
+    hasLines() {
+      return hasLines(this.lines);
+    },
+    // The flex classes follow the reading direction, the setting names a side of the screen
+    flexAlignment() {
+      const {alignment} = this.settings;
+      if (alignment === 'center') {
+        return alignment;
+      }
+      return (alignment === 'left') === !this.$vuetify.rtl ? 'start' : 'end';
+    },
+    blockClass() {
+      return this.above ? `flex-column align-${this.flexAlignment}` : `align-center justify-${this.flexAlignment}`;
+    },
+    // Beside the avatar, centered lines start at its side
+    linesClass() {
+      const {alignment} = this.settings;
+      return !this.above && alignment === 'center' ? 'text-start' : `text-${alignment}`;
     },
   },
 };

@@ -29,7 +29,8 @@
       <div
         v-for="device in devices"
         :key="device.key"
-        :class="device.displayClass">
+        :class="[device.displayClass, getButtonsSpacing(device)]"
+        class="full-width border-box-sizing">
         <welcome-message-content
           :settings="settings[device.key]"
           :user="$root.user"
@@ -65,7 +66,7 @@
 </template>
 <script>
 import {isInLayoutEditor} from '../../common/js/LayoutEditor.js';
-import {hasAvatar} from '../welcomeMessage.js';
+import {hasAvatar, hasLines} from '../welcomeMessage.js';
 
 // The classes of the display options of the page layout editor, which its mobile view applies too
 const DEVICES = [
@@ -84,7 +85,7 @@ export default {
     },
     filledDevices() {
       return DEVICES.filter(({key}) => hasAvatar(this.settings[key], this.$root.user)
-        || this.$root.getGreeting(this.settings[key]));
+        || hasLines(this.$root.getLines(this.settings[key])));
     },
     // The page layout editor shows every device, with a hint for an empty one
     devices() {
@@ -110,6 +111,12 @@ export default {
     this.$root.$updateApplicationVisibility(this.canView);
   },
   methods: {
+    // Keeps a message aligned to their side clear of the buttons shown over the card
+    getButtonsSpacing({key}) {
+      const count = [this.$root.canEdit, this.canHide].filter(shown => shown).length;
+      const buttonsSide = this.$vuetify.rtl ? 'left' : 'right';
+      return count && this.settings[key].alignment === buttonsSide && (count > 1 ? 'pe-11' : 'pe-4');
+    },
     async openSettings() {
       this.settingsDrawer = true;
       await this.$nextTick();

@@ -99,6 +99,38 @@
       :hint="$t('welcomeMessage.settings.showFirstName.hint')"
       :value="settings.showFirstName"
       @input="update('showFirstName', $event)" />
+    <setting-option
+      :label="$t('welcomeMessage.settings.showDate')"
+      :hint="$t('welcomeMessage.settings.showDate.hint')"
+      :value="settings.showDate"
+      @input="update('showDate', $event)" />
+    <setting-option
+      :label="$t('welcomeMessage.settings.showSubtitle')"
+      :hint="$t('welcomeMessage.settings.showSubtitle.hint')"
+      :value="settings.showSubtitle"
+      @input="update('showSubtitle', $event)" />
+    <template v-if="settings.showSubtitle">
+      <label :for="`${fieldId}Subtitle`" class="d-block text-body text-start mb-2">
+        {{ $t('welcomeMessage.settings.subtitle') }}
+      </label>
+      <!-- Left empty, the subtitle is the one shown as placeholder, in the language of each user -->
+      <translation-text-field
+        :id="`${fieldId}Subtitle`"
+        :value="settings.subtitle"
+        :default-language="$root.defaultLanguage"
+        :placeholder="$t('welcomeMessage.subtitle.default')"
+        :maxlength="255"
+        class="mb-4"
+        drawer-title="welcomeMessage.settings.subtitle.translation"
+        no-expand-icon
+        back-icon
+        @input="update('subtitle', $event)" />
+    </template>
+    <setting-radios
+      :label="$t('welcomeMessage.settings.alignment')"
+      :value="settings.alignment"
+      :options="alignments"
+      @input="update('alignment', $event)" />
   </div>
 </template>
 <script>
@@ -132,13 +164,19 @@ export default {
   }),
   computed: {
     positions() {
-      return ['above', 'before'].map(value => ({
-        value,
-        label: this.$t(`welcomeMessage.settings.avatarPosition.${value}`),
-      }));
+      return this.getOptions('avatarPosition', ['above', 'before']);
+    },
+    alignments() {
+      return this.getOptions('alignment', ['left', 'center', 'right']);
     },
   },
   methods: {
+    getOptions(setting, values) {
+      return values.map(value => ({
+        value,
+        label: this.$t(`welcomeMessage.settings.${setting}.${value}`),
+      }));
+    },
     update(key, value) {
       this.$emit('update', key, value);
     },

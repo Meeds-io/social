@@ -16,20 +16,55 @@
  * along with this program; if not, write to the Free Software Foundation,
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+const DATE_FORMAT = {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+};
+
 /**
  * @param {object} settings settings of a device
  * @param {object} user {firstName, fullName, avatarUrl}, null for a visitor
- * @param {object} context {language, defaultLanguage, translate}
- * @returns {string} the line to show, empty for none
+ * @param {object} context {language, defaultLanguage, translate, formatDate}
+ * @returns {object} {date, greeting, subtitle}, the lines to show from top to
+ *          bottom, each empty for none
  */
-export function getGreeting(settings, user, {language, defaultLanguage, translate}) {
+export function getLines(settings, user, context) {
+  return {
+    date: settings.showDate ? getDate(context) : '',
+    greeting: getGreeting(settings, user, context),
+    subtitle: settings.showSubtitle
+      ? getTranslation(settings.subtitle, context) || context.translate('welcomeMessage.subtitle.default')
+      : '',
+  };
+}
+
+/**
+ * @param {object} lines lines as {@link getLines} answers them
+ * @returns {boolean} whether one of them shows
+ */
+export function hasLines({date, greeting, subtitle}) {
+  return !!(date || greeting || subtitle);
+}
+
+function getDate({language, formatDate}) {
+  const date = formatDate(new Date(), DATE_FORMAT, language);
+  // Some languages write the days in lower case, even on their own line
+  return `${date.charAt(0).toLocaleUpperCase(language)}${date.substring(1)}`;
+}
+
+function getGreeting(settings, user, context) {
   let text = '';
   if (settings.showText) {
     text = settings.text === 'custom'
-      ? settings.customText?.[language] || settings.customText?.[defaultLanguage]
-      : translate(`welcomeMessage.text.${settings.text}`);
+      ? getTranslation(settings.customText, context)
+      : context.translate(`welcomeMessage.text.${settings.text}`);
   }
   return [text, settings.showFirstName && user?.firstName].filter(Boolean).join(' ');
+}
+
+function getTranslation(translations, {language, defaultLanguage}) {
+  return translations?.[language] || translations?.[defaultLanguage];
 }
 
 /**

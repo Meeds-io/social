@@ -109,11 +109,12 @@ export default {
       this.$refs.drawer.close();
     },
     update(device, key, value) {
-      // number-input emits its value when created, which is no change to preview
-      if (this.settings[device][key] === value) {
+      // The number and translation fields emit their value when created, which is no change to preview
+      if (isSameSettings({value}, {value: this.settings[device][key]})) {
         return;
       }
-      this.settings[device] = {...this.settings[device], [key]: value};
+      // The translation field keeps changing the object it emits
+      this.settings[device] = {...this.settings[device], [key]: JSON.parse(JSON.stringify(value))};
       this.previewedDevice = device;
     },
     save() {

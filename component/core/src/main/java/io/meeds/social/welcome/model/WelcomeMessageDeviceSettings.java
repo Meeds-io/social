@@ -42,11 +42,19 @@ public class WelcomeMessageDeviceSettings {
 
   public static final int          MAX_CUSTOM_TEXT_LENGTH = 255;
 
+  public static final int          MAX_SUBTITLE_LENGTH    = 255;
+
   public static final String       AVATAR_ABOVE           = "above";
 
   public static final String       AVATAR_BEFORE          = "before";
 
   public static final String       DEFAULT_TEXT           = "hello";
+
+  public static final String       ALIGNMENT_LEFT         = "left";
+
+  public static final String       ALIGNMENT_CENTER       = "center";
+
+  public static final String       ALIGNMENT_RIGHT        = "right";
 
   private static final Set<String> TEXTS                  = Set.of(DEFAULT_TEXT, "hi", "welcome", "custom");
 
@@ -68,16 +76,28 @@ public class WelcomeMessageDeviceSettings {
 
   private Boolean                  showFirstName;
 
+  private Boolean                  showDate;
+
+  private Boolean                  showSubtitle;
+
+  /** Subtitle by language, empty for the one the platform translates */
+  private Map<String, String>      subtitle;
+
+  private String                   alignment;
+
   /**
    * @param settings settings as stored or posted, null for the default ones
    * @param defaultAvatarSize avatar size used when none is set
    * @param defaultAvatarPosition avatar position used when none is set or it
    *          is unknown
+   * @param defaultShowDetails whether the date and the subtitle show when it
+   *          is not set
    * @return complete settings, holding only values the portlet can render
    */
   public static WelcomeMessageDeviceSettings normalize(WelcomeMessageDeviceSettings settings,
                                                        int defaultAvatarSize,
-                                                       String defaultAvatarPosition) {
+                                                       String defaultAvatarPosition,
+                                                       boolean defaultShowDetails) {
     WelcomeMessageDeviceSettings source = settings == null ? new WelcomeMessageDeviceSettings() : settings;
     int size = source.avatarSize == null ? defaultAvatarSize : source.avatarSize;
     return new WelcomeMessageDeviceSettings(!Boolean.FALSE.equals(source.showAvatar),
@@ -87,16 +107,22 @@ public class WelcomeMessageDeviceSettings {
                                                                                                                       defaultAvatarPosition,
                                             !Boolean.FALSE.equals(source.showText),
                                             source.text != null && TEXTS.contains(source.text) ? source.text : DEFAULT_TEXT,
-                                            normalizeCustomText(source.customText),
-                                            !Boolean.FALSE.equals(source.showFirstName));
+                                            normalizeTranslations(source.customText, MAX_CUSTOM_TEXT_LENGTH),
+                                            !Boolean.FALSE.equals(source.showFirstName),
+                                            source.showDate == null ? defaultShowDetails : source.showDate,
+                                            source.showSubtitle == null ? defaultShowDetails : source.showSubtitle,
+                                            normalizeTranslations(source.subtitle, MAX_SUBTITLE_LENGTH),
+                                            StringUtils.equalsAny(source.alignment, ALIGNMENT_LEFT, ALIGNMENT_RIGHT) ?
+                                                                                                                     source.alignment :
+                                                                                                                     ALIGNMENT_CENTER);
   }
 
-  private static Map<String, String> normalizeCustomText(Map<String, String> customText) {
+  private static Map<String, String> normalizeTranslations(Map<String, String> translations, int maxLength) {
     Map<String, String> result = new TreeMap<>();
-    if (customText != null) {
-      customText.forEach((language, label) -> {
+    if (translations != null) {
+      translations.forEach((language, label) -> {
         if (language.matches(LANGUAGE_PATTERN) && StringUtils.isNotBlank(label)) {
-          result.put(language, StringUtils.left(label, MAX_CUSTOM_TEXT_LENGTH));
+          result.put(language, StringUtils.left(label, maxLength));
         }
       });
     }
