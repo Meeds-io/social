@@ -491,3 +491,31 @@ export function getUserCardSettings() {
     }
   });
 }
+
+export function saveLanguage(language) {
+  return fetch('/social/rest/language', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'text/plain',
+    },
+    body: language,
+  }).then((resp) => {
+    if (!resp?.ok) {
+      // A refusal answers its message code in the error body's message, LANGUAGE:INVALID for a language the
+      // platform does not offer
+      const body = resp?.text ? resp.text() : Promise.resolve('');
+      return body
+        .catch(() => '')
+        .then(text => {
+          let code = text;
+          try {
+            code = JSON.parse(text)?.message || text;
+          } catch {
+            // The body is the message code itself
+          }
+          throw new Error(code || resp?.status || 'Error while saving the language of the user');
+        });
+    }
+  });
+}
