@@ -24,7 +24,7 @@
 //   border      a light ring around a filled card
 //   radius      the corners of a card in pixels, one value or four joined by '-', top left first then clockwise
 //   ownColors   whether each item takes its own color, color being the one of an item without any
-//   color       #RRGGBB or #RRGGBBAA, empty for the branding's primary color
+//   color       #RRGGBB or #RRGGBBAA, empty for the icon color of the branding
 //   showIcon, iconSize, showName, showDescription, namePosition (INSIDE or BELOW a card)
 //   hoverEffect NONE, LIFT, POP or SHINE, in CARDS and ROW
 //   hAlign, vAlign (START, CENTER or END), listInRow
@@ -85,11 +85,11 @@ const WHITE = '#FFFFFF';
 const BLACK = '#000000';
 const MIN_ICON_CONTRAST = 3;
 
-// The skin's @primaryColorDefault
-const DEFAULT_PRIMARY_COLOR = '#3F8487';
+// The skin's @iconColorDefault
+const DEFAULT_ICON_COLOR = '#6B6B6B';
 
 // Read once: a theme change reloads the page
-let skinPrimaryColor = null;
+let brandingIconColor = null;
 const skinIconColors = new WeakMap();
 
 /**
@@ -186,7 +186,7 @@ export function getHoverRoom(look) {
 export function getItemColor(look, ownColor) {
   const color = look.ownColors && ownColor || look.color;
   // A card made before the looks is filled only with a color: any other style was picked since
-  return color || (look.compact || look.layout === 'CARDS' && look.style !== 'FILLED' ? getSkinPrimaryColor() : null);
+  return color || (look.compact || look.layout === 'CARDS' && look.style !== 'FILLED' ? getBrandingIconColor() : null);
 }
 
 /**
@@ -271,10 +271,13 @@ export function withAlpha(color) {
   return /^#[0-9a-f]{6}$/i.test(color || '') ? `${color}FF` : color;
 }
 
-// The branding's primary color as #RRGGBB, whatever the shape the stylesheet gives it in
-export function getSkinPrimaryColor() {
-  skinPrimaryColor = skinPrimaryColor || readColor(probe => probe.style.color = `var(--allPagesPrimaryColor, ${DEFAULT_PRIMARY_COLOR})`);
-  return skinPrimaryColor;
+// The icon color the branding gives to applications, or the skin's default one: the same in a page and in its drawers
+export function getBrandingIconColor() {
+  brandingIconColor = brandingIconColor || readColor(probe => {
+    probe.className = 'icon-default-color';
+    probe.style.setProperty('--allPagesBaseIconColor', 'var(--allPagesAppIconColor)');
+  });
+  return brandingIconColor;
 }
 
 // The color of the skin's icon-default-color class where an application is: its page and its own style may set it
@@ -294,7 +297,7 @@ function readColor(setColor, container = document.body) {
   probe.remove();
   return channels
     ? `#${channels.slice(1, 4).map(channel => Number(channel).toString(16).padStart(2, '0')).join('').toUpperCase()}`
-    : DEFAULT_PRIMARY_COLOR;
+    : DEFAULT_ICON_COLOR;
 }
 
 // White or black, whichever contrasts more with the fill, null with none or one that lets more than half of the page through
