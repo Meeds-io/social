@@ -61,10 +61,12 @@ public class WelcomeMessageSettings {
     return new WelcomeMessageSettings(Boolean.TRUE.equals(settings.allowHiding),
                                       WelcomeMessageDeviceSettings.normalize(settings.desktop,
                                                                              DEFAULT_DESKTOP_AVATAR_SIZE,
-                                                                             WelcomeMessageDeviceSettings.AVATAR_ABOVE),
+                                                                             WelcomeMessageDeviceSettings.AVATAR_ABOVE,
+                                                                             true),
                                       WelcomeMessageDeviceSettings.normalize(settings.mobile,
                                                                              DEFAULT_MOBILE_AVATAR_SIZE,
-                                                                             WelcomeMessageDeviceSettings.AVATAR_BEFORE));
+                                                                             WelcomeMessageDeviceSettings.AVATAR_BEFORE,
+                                                                             false));
   }
 
 }

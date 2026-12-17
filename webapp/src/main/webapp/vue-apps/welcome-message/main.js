@@ -17,7 +17,7 @@
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 import './initComponents.js';
-import {getGreeting} from './welcomeMessage.js';
+import {getLines} from './welcomeMessage.js';
 
 // get overrided components if exists
 if (extensionRegistry) {
@@ -52,11 +52,12 @@ export function init(appId, options) {
         defaultLanguage: eXo?.env?.portal?.defaultLanguage || 'en',
       },
       methods: {
-        getGreeting(settings) {
-          return getGreeting(settings, this.user, {
+        getLines(settings) {
+          return getLines(settings, this.user, {
             language: this.language,
             defaultLanguage: this.defaultLanguage,
             translate: key => this.$t(key),
+            formatDate: this.$dateUtil.formatDateObjectToDisplay,
           });
         },
       },
