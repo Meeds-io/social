@@ -107,6 +107,7 @@ import io.meeds.social.upgrade.ProfileEmailShownReindexUpgradePluginTest;
 import io.meeds.social.upgrade.SpaceNavigationIconUpgradePluginTest;
 import io.meeds.social.user.plugin.UserAclPluginTest;
 import io.meeds.social.timezone.service.UserTimeZoneServiceTest;
+import io.meeds.social.user.service.UserLanguageServiceTest;
 import io.meeds.social.reminder.service.ChangesReminderServiceTest;
 import io.meeds.social.navigation.service.UserHomePageServiceTest;
 import io.meeds.social.organizationalchart.service.OrganizationalChartSettingServiceTest;
@@ -137,6 +138,7 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
 @SuiteClasses({
     SynchronizedUserProfileListenerTest.class,
     UserTimeZoneServiceTest.class,
+    UserLanguageServiceTest.class,
     ChangesReminderServiceTest.class,
     UserHomePageServiceTest.class,
     OrganizationalChartSettingServiceTest.class,
