@@ -44,8 +44,7 @@
       @input="update('showAvatar', $event)" />
     <template v-if="settings.showAvatar">
       <setting-option
-        :label="$t('welcomeMessage.settings.avatarSize')"
-        :hint="$t('welcomeMessage.settings.avatarSize.hint')">
+        :label="$t('welcomeMessage.settings.avatarSize')">
         <number-input
           :value="settings.avatarSize"
           :min="32"
@@ -99,19 +98,16 @@
     </template>
     <setting-option
       :label="$t('welcomeMessage.settings.showFirstName')"
-      :hint="$t('welcomeMessage.settings.showFirstName.hint')"
       :value="settings.showFirstName"
       class="welcome-message-show-first-name"
       @input="update('showFirstName', $event)" />
     <setting-option
       :label="$t('welcomeMessage.settings.showDate')"
-      :hint="$t('welcomeMessage.settings.showDate.hint')"
       :value="settings.showDate"
       class="welcome-message-show-date"
       @input="update('showDate', $event)" />
     <setting-option
       :label="$t('welcomeMessage.settings.showSubtitle')"
-      :hint="$t('welcomeMessage.settings.showSubtitle.hint')"
       :value="settings.showSubtitle"
       class="welcome-message-show-subtitle"
       @input="update('showSubtitle', $event)" />
