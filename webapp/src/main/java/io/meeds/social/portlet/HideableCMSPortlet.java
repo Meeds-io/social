@@ -18,10 +18,15 @@
  */
 package io.meeds.social.portlet;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+
 import javax.portlet.PortletPreferences;
 import javax.portlet.ReadOnlyException;
 import javax.portlet.RenderRequest;
 import javax.portlet.RenderResponse;
+import javax.portlet.ResourceResponse;
 
 import org.exoplatform.commons.utils.CommonsUtils;
 
@@ -71,6 +76,19 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
       String newName = duplicateSetting(name);
       getHiddenApplicationService().setHideAllowed(contentType, newName, allowed);
       preferences.setValue(NAME, newName);
+    }
+  }
+
+  /**
+   * @param response response to a resource request
+   * @param json content to answer
+   * @throws IOException when the content can't be written
+   */
+  protected void writeJson(ResourceResponse response, String json) throws IOException {
+    response.setContentType("application/json");
+    // The portal's writer replaces each half of an emoji by a square
+    try (OutputStream outputStream = response.getPortletOutputStream()) {
+      outputStream.write(json.getBytes(StandardCharsets.UTF_8));
     }
   }
 

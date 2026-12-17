@@ -21,6 +21,7 @@ package io.meeds.social.portlet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
@@ -33,8 +34,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 
 import javax.portlet.ActionRequest;
 import javax.portlet.ActionResponse;
@@ -170,15 +171,17 @@ class WelcomeMessagePortletTest {
 
   @Test
   void shouldAnswerTheNameWithTheStoredSettings() throws Exception {
-    StringWriter answer = new StringWriter();
+    String settings = "{\"desktop\": {\"subtitle\": {\"en\": \"\u00e9t\u00e9 \uD83D\uDC4B\"}}}";
+    ByteArrayOutputStream answer = new ByteArrayOutputStream();
     when(resourceRequest.getPreferences()).thenReturn(preferences);
-    when(resourceResponse.getWriter()).thenReturn(new PrintWriter(answer));
-    when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
+    when(resourceResponse.getPortletOutputStream()).thenReturn(answer);
+    when(preferences.getValue("settings", null)).thenReturn(settings);
 
     portlet.serveResource(resourceRequest, resourceResponse);
 
-    assertEquals("{\"name\":\"window\",\"settings\":" + JsonUtils.toJsonString(WelcomeMessageSettings.parse(SETTINGS)) + "}",
-                 answer.toString());
+    assertEquals("{\"name\":\"window\",\"settings\":" + JsonUtils.toJsonString(WelcomeMessageSettings.parse(settings)) + "}",
+                 answer.toString(StandardCharsets.UTF_8));
+    assertTrue(answer.toString(StandardCharsets.UTF_8).contains("\u00e9t\u00e9 \uD83D\uDC4B"));
   }
 
   @Test
