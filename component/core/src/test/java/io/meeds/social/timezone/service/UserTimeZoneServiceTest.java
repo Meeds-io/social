@@ -22,10 +22,13 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -37,6 +40,7 @@ import org.exoplatform.services.listener.ListenerService;
 import org.exoplatform.services.organization.OrganizationService;
 import org.exoplatform.services.organization.UserProfile;
 import org.exoplatform.services.organization.UserProfileHandler;
+import org.exoplatform.services.organization.idm.UserProfileAttributeWriter;
 import org.exoplatform.social.core.identity.model.Profile;
 
 @RunWith(MockitoJUnitRunner.class)
@@ -109,6 +113,20 @@ public class UserTimeZoneServiceTest {
 
     verify(userProfile).setAttribute(Profile.USER_TIME_ZONE, TIME_ZONE);
     verify(userProfileHandler).saveUserProfile(userProfile, true);
+  }
+
+  @Test
+  public void testSaveWritesTheTimeZoneAloneWhereTheStoreCan() throws Exception {
+    UserProfileHandler attributeWriterHandler = mock(UserProfileHandler.class,
+                                                     withSettings().extraInterfaces(UserProfileAttributeWriter.class));
+    when(organizationService.getUserProfileHandler()).thenReturn(attributeWriterHandler);
+
+    userTimeZoneService.saveUserTimeZone(USERNAME, TIME_ZONE);
+
+    // A profile save would write back the language another request changed
+    verify((UserProfileAttributeWriter) attributeWriterHandler).saveAttribute(USERNAME, Profile.USER_TIME_ZONE, TIME_ZONE);
+    verify(attributeWriterHandler, never()).saveUserProfile(any(), anyBoolean());
+    verify(listenerService).broadcast(UserTimeZoneService.USER_TIME_ZONE_SAVED_EVENT, USERNAME, TIME_ZONE);
   }
 
   @Test
