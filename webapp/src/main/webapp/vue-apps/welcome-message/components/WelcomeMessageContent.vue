@@ -24,13 +24,16 @@
   <div
     v-if="avatar || hasLines"
     :class="blockClass"
-    class="welcome-message-greeting d-flex full-width">
+    class="d-flex full-width">
     <v-avatar
       v-if="avatar"
       :size="settings.avatarSize"
       :class="hasLines && (above ? 'mb-4' : 'me-4')"
-      class="welcome-message-avatar flex-shrink-0">
-      <img :src="user.avatarUrl" :alt="lines.greeting ? '' : user.fullName">
+      class="border-white elevation-4 flex-shrink-0">
+      <img
+        :src="user.avatarUrl"
+        :alt="lines.greeting ? '' : user.fullName"
+        class="object-fit-cover">
     </v-avatar>
     <div
       v-if="hasLines"

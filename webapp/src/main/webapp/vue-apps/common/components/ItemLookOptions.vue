@@ -74,7 +74,7 @@
               :disabled="disabled"
               :title="$t('itemLook.colors.swatch')"
               :aria-label="$t('itemLook.colors.swatch')"
-              class="item-look-color border-color ms-2"
+              class="item-look-color border-color pa-0 ms-2"
               width="28"
               height="28"
               min-width="28"

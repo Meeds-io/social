@@ -23,9 +23,14 @@
 <template>
   <!-- The card gives its own corners to its first child -->
   <div class="full-width">
-    <form
-      class="search-field d-flex align-center mx-auto px-5"
+    <v-sheet
+      class="translucent-background focus-ring-within border-box-sizing d-flex align-center mx-auto px-5"
+      tag="form"
       role="search"
+      rounded="pill"
+      elevation="4"
+      max-width="860"
+      height="48"
       @submit.prevent="search">
       <v-btn
         :title="$t('searchField.search')"
@@ -44,7 +49,7 @@
         :placeholder="placeholder"
         :aria-label="placeholder"
         :disabled="preview"
-        class="search-field-input ignore-vuetify-classes text-body flex-grow-1 my-0 mx-2 pa-0"
+        class="ignore-vuetify-classes no-border no-box-shadow transparent min-width-0 fill-height text-overflow-ellipsis text-body flex-grow-1 my-0 mx-2 pa-0"
         enterkeyhint="search"
         autocomplete="off"
         type="text">
@@ -52,19 +57,22 @@
         v-if="term"
         :title="$t('searchField.clear')"
         :aria-label="$t('searchField.clear')"
-        class="search-field-clear flex-shrink-0 me-1"
+        class="flex-shrink-0 me-1"
         small
         icon
         @click="clear">
         <v-icon size="16">fa-times</v-icon>
       </v-btn>
+      <div v-if="filtersTitle" class="d-flex align-self-stretch py-3">
+        <v-divider vertical />
+      </div>
       <v-tooltip
         v-if="filtersTitle"
         bottom>
         <template #activator="{on}">
           <span
             :aria-label="filtersTitle"
-            class="search-field-filters d-flex align-center flex-shrink-0 ps-3"
+            class="d-flex align-center flex-shrink-0 ps-3"
             role="img"
             tabindex="0"
             v-on="on">
@@ -73,7 +81,7 @@
         </template>
         <span>{{ filtersTitle }}</span>
       </v-tooltip>
-    </form>
+    </v-sheet>
   </div>
 </template>
 <script>
