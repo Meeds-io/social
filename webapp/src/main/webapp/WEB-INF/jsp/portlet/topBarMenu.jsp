@@ -57,11 +57,12 @@
     <script type="text/javascript">
       if (!window.topBarMenuLoaded) {
         window.topBarMenuLoaded = true;
-        // The bar's options on scroll and at the top apply to its section before the page shows, as the menu applies them
+        // The bar's options on scroll and at the top apply to its section before the page shows, as the menu applies them.
+        // No template literal in this script: the JSP engine would evaluate its placeholders as expressions
         const topBarMenuSettings = <%=settingsObject%>;
         const topBarMenuSection = document.querySelector('#topBarMenu')?.closest?.('.layout-banner-top-section');
         if (topBarMenuSection && ['SCROLLS_AWAY', 'STAYS_AT_TOP', 'FLOATS'].includes(topBarMenuSettings.onScroll)) {
-          topBarMenuSection.classList.add(`topbar-menu-${topBarMenuSettings.onScroll.toLowerCase().replaceAll('_', '-')}`);
+          topBarMenuSection.classList.add('topbar-menu-' + topBarMenuSettings.onScroll.toLowerCase().replaceAll('_', '-'));
         }
         if (topBarMenuSection && topBarMenuSettings.atTop === 'TRANSPARENT') {
           topBarMenuSection.classList.add('topbar-menu-transparent');
@@ -74,7 +75,7 @@
         // measured again after each layout of the bar's section, before it is painted (the menu, the other applications
         // of the section)
         if (topBarMenuSection && topBarMenuSettings.atTop === 'TRANSPARENT') {
-          const refreshTopBarMenuSectionHeight = () => topBarMenuSection.style.setProperty('--topbarMenuSectionHeight', `${topBarMenuSection.offsetHeight}px`);
+          const refreshTopBarMenuSectionHeight = () => topBarMenuSection.style.setProperty('--topbarMenuSectionHeight', topBarMenuSection.offsetHeight + 'px');
           refreshTopBarMenuSectionHeight();
           if (window.ResizeObserver) {
             new ResizeObserver(refreshTopBarMenuSectionHeight).observe(topBarMenuSection);
