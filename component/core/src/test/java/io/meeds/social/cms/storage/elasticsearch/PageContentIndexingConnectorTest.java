@@ -49,10 +49,12 @@ import org.mockito.junit.MockitoJUnitRunner;
 import org.exoplatform.commons.search.domain.Document;
 import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.container.xml.PropertiesParam;
+import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ApplicationState;
 import org.exoplatform.portal.config.model.ModelObject;
 import org.exoplatform.portal.config.model.Page;
+import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.QueryResult;
 import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.SiteType;
@@ -105,6 +107,9 @@ public class PageContentIndexingConnectorTest {
   @Mock
   private PageContentBlockPlugin        plugin;
 
+  @Mock
+  private UserACL                       userACL;
+
   private PageContentIndexingConnector  connector;
 
   private Page                          page;
@@ -117,6 +122,7 @@ public class PageContentIndexingConnectorTest {
                                                   layoutService,
                                                   localeConfigService,
                                                   urlResolverService,
+                                                  userACL,
                                                   getParams());
     page = mock(Page.class);
     when(page.getPageKey()).thenReturn(PAGE_KEY);
@@ -282,6 +288,38 @@ public class PageContentIndexingConnectorTest {
     assertNull(connector.create(blockId("name")));
 
     verify(urlResolverService, never()).resolvePath(any());
+  }
+
+  @Test
+  public void shouldIndexNothingOfAPageOfASiteAPluginClaims() {
+    PageKey claimedPageKey = new PageKey(new SiteKey(SiteType.PORTAL, "newsletters"), "nl1_page");
+    when(page.getPageKey()).thenReturn(claimedPageKey);
+    when(userACL.isClaimedSite(PortalConfig.PORTAL_TYPE, "newsletters")).thenReturn(true);
+    CMSSetting setting = new CMSSetting(CONTENT_TYPE, "name", claimedPageKey.format(), 0);
+    lenient().when(cmsService.getSettingsByTypeAndPageReference(CONTENT_TYPE, claimedPageKey.format()))
+             .thenReturn(List.of(setting));
+    mockActiveWidget("name");
+    lenient().when(plugin.getContent(setting)).thenReturn(new PageContentBlock("john", new Date(), Map.of("", "Hello")));
+
+    assertNull(connector.create(blockId("name")));
+    assertNull(connector.create(STORAGE_ID));
+    assertNull(connector.update(blockId("name")));
+    verify(urlResolverService, never()).resolvePath(any());
+  }
+
+  @Test
+  public void shouldNotListBlocksOfAPageOfASiteAPluginClaims() {
+    PageKey claimedPageKey = new PageKey(new SiteKey(SiteType.PORTAL, "newsletters"), "nl1_page");
+    CMSSetting valid = new CMSSetting(CONTENT_TYPE, "name1", PAGE_KEY.format(), 0);
+    CMSSetting claimed = new CMSSetting(CONTENT_TYPE, "name2", claimedPageKey.format(), 0);
+    when(cmsService.getSettingsByType(CONTENT_TYPE)).thenReturn(List.of(valid, claimed));
+    when(userACL.isClaimedSite(PortalConfig.PORTAL_TYPE, "newsletters")).thenReturn(true);
+    when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
+    lenient().when(layoutService.getPage(claimedPageKey)).thenReturn(page);
+    mockActiveWidget("name1");
+    mockActiveWidget("name2");
+
+    assertEquals(List.of(blockId("name1")), connector.getAllIds(0, 10));
   }
 
   @Test
