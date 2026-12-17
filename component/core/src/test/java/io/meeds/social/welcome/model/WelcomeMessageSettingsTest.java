@@ -48,18 +48,18 @@ public class WelcomeMessageSettingsTest {
     WelcomeMessageSettings settings = WelcomeMessageSettings.parse("""
         {
           "allowHiding": true,
-          "desktop": {"showAvatar": false, "avatarSize": 96, "avatarPosition": "before", "showText": false, "text": "welcome", "showFirstName": false, "showDate": true, "showSubtitle": false, "alignment": "right"},
+          "desktop": {"showAvatar": false, "avatarSize": 96, "avatarPosition": "before", "showText": false, "text": "welcome", "showFirstName": false, "showDate": false, "showSubtitle": false, "alignment": "right"},
           "mobile": {"text": "custom", "customText": {"en": "Have a great day", "fr": "Belle journée", "pt_BR": " "},
-                     "showDate": false, "showSubtitle": true, "subtitle": {"en": "Ready?", "fr": "Prêt ?", "de": ""}, "alignment": "left"}
+                     "showDate": true, "showSubtitle": true, "subtitle": {"en": "Ready?", "fr": "Prêt ?", "de": ""}, "alignment": "left"}
         }
         """);
     assertTrue(settings.getAllowHiding());
-    assertEquals(new WelcomeMessageDeviceSettings(false, 96, "before", false, "welcome", Map.of(), false, true, false, Map.of(), "right"),
+    assertEquals(new WelcomeMessageDeviceSettings(false, 96, "before", false, "welcome", Map.of(), false, false, false, Map.of(), "right"),
                  settings.getDesktop());
     assertEquals("custom", settings.getMobile().getText());
     assertEquals(Map.of("en", "Have a great day", "fr", "Belle journée"), settings.getMobile().getCustomText());
     assertEquals(40, settings.getMobile().getAvatarSize().intValue());
-    assertFalse(settings.getMobile().getShowDate());
+    assertTrue(settings.getMobile().getShowDate());
     assertTrue(settings.getMobile().getShowSubtitle());
     assertEquals(Map.of("en", "Ready?", "fr", "Prêt ?"), settings.getMobile().getSubtitle());
     assertEquals("left", settings.getMobile().getAlignment());

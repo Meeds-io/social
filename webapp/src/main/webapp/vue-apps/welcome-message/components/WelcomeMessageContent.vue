@@ -29,7 +29,7 @@
       v-if="avatar"
       :size="settings.avatarSize"
       :class="hasLines && (above ? 'mb-4' : 'me-4')"
-      class="border-white elevation-4 flex-shrink-0">
+      class="border-base-background elevation-4 flex-shrink-0">
       <img
         :src="user.avatarUrl"
         :alt="lines.greeting ? '' : user.fullName"
@@ -41,14 +41,15 @@
       class="min-width-0 text-break">
       <div
         v-if="lines.date"
-        :class="(lines.greeting || lines.subtitle) && 'mb-2'"
+        :class="lines.greeting ? 'mb-4' : lines.subtitle && 'mb-2'"
         class="welcome-message-date text-subtitle line-height-normal font-weight-bold">
         {{ lines.date }}
       </div>
       <component
         :is="heading ? 'h1' : 'div'"
         v-if="lines.greeting"
-        class="welcome-message-text text-title line-height-normal ma-0">
+        :class="lines.subtitle && 'mb-2'"
+        class="welcome-message-text text-title line-height-normal mt-0 mx-0">
         {{ lines.greeting }}
       </component>
       <div
