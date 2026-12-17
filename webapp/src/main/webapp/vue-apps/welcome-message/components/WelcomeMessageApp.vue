@@ -31,10 +31,12 @@
         :key="device.key"
         :class="[device.displayClass, getButtonsSpacing(device)]"
         class="full-width border-box-sizing">
-        <welcome-message-content
-          :settings="settings[device.key]"
-          :user="$root.user"
-          heading />
+        <v-fade-transition appear>
+          <welcome-message-content
+            :settings="settings[device.key]"
+            :user="$root.user"
+            heading />
+        </v-fade-transition>
       </div>
       <div
         v-if="$root.canEdit || canHide"

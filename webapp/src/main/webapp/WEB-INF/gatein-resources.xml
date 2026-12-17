@@ -128,14 +128,12 @@
     <application-name>social</application-name>
     <portlet-name>WelcomeMessage</portlet-name>
     <skin-name>Enterprise</skin-name>
-    <css-path>/skin/css/portlet/WelcomeMessage/Style.css</css-path>
   </portlet-skin>
 
   <portlet-skin>
     <application-name>social</application-name>
     <portlet-name>SearchField</portlet-name>
     <skin-name>Enterprise</skin-name>
-    <css-path>/skin/css/portlet/SearchField/Style.css</css-path>
   </portlet-skin>
 
   <portlet-skin>
