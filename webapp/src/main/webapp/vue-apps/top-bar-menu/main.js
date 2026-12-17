@@ -35,7 +35,7 @@ const vuetify = Vue.prototype.vuetifyOptions;
 
 const appId = 'topBarMenu';
 
-export function init(cacheId, parentNodeId) {
+export function init(cacheId, parentNodeId, pageLanguage) {
   document.dispatchEvent(new CustomEvent('displayTopBarLoading'));
 
   const appElement = document.createElement('div');
@@ -46,6 +46,7 @@ export function init(cacheId, parentNodeId) {
       data: {
         cacheId,
         parentNodeId,
+        pageLanguage,
         isTopBarElement: true
       },
       template: `<top-bar-navigation-menu v-cacheable id="${appId}" />`,
