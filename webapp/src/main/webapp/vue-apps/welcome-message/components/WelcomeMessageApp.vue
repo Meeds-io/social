@@ -31,7 +31,7 @@
         :key="device.key"
         :class="[device.displayClass, getButtonsSpacing(device)]"
         class="full-width border-box-sizing">
-        <v-fade-transition appear>
+        <v-fade-transition :appear="!reducedMotion">
           <welcome-message-content
             :settings="settings[device.key]"
             :user="$root.user"
@@ -80,6 +80,8 @@ export default {
   data: () => ({
     settingsDrawer: false,
     inLayoutEditor: false,
+    // The fade of the greeting is a motion the user may have turned off
+    reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   }),
   computed: {
     settings() {
