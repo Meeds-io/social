@@ -25,7 +25,8 @@ const DATE_FORMAT = {
 /**
  * @param {object} settings settings of a device
  * @param {object} user {firstName, fullName, avatarUrl}, null for a visitor
- * @param {object} context {language, defaultLanguage, translate, formatDate}
+ * @param {object} context {today, language, defaultLanguage, translate,
+ *          formatDate}
  * @returns {object} {date, greeting, subtitle}, the lines to show from top to
  *          bottom, each empty for none
  */
@@ -47,8 +48,8 @@ export function hasLines({date, greeting, subtitle}) {
   return !!(date || greeting || subtitle);
 }
 
-function getDate({language, formatDate}) {
-  const date = formatDate(new Date(), DATE_FORMAT, language);
+function getDate({today, language, formatDate}) {
+  const date = formatDate(today, DATE_FORMAT, language);
   // Some languages write the days in lower case, even on their own line
   return `${date.charAt(0).toLocaleUpperCase(language)}${date.substring(1)}`;
 }
