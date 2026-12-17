@@ -165,7 +165,7 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     lenient().when(layoutService.getSites(any())).thenReturn(List.of(metaSite));
     when(layoutService.getSiteNames(SiteType.PORTAL, 0, 1000)).thenReturn(List.of("meta", "hr"));
     when(layoutService.getPortalConfig(SiteKey.portal("hr"))).thenReturn(site);
-    when(setting.getPageReference()).thenReturn("portal::meta::home");
+    when(setting.getPageReference()).thenReturn("portal::global::all-people");
 
     try (MockedStatic<PageContentBlockUtils> blocks = windowIn(site)) {
       assertNull(plugin.getApplication(NAME, "en").getPageReference());
