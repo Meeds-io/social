@@ -61,6 +61,7 @@ import org.exoplatform.social.websocket.listener.SpaceWebNotificationWebSocketSe
 @RunWith(Suite.class)
 @SuiteClasses({
   io.meeds.social.digest.rest.DigestRestTest.class,
+  io.meeds.social.user.rest.UserLanguageRestTest.class,
   io.meeds.social.reminder.rest.ChangesReminderRestTest.class,
   io.meeds.social.navigation.rest.NavigationConfigurationRestTest.class,
   io.meeds.social.organizationalchart.rest.OrganizationalChartSettingRestTest.class,

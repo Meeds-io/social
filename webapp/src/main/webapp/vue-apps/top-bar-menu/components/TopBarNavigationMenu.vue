@@ -261,7 +261,7 @@ export default {
     },
     async getNavigations() {
       if (this.$root.parentNodeId) {
-        const navigations = await this.$navigationService.getNavigations(this.siteName, this.siteType, this.scope, this.visibility, null, this.$root.parentNodeId, null, true);
+        const navigations = await this.$navigationService.getNavigations(this.siteName, this.siteType, this.scope, this.visibility, null, this.$root.parentNodeId, null, true, this.$root.pageLanguage);
         this.navigations = navigations || [];
         this.buildNavigations();
       }

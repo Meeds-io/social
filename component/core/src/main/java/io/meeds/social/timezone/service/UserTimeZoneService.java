@@ -29,8 +29,9 @@ import org.springframework.stereotype.Service;
 import org.exoplatform.services.listener.ListenerService;
 import org.exoplatform.services.organization.OrganizationService;
 import org.exoplatform.services.organization.UserProfile;
-import org.exoplatform.services.organization.UserProfileHandler;
 import org.exoplatform.social.core.identity.model.Profile;
+
+import io.meeds.social.user.util.UserProfileAttributeUtils;
 
 /**
  * Holds the timezone of each user, the one his browser lives in, under the
@@ -103,13 +104,8 @@ public class UserTimeZoneService {
       throw new IllegalArgumentException("Unknown timezone " + zoneId, e);
     }
     try {
-      UserProfileHandler userProfileHandler = organizationService.getUserProfileHandler();
-      UserProfile userProfile = userProfileHandler.findUserProfileByName(username);
-      if (userProfile == null) {
-        userProfile = userProfileHandler.createUserProfileInstance(username);
-      }
-      userProfile.setAttribute(Profile.USER_TIME_ZONE, zoneId);
-      userProfileHandler.saveUserProfile(userProfile, true);
+      // Written alone: a profile save would write back every attribute as read
+      UserProfileAttributeUtils.saveAttribute(organizationService, username, Profile.USER_TIME_ZONE, zoneId);
     } catch (Exception e) {
       throw new IllegalStateException("Can't save the timezone of user " + username, e);
     }
