@@ -115,9 +115,8 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
    */
   @Override
   public void serveResource(ResourceRequest request, ResourceResponse response) throws PortletException, IOException {
-    response.setContentType("application/json");
     PortletPreferences preferences = request.getPreferences();
-    response.getWriter().write(getSettingsJson(preferences, preferences.getValue(NAME, null), request.getRemoteUser()));
+    writeJson(response, getSettingsJson(preferences, preferences.getValue(NAME, null), request.getRemoteUser()));
   }
 
   @Override

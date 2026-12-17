@@ -31,6 +31,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -40,6 +42,8 @@ import javax.portlet.PortletConfig;
 import javax.portlet.PortletException;
 import javax.portlet.PortletPreferences;
 import javax.portlet.RenderRequest;
+import javax.portlet.ResourceRequest;
+import javax.portlet.ResourceResponse;
 
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
@@ -110,6 +114,12 @@ class SearchFieldPortletTest {
   @Mock
   private PortletPreferences                preferences;
 
+  @Mock
+  private ResourceRequest                   resourceRequest;
+
+  @Mock
+  private ResourceResponse                  resourceResponse;
+
   private MockedStatic<CommonsUtils>        commonsUtils;
 
   private MockedStatic<ExoContainerContext> containerContext;
@@ -135,6 +145,19 @@ class SearchFieldPortletTest {
     ConversationState.setCurrent(null);
     containerContext.close();
     commonsUtils.close();
+  }
+
+  @Test
+  void shouldAnswerTheStoredPlaceholderWithItsEmoji() throws Exception {
+    ByteArrayOutputStream answer = new ByteArrayOutputStream();
+    when(resourceRequest.getPreferences()).thenReturn(preferences);
+    when(resourceResponse.getPortletOutputStream()).thenReturn(answer);
+    when(preferences.getValue("settings", null)).thenReturn("{\"placeholder\": {\"en\": \"\u00e9t\u00e9 \uD83D\uDC4B\"}}");
+
+    portlet.serveResource(resourceRequest, resourceResponse);
+
+    JSONObject settings = new JSONObject(answer.toString(StandardCharsets.UTF_8)).getJSONObject("settings");
+    assertEquals("\u00e9t\u00e9 \uD83D\uDC4B", settings.getJSONObject("placeholder").getString("en"));
   }
 
   @Test
