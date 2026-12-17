@@ -73,6 +73,7 @@
           :key="name"
           v-model="settings[name]"
           :label="$t(`topBar.navigation.settings.${name}`)"
+          @change="resyncChecked(`topBarMenu-${name}`, $event)"
           class="mt-4 mb-0"
           hide-details
           inset />
@@ -171,11 +172,30 @@ export default {
     this.$root.$off('top-bar-menu-settings', this.open);
   },
   methods: {
+    async readErrorCode(response) {
+      const text = await response.text().catch(() => '');
+      try {
+        const error = JSON.parse(text);
+        return error?.message || error?.detail || '';
+      } catch (e) {
+        return text;
+      }
+    },
     choicesOf(option, values) {
       return values.map(value => ({
         value,
         label: this.$t(`topBar.navigation.settings.${option}.${value}`),
       }));
+    },
+    // The switch's input keeps the checked state it rendered with once clicked: it is set again when the click is over,
+    // so a screen reader announces the new state (ui-ux.md, stale native checked)
+    resyncChecked(id, value) {
+      window.setTimeout(() => {
+        const input = document.getElementById(id);
+        if (input) {
+          input.checked = !!value;
+        }
+      });
     },
     open() {
       this.reset();
@@ -209,16 +229,18 @@ export default {
           }),
         });
         if (!response.ok) {
-          throw new Error(String(response.status));
+          throw new Error(await this.readErrorCode(response));
         }
         const stored = {};
         toPreferences(this.settings).forEach(preference => stored[preference.name] = preference.value);
         this.$root.settings = normalizeSettings(stored);
         this.close();
       } catch (e) {
+        // the server names its refusal with a message code, shown through its label
+        const code = e?.message === 'layout busy, retry' ? 'busy' : e?.message;
         document.dispatchEvent(new CustomEvent('alert-message', {detail: {
           alertType: 'error',
-          alertMessage: this.$t('topBar.navigation.settings.saveError'),
+          alertMessage: code && this.$te(`topBar.navigation.settings.error.${code}`) ? this.$t(`topBar.navigation.settings.error.${code}`) : this.$t('topBar.navigation.settings.saveError'),
         }}));
       } finally {
         this.saving = false;

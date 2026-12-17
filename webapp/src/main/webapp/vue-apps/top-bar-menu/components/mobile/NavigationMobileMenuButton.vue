@@ -61,12 +61,20 @@
                 :target="$navigationUtils.getNavigationNodeTarget(navigation)"
                 :rel="$navigationUtils.getNavigationNodeRel(navigation)"
                 :aria-current="isSelected(navigation, index) && 'page' || null"
-                class="topbar-menu-mobile-link text-color flex-grow-1 py-3 font-weight-bold">
+                class="topbar-menu-mobile-link d-flex align-center text-color flex-grow-1 py-3 font-weight-bold">
+                <top-bar-navigation-entry-icon
+                  v-if="$root.settings.showIconsInTopBar"
+                  :navigation="navigation"
+                  class="me-3" />
                 {{ navigation.label }}
               </a>
               <span
                 v-else
-                class="text-color flex-grow-1 py-3 font-weight-bold">
+                class="d-flex align-center text-color flex-grow-1 py-3 font-weight-bold">
+                <top-bar-navigation-entry-icon
+                  v-if="$root.settings.showIconsInTopBar"
+                  :navigation="navigation"
+                  class="me-3" />
                 {{ navigation.label }}
               </span>
               <v-btn

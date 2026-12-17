@@ -57,6 +57,15 @@
     <script type="text/javascript">
       if (!window.topBarMenuLoaded) {
         window.topBarMenuLoaded = true;
+        // The bar's options on scroll and at the top apply to its section before the page shows, as the menu applies them
+        const topBarMenuSettings = <%=settingsObject%>;
+        const topBarMenuSection = document.querySelector('#topBarMenu')?.closest?.('.layout-banner-top-section');
+        if (topBarMenuSection && ['SCROLLS_AWAY', 'STAYS_AT_TOP', 'FLOATS'].includes(topBarMenuSettings.onScroll)) {
+          topBarMenuSection.classList.add(`topbar-menu-${topBarMenuSettings.onScroll.toLowerCase().replaceAll('_', '-')}`);
+        }
+        if (topBarMenuSection && topBarMenuSettings.atTop === 'TRANSPARENT') {
+          topBarMenuSection.classList.add('topbar-menu-transparent');
+        }
         window.topBarMenuHtml = sessionStorage.getItem('<%=cacheId%>');
         if (window.topBarMenuHtml) {
           document.querySelector('#topBarMenu').innerHTML = window.topBarMenuHtml;
