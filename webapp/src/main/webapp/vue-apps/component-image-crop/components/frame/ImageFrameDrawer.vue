@@ -24,7 +24,7 @@
     v-model="drawer"
     id="imageFrameDrawer"
     right
-    go-back-button
+    allow-expand
     disable-pull-to-refresh>
     <template #title>
       {{ $t('imageFrameDrawer.title') }}

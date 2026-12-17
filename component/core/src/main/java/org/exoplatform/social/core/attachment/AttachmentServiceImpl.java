@@ -65,13 +65,13 @@ public class AttachmentServiceImpl implements AttachmentService {
 
   private static final Log                    LOG                    = ExoLogger.getLogger(AttachmentServiceImpl.class);
 
-  private static final String                 ATTACHMENT_ALT_TEXT    = "alt";
+  private static final String                 ATTACHMENT_ALT_TEXT    = AttachmentImagePropertiesUtils.ALT_TEXT;
 
-  private static final String                 ATTACHMENT_FORMAT      = "format";
+  private static final String                 ATTACHMENT_FORMAT      = AttachmentImagePropertiesUtils.FORMAT;
 
-  private static final String                 ATTACHMENT_LINK_URL    = "linkUrl";
+  private static final String                 ATTACHMENT_LINK_URL    = AttachmentImagePropertiesUtils.LINK_URL;
 
-  private static final String                 ATTACHMENT_LINK_TARGET = "linkTarget";
+  private static final String                 ATTACHMENT_LINK_TARGET = AttachmentImagePropertiesUtils.LINK_TARGET;
 
   private final Map<String, AttachmentPlugin> attachmentPlugins      = new HashMap<>();
 

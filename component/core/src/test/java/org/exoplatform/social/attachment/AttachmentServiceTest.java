@@ -981,6 +981,44 @@ public class AttachmentServiceTest extends AbstractCoreTest {
     assertEquals(newFrame(), attachment.getFrame());
   }
 
+  public void testSaveAttachmentRefusesAnInvalidFrameBeforeChangingTheFile() throws Exception { // NOSONAR
+    startSessionAndRegisterAs(USERNAME);
+    long identityId = Long.parseLong(identityManager.getOrCreateUserIdentity(USERNAME).getId());
+    String fileId = createAttachment(USERNAME);
+    ImageFrame invalidFrame = frameWith(f -> f.setAccentColor("red"));
+
+    UploadedAttachmentDetail update = new UploadedAttachmentDetail(fileId, null, ALT_TEXT, FORMAT, null, null, null, invalidFrame);
+    IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                                                      () -> attachmentService.saveAttachment(update,
+                                                                                             OBJECT_TYPE,
+                                                                                             objectId,
+                                                                                             null,
+                                                                                             identityId));
+    assertEquals("attachment.image.invalidColor", exception.getMessage());
+
+    uploadResource();
+    UploadedAttachmentDetail replacement = new UploadedAttachmentDetail(fileId,
+                                                                        uploadService.getUploadResource(UPLOAD_ID),
+                                                                        ALT_TEXT,
+                                                                        FORMAT,
+                                                                        null,
+                                                                        null,
+                                                                        "diagonal",
+                                                                        null);
+    exception = assertThrows(IllegalArgumentException.class,
+                             () -> attachmentService.saveAttachment(replacement, OBJECT_TYPE, objectId, null, identityId));
+    assertEquals("attachment.image.invalidOrientation", exception.getMessage());
+
+    ObjectAttachmentDetail attachment = attachmentService.getAttachments(OBJECT_TYPE, objectId).getAttachments().getFirst();
+    assertEquals(fileId, attachment.getId());
+    assertNull(attachment.getFrame());
+    assertNull(attachment.getOrientation());
+
+    UploadedAttachmentDetail valid = new UploadedAttachmentDetail(fileId, null, ALT_TEXT, FORMAT, null, null, null, newFrame());
+    attachmentService.saveAttachment(valid, OBJECT_TYPE, objectId, null, identityId);
+    assertEquals(newFrame(), attachmentService.getAttachments(OBJECT_TYPE, objectId).getAttachments().getFirst().getFrame());
+  }
+
   private void assertRefused(String messageCode, String orientation, ImageFrame frame, String identityId) throws Exception {
     FileAttachmentObject fileAttachmentObject = newFileAttachmentObject();
     fileAttachmentObject.setOrientation(orientation);

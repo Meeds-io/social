@@ -34,6 +34,8 @@
       </v-btn>
     </div>
     <v-card
+      :aria-label="$t('imageCropDrawer.format')"
+      role="radiogroup"
       class="flex-grow-1 d-flex flex-wrap justify-space-between mt-2 mx-n2 align-self-center"
       width="1000"
       max-width="100%"
@@ -44,6 +46,9 @@
         :key="item.value"
         :outlined="value !== item.value"
         :class="value === item.value && 'primary-border-color'"
+        :aria-checked="value === item.value && 'true' || 'false'"
+        :aria-label="item.text"
+        role="radio"
         min-width="150"
         width="calc(50% - 16px)"
         max-width="200"

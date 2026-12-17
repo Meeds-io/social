@@ -67,7 +67,15 @@ export default {
       default: null,
     },
   },
+  data: () => ({
+    width: REFERENCE_WIDTH,
+    resizeObserver: null,
+  }),
   computed: {
+    // Sizes are given in px for an image REFERENCE_WIDTH wide: a narrower image scales them down
+    scale() {
+      return Math.min(1, (this.width || REFERENCE_WIDTH) / REFERENCE_WIDTH);
+    },
     isDevice() {
       return this.$imageFormatUtils.isDeviceFormat(this.format);
     },
@@ -123,13 +131,23 @@ export default {
       };
     },
   },
+  mounted() {
+    this.width = this.$el.clientWidth;
+    if (window.ResizeObserver) {
+      this.resizeObserver = new window.ResizeObserver(() => this.width = this.$el.clientWidth);
+      this.resizeObserver.observe(this.$el);
+    }
+  },
+  beforeDestroy() {
+    this.resizeObserver?.disconnect?.();
+  },
   methods: {
-    // Padding in % is read against the width of the container, as the image
+    // Margins and radius scale by the same factor, measured on the frame's own width
     scaledSize(size) {
-      return size && `min(${size}px, ${(size * 100 / REFERENCE_WIDTH).toFixed(3)}%)` || '0';
+      return size && `${(size * this.scale).toFixed(2)}px` || '0';
     },
     scaledRadius(size) {
-      return size && `min(${size}px, ${(size * 100 / REFERENCE_WIDTH).toFixed(3)}vw)` || '0';
+      return this.scaledSize(size);
     },
   },
 };

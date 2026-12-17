@@ -178,8 +178,17 @@ public final class AttachmentImagePropertiesUtils {
     checkSize(frame.getMarginLeft());
   }
 
+  /**
+   * @param color a color
+   * @return whether it is a color the frame stores: {@code #RRGGBB} or
+   *         {@code #RRGGBBAA}
+   */
+  public static boolean isColor(String color) {
+    return color != null && COLOR_PATTERN.matcher(color).matches();
+  }
+
   private static void checkColor(String color) {
-    if (StringUtils.isNotBlank(color) && !COLOR_PATTERN.matcher(color).matches()) {
+    if (StringUtils.isNotBlank(color) && !isColor(color)) {
       throw new IllegalArgumentException(INVALID_COLOR_MESSAGE);
     }
   }
