@@ -120,11 +120,10 @@ public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlu
     if (page != null && PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, setting.getName())) {
       return null;
     }
-    SiteKey siteKey = getSiteKey(setting);
-    SiteKey metaSiteKey = SiteKey.portal(portalConfigService.getMetaPortal());
-    PortalConfig site = findLayoutSite(Stream.of(siteKey, metaSiteKey), setting.getName());
-    if (site == null && siteKey.equals(metaSiteKey)) {
-      // A window first rendered in a site's draft records a page of the meta portal, whatever the site
+    PortalConfig site = findLayoutSite(Stream.of(getSiteKey(setting), SiteKey.portal(portalConfigService.getMetaPortal())),
+                                       setting.getName());
+    if (site == null) {
+      // A window first rendered in a site's draft records the page of the meta portal's first node, which any site can own
       site = findLayoutSite(layoutService.getSiteNames(SiteType.PORTAL, 0, MAX_SITES).stream().map(SiteKey::portal),
                             setting.getName());
     }
