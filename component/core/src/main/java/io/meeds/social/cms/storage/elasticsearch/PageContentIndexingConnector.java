@@ -40,6 +40,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.exoplatform.commons.search.domain.Document;
 import org.exoplatform.commons.search.index.impl.ElasticIndexingServiceConnector;
 import org.exoplatform.container.xml.InitParams;
+import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.mop.QueryResult;
 import org.exoplatform.portal.mop.SiteKey;
@@ -184,12 +185,19 @@ public class PageContentIndexingConnector extends ElasticIndexingServiceConnecto
   /** Used to resolve a page's front-end URL, when one exists. */
   private final PageUrlResolverService        urlResolverService;
 
+  /**
+   * Used to tell a site whose page checks a plugin answers: its pages'
+   * expressions don't say who may read them.
+   */
+  private final UserACL                       userACL;
+
   public PageContentIndexingConnector(PageContentBlockPluginService pluginService,
                                       PageContentSearchConnector searchConnector,
                                       CMSService cmsService,
                                       LayoutService layoutService,
                                       LocaleConfigService localeConfigService,
                                       PageUrlResolverService urlResolverService,
+                                      UserACL userACL,
                                       InitParams initParams) {
     super(initParams);
     this.pluginService = pluginService;
@@ -198,6 +206,7 @@ public class PageContentIndexingConnector extends ElasticIndexingServiceConnecto
     this.layoutService = layoutService;
     this.localeConfigService = localeConfigService;
     this.urlResolverService = urlResolverService;
+    this.userACL = userACL;
   }
 
   @Override
@@ -302,6 +311,10 @@ public class PageContentIndexingConnector extends ElasticIndexingServiceConnecto
         LOGGER.debug("Page {} belongs to a {} site which users don't navigate, thus it isn't indexed",
                      pageKey,
                      pageKey.getSite().getType());
+        return null;
+      }
+      if (isClaimedSite(pageKey.getSite())) {
+        LOGGER.debug("Page {} belongs to a site whose page checks a plugin answers, thus it isn't indexed", pageKey);
         return null;
       }
       return isPageDocumentId(id) ? createPageDocument(id, page, creation) : createBlockDocument(id, page);
@@ -685,10 +698,20 @@ public class PageContentIndexingConnector extends ElasticIndexingServiceConnecto
     }
   }
 
+  /**
+   * @param  siteKey a site key
+   * @return         whether a plugin answers the page checks of the site, so
+   *                 that a document holding its pages' expressions would show
+   *                 them to others than their readers
+   */
+  private boolean isClaimedSite(SiteKey siteKey) {
+    return userACL.isClaimedSite(siteKey.getTypeName(), siteKey.getName());
+  }
+
   private boolean isIndexablePageReference(String pageReference) {
     try {
       PageKey pageKey = PageKey.parse(pageReference);
-      return !isDraftPage(pageKey) && isIndexableSite(pageKey.getSite());
+      return !isDraftPage(pageKey) && isIndexableSite(pageKey.getSite()) && !isClaimedSite(pageKey.getSite());
     } catch (Exception e) {
       LOGGER.debug("Cannot parse page reference {}", pageReference, e);
       return true;
