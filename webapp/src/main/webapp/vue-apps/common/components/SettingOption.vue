@@ -26,13 +26,14 @@
       <div>{{ label }}</div>
       <div v-if="hint" class="text-subtitle">{{ hint }}</div>
     </div>
-    <div v-if="$slots.default" class="flex-grow-0 flex-shrink-0">
+    <div v-if="$slots.default" class="d-flex align-center flex-grow-0 flex-shrink-0">
       <slot></slot>
     </div>
     <v-switch
       v-else
       ref="switch"
       :input-value="value"
+      :disabled="disabled"
       :aria-label="label"
       class="my-0 me-n2 pt-0 flex-grow-0 flex-shrink-0"
       hide-details
@@ -52,6 +53,10 @@ export default {
     },
     // The state of the switch
     value: {
+      type: Boolean,
+      default: false,
+    },
+    disabled: {
       type: Boolean,
       default: false,
     },
