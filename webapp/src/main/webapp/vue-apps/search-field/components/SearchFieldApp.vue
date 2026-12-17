@@ -21,6 +21,7 @@
 <template>
   <v-app v-if="canView">
     <v-card
+      :class="buttonsSpacing"
       class="hover-reveal-parent d-flex align-center justify-center border-box-sizing position-relative application-body pa-5"
       min-width="100%"
       max-width="100%"
@@ -70,6 +71,11 @@ export default {
   computed: {
     canHide() {
       return this.$root.settings.allowHiding && !!eXo.env.portal.userName;
+    },
+    // Keeps the field clear of the buttons shown over the card
+    buttonsSpacing() {
+      const count = [this.$root.canEdit, this.canHide].filter(shown => shown).length;
+      return count && (count > 1 ? 'pe-16' : 'pe-10');
     },
     // A visitor may have no content type to search with
     canSearch() {
