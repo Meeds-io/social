@@ -50,10 +50,24 @@ export function init(appId, options) {
         ...options,
         language: lang,
         defaultLanguage: eXo?.env?.portal?.defaultLanguage || 'en',
+        today: new Date(),
+      },
+      created() {
+        document.addEventListener('visibilitychange', this.refreshToday);
+      },
+      beforeDestroy() {
+        document.removeEventListener('visibilitychange', this.refreshToday);
       },
       methods: {
+        // A page left open shows the date of the day the user comes back
+        refreshToday() {
+          if (!document.hidden) {
+            this.today = new Date();
+          }
+        },
         getLines(settings) {
           return getLines(settings, this.user, {
+            today: this.today,
             language: this.language,
             defaultLanguage: this.defaultLanguage,
             translate: key => this.$t(key),

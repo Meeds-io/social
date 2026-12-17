@@ -47,8 +47,9 @@
           :settings="settings[device.key]"
           :label="device.label"
           :icon="device.icon"
-          :field-id="`welcomeMessage-${device.key}`"
+          :field-id="`welcomeMessage${_uid}-${device.key}`"
           :previewed="previewedDevice === device.key"
+          :class="`welcome-message-${device.key}-options`"
           @preview="previewedDevice = device.key"
           @update="(key, value) => update(device.key, key, value)" />
       </div>
