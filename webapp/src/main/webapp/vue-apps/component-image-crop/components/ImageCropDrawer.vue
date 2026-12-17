@@ -167,6 +167,22 @@
               </div>
             </div>
           </div>
+          <div
+            v-if="devicePreviewShown"
+            id="imageCropDevicePreview"
+            class="d-flex justify-center mt-4">
+            <image-frame-view
+              :format="format"
+              :orientation="orientation"
+              :frame="devicePreviewFrame"
+              :style="{maxWidth: orientation === 'vertical' && '120px' || '240px'}">
+              <img
+                :src="devicePreview"
+                alt=""
+                class="d-block full-width fill-height"
+                style="object-fit: cover">
+            </image-frame-view>
+          </div>
           <image-crop-formats
             v-if="useFormat"
             v-model="format"
@@ -352,6 +368,8 @@ export default {
     linkTarget: '',
     orientation: null,
     frame: null,
+    devicePreview: null,
+    devicePreviewTimeout: null,
   }),
   computed: {
     aspectRatio() {
@@ -460,11 +478,20 @@ export default {
     },
     title() {
       return this.drawerTitle || 'imageCropDrawer.defaultTitle';
-    }
+    },
+    // The crop, shown inside the device frame of the selected device format
+    devicePreviewShown() {
+      return this.useFormat && this.deviceFormats && !!this.devicePreview
+        && this.$imageFormatUtils.isDeviceFormat(this.format);
+    },
+    devicePreviewFrame() {
+      return {frameColor: this.frame?.frameColor};
+    },
   },
   watch: {
     format() {
       this.orientation = this.$imageFormatUtils.getOrientation(this.format, this.orientation);
+      this.refreshDevicePreview();
     },
     imageData() {
       if (this.drawer) {
@@ -550,6 +577,7 @@ export default {
                 this.cropper.onResize();
               }
               this.cropperReady = true;
+              this.refreshDevicePreview();
             } else {
               const cropperOptions = {
                 autoCropArea: 1,
@@ -558,7 +586,9 @@ export default {
                 ...this.formatCropOptions,
                 ready: () => {
                   this.cropperReady = true;
+                  this.refreshDevicePreview();
                 },
+                crop: () => this.refreshDevicePreview(),
               };
               if (this.format === 'custom') {
                 cropperOptions.minCropBoxWidth = null;
@@ -575,6 +605,7 @@ export default {
     },
     resetCropper() {
       this.cropperReady = false;
+      this.devicePreview = null;
       if (this.cropper) {
         this.cropper.destroy();
         this.cropper = null;
@@ -738,6 +769,18 @@ export default {
         };
         reader.readAsDataURL(file);
       }
+    },
+    refreshDevicePreview() {
+      if (!this.useFormat || !this.deviceFormats || !this.$imageFormatUtils.isDeviceFormat(this.format)) {
+        this.devicePreview = null;
+        return;
+      }
+      window.clearTimeout(this.devicePreviewTimeout);
+      this.devicePreviewTimeout = window.setTimeout(() => {
+        this.devicePreview = this.cropperReady
+          && this.cropper?.getCroppedCanvas?.({maxWidth: 480, maxHeight: 480})?.toDataURL?.()
+          || null;
+      }, 150);
     },
     openFrameDrawer() {
       const preview = this.cropperReady && this.cropper?.getCroppedCanvas?.({maxWidth: 800, maxHeight: 800})?.toDataURL?.();
