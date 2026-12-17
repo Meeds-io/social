@@ -70,6 +70,16 @@
         if (window.topBarMenuHtml) {
           document.querySelector('#topBarMenu').innerHTML = window.topBarMenuHtml;
         }
+        // a transparent bar lies over the first section: the section after it starts that much higher, the height being
+        // measured again after each layout of the bar's section, before it is painted (the menu, the other applications
+        // of the section)
+        if (topBarMenuSection && topBarMenuSettings.atTop === 'TRANSPARENT') {
+          const refreshTopBarMenuSectionHeight = () => topBarMenuSection.style.setProperty('--topbarMenuSectionHeight', `${topBarMenuSection.offsetHeight}px`);
+          refreshTopBarMenuSectionHeight();
+          if (window.ResizeObserver) {
+            new ResizeObserver(refreshTopBarMenuSectionHeight).observe(topBarMenuSection);
+          }
+        }
         require(['PORTLET/social/TopBarMenu'], app => app.init('<%=cacheId%>', <%=parentNodeId%>, '<%=lang%>', <%=settingsObject%>, {
           canEdit: <%=canEdit%>,
           portletStorageId: '<%=canEdit && portletStorageId != null && portletStorageId.matches("^[0-9]+$") ? portletStorageId : ""%>',
