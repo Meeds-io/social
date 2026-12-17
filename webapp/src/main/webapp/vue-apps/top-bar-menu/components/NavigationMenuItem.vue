@@ -24,9 +24,9 @@
     ref="menu"
     v-model="showMenu"
     rounded
-    content-class="topBar-navigation-drop-menu"
+    :content-class="`topBar-navigation-drop-menu${$root.settings.configured ? ' topbar-menu-configured-drop' : ''}`"
     :left="$vuetify.rtl"
-    :open-on-hover="isOpenedOnHover"
+    :open-on-hover="isOpenedOnHover && opensOnHover"
     :max-height="menuMaxHeight"
     :close-on-content-click="false"
     bottom
@@ -48,6 +48,10 @@
         @click="checkLink"
         @keydown="onTabKeydown"
         @change="onTabChange">
+        <top-bar-navigation-entry-icon
+          v-if="$root.settings.showIconsInTopBar"
+          :navigation="navigation"
+          class="me-2" />
         <span
           class="text-truncate-3">
           {{ navigation.label }}
@@ -69,7 +73,7 @@
           :aria-expanded="String(!!showMenu)"
           aria-haspopup="menu"
           @click.stop.prevent="openFromChevron"
-          @mouseover="showMenu = true">
+          @mouseover="opensOnHover && (showMenu = true)">
           <v-icon size="20" aria-hidden="true">
             fa-angle-down
           </v-icon>
@@ -123,6 +127,10 @@ export default {
     };
   },
   computed: {
+    // the menus open when the pointer is over their entry, unless the display options open them on a click
+    opensOnHover() {
+      return this.$root.settings?.openSubmenusOn !== 'CLICK';
+    },
     isSelected() {
       return this.selectedPath === this.navigationNodeUri;
     },

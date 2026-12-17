@@ -35,7 +35,9 @@ const vuetify = Vue.prototype.vuetifyOptions;
 
 const appId = 'topBarMenu';
 
-export function init(cacheId, parentNodeId, pageLanguage) {
+import { normalizeSettings } from './js/TopBarMenuSettings.js';
+
+export function init(cacheId, parentNodeId, pageLanguage, settings, editContext) {
   document.dispatchEvent(new CustomEvent('displayTopBarLoading'));
 
   const appElement = document.createElement('div');
@@ -47,7 +49,12 @@ export function init(cacheId, parentNodeId, pageLanguage) {
         cacheId,
         parentNodeId,
         pageLanguage,
-        isTopBarElement: true
+        isTopBarElement: true,
+        settings: normalizeSettings(settings),
+        canEdit: !!editContext?.canEdit && !!editContext?.portletStorageId,
+        portletStorageId: editContext?.portletStorageId || null,
+        siteKeyType: editContext?.siteType || null,
+        siteKeyName: editContext?.siteName || null,
       },
       template: `<top-bar-navigation-menu v-cacheable id="${appId}" />`,
       vuetify,

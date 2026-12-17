@@ -1,0 +1,229 @@
+<!--
+
+ This file is part of the Meeds project (https://meeds.io/).
+
+ Copyright (C) 2026 Meeds Association contact@meeds.io
+
+ This program is free software; you can redistribute it and/or
+ modify it under the terms of the GNU Lesser General Public
+ License as published by the Free Software Foundation; either
+ version 3 of the License, or (at your option) any later version.
+
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ Lesser General Public License for more details.
+
+ You should have received a copy of the GNU Lesser General Public License
+ along with this program; if not, write to the Free Software Foundation,
+ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+
+-->
+<template>
+  <exo-drawer
+    id="topBarMenuSettingsDrawer"
+    ref="drawer"
+    v-model="drawer"
+    :right="!$vuetify.rtl"
+    :loading="saving"
+    eager
+    @closed="reset">
+    <template #title>
+      {{ $t('topBar.navigation.settings.title') }}
+    </template>
+    <template v-if="drawer" #content>
+      <div class="pa-4">
+        <top-bar-navigation-menu-settings-choice
+          id="topBarMenuSelectedItemStyle"
+          v-model="settings.selectedItemStyle"
+          :title="$t('topBar.navigation.settings.selectedItem')"
+          :choices="choices.selectedItemStyle" />
+        <div class="text-header mb-2 mt-4">
+          {{ $t('topBar.navigation.settings.selectedColor') }}
+        </div>
+        <color-picker
+          id="topBarMenuSelectedItemColor"
+          v-model="selectedItemColor"
+          :placeholder="primaryColor"
+          :restore-label="settings.selectedItemColor && $t('topBar.navigation.settings.restoreColor') || null"
+          :aria-label="$t('topBar.navigation.settings.selectedColor')"
+          opaque
+          @restore="settings.selectedItemColor = null" />
+        <top-bar-navigation-menu-settings-choice
+          id="topBarMenuSubmenus"
+          v-model="settings.submenus"
+          :title="$t('topBar.navigation.settings.submenus')"
+          :choices="choices.submenus"
+          class="mt-4" />
+        <top-bar-navigation-menu-settings-choice
+          id="topBarMenuOpenSubmenusOn"
+          v-model="settings.openSubmenusOn"
+          :title="$t('topBar.navigation.settings.openSubmenusOn')"
+          :choices="choices.openSubmenusOn"
+          class="mt-4" />
+        <top-bar-navigation-menu-settings-choice
+          id="topBarMenuAlignment"
+          v-model="settings.alignment"
+          :title="$t('topBar.navigation.settings.alignment')"
+          :choices="choices.alignment"
+          class="mt-4" />
+        <v-switch
+          v-for="name in switches"
+          :id="`topBarMenu-${name}`"
+          :key="name"
+          v-model="settings[name]"
+          :label="$t(`topBar.navigation.settings.${name}`)"
+          class="mt-4 mb-0"
+          hide-details
+          inset />
+        <top-bar-navigation-menu-settings-choice
+          id="topBarMenuOnScroll"
+          v-model="onScroll"
+          :title="$t('topBar.navigation.settings.onScroll')"
+          :choices="choices.onScroll"
+          class="mt-6" />
+        <top-bar-navigation-menu-settings-choice
+          id="topBarMenuAtTop"
+          v-model="settings.atTop"
+          :title="$t('topBar.navigation.settings.atTop')"
+          :choices="choices.atTop"
+          class="mt-4" />
+        <top-bar-navigation-menu-settings-choice
+          id="topBarMenuMobile"
+          v-model="settings.mobile"
+          :title="$t('topBar.navigation.settings.mobile')"
+          :choices="choices.mobile"
+          class="mt-4" />
+      </div>
+    </template>
+    <template #footer>
+      <div class="d-flex align-center">
+        <v-btn
+          id="topBarMenuSettingsCancel"
+          :disabled="saving"
+          class="btn ms-auto me-2"
+          @click="close">
+          {{ $t('topBar.navigation.settings.cancel') }}
+        </v-btn>
+        <v-btn
+          id="topBarMenuSettingsApply"
+          :loading="saving"
+          color="primary"
+          elevation="0"
+          @click="save">
+          {{ $t('topBar.navigation.settings.apply') }}
+        </v-btn>
+      </div>
+    </template>
+  </exo-drawer>
+</template>
+<script>
+import { COLOR_PATTERN, normalizeSettings, toPreferences } from '../js/TopBarMenuSettings.js';
+
+export default {
+  data: () => ({
+    drawer: false,
+    saving: false,
+    settings: {},
+    // The choice in force when no option is stored, which the drawer shows: the bar stays at the top when the site
+    // branding makes it sticky or its top banner section has its own sticky option
+    currentOnScroll: 'SCROLLS_AWAY',
+    switches: ['showIconsInTopBar', 'showIconsInSubmenus', 'showDescriptionsInSubmenus'],
+  }),
+  computed: {
+    choices() {
+      return {
+        selectedItemStyle: this.choicesOf('selectedItem', ['LINE', 'BACKGROUND', 'TEXT']),
+        submenus: this.choicesOf('submenus', ['LIST']),
+        openSubmenusOn: this.choicesOf('openSubmenusOn', ['HOVER', 'CLICK']),
+        alignment: this.choicesOf('alignment', ['LEFT', 'CENTER', 'RIGHT']),
+        onScroll: this.choicesOf('onScroll', ['SCROLLS_AWAY', 'STAYS_AT_TOP', 'FLOATS']),
+        atTop: this.choicesOf('atTop', ['SOLID', 'TRANSPARENT']),
+        mobile: this.choicesOf('mobile', ['MENU_BUTTON', 'SCROLLING_TABS']),
+      };
+    },
+    onScroll: {
+      get() {
+        return this.settings.onScroll || this.currentOnScroll;
+      },
+      set(value) {
+        this.settings.onScroll = value;
+      },
+    },
+    selectedItemColor: {
+      get() {
+        return this.settings.selectedItemColor || '';
+      },
+      set(value) {
+        this.settings.selectedItemColor = COLOR_PATTERN.test(value || '') ? value : null;
+      },
+    },
+    // The color a selected entry takes while none is set: the site's primary color
+    primaryColor() {
+      const color = getComputedStyle(document.body).getPropertyValue('--allPagesPrimaryColor')?.trim?.();
+      return COLOR_PATTERN.test(color || '') ? color : null;
+    },
+  },
+  created() {
+    this.$root.$on('top-bar-menu-settings', this.open);
+  },
+  beforeDestroy() {
+    this.$root.$off('top-bar-menu-settings', this.open);
+  },
+  methods: {
+    choicesOf(option, values) {
+      return values.map(value => ({
+        value,
+        label: this.$t(`topBar.navigation.settings.${option}.${value}`),
+      }));
+    },
+    open() {
+      this.reset();
+      this.$refs.drawer.open();
+    },
+    reset() {
+      this.settings = {...this.$root.settings};
+      const section = this.$root.$el?.closest?.('.layout-banner-top-section');
+      this.currentOnScroll = document.body.classList.contains('topbar-sticky') || section?.classList?.contains?.('layout-sticky-section') ? 'STAYS_AT_TOP' : 'SCROLLS_AWAY';
+      this.saving = false;
+    },
+    close() {
+      this.$refs.drawer.close();
+    },
+    async save() {
+      this.saving = true;
+      const params = new URLSearchParams({
+        siteType: this.$root.siteKeyType,
+        siteName: this.$root.siteKeyName,
+        applicationId: this.$root.portletStorageId,
+      }).toString();
+      try {
+        const response = await fetch(`/layout/rest/sites/application/preferences?${params}`, {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            preferences: toPreferences(this.settings),
+          }),
+        });
+        if (!response.ok) {
+          throw new Error(String(response.status));
+        }
+        const stored = {};
+        toPreferences(this.settings).forEach(preference => stored[preference.name] = preference.value);
+        this.$root.settings = normalizeSettings(stored);
+        this.close();
+      } catch (e) {
+        document.dispatchEvent(new CustomEvent('alert-message', {detail: {
+          alertType: 'error',
+          alertMessage: this.$t('topBar.navigation.settings.saveError'),
+        }}));
+      } finally {
+        this.saving = false;
+      }
+    },
+  },
+};
+</script>

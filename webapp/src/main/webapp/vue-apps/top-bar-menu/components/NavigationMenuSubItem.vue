@@ -23,11 +23,30 @@
   <v-list
     class="pa-0"
     dense>
+    <!-- with the display options set, a group, an entry with no page, shows its title, which is not a link, and its
+         pages under it, rather than opening a sub-menu of its own -->
+    <template v-if="showsAsGroup">
+      <div class="topbar-menu-group-title text-subtitle text-uppercase px-4 pt-3 pb-1">
+        {{ navigation.label }}
+      </div>
+      <navigation-menu-sub-item
+        v-for="children in navigation.children"
+        class="transparent"
+        :key="children.id"
+        :navigation="children"
+        :parent-navigation-uri="parentNavigationUri"
+        :base-site-uri="baseSiteUri"
+        :selected-path="selectedPath"
+        @update-navigation-state="updateNavigationState"
+        @select="$emit('select')"
+        @leaving-page="$emit('leaving-page')"
+        @close-menu="$emit('close-menu')" />
+    </template>
     <!-- what opens the sub-menu says so itself, the entry or, when the entry is a page link, its chevron: Vuetify's
          activator attributes would land on the entry's inner block, which never has the focus. The entry is named by
          its label alone: its content would add its chevron's label to it, and to its sub-menu's name -->
     <v-list-item
-      v-if="hasPage || opensSubMenu"
+      v-else-if="hasPage || opensSubMenu"
       :id="entryId"
       ref="entry"
       :href="navigationNodeUri"
@@ -46,12 +65,12 @@
         ref="menu"
         v-model="showMenu"
         rounded
-        content-class="topBar-navigation-drop-menu topBar-navigation-drop-sub-menu"
+        :content-class="`topBar-navigation-drop-menu topBar-navigation-drop-sub-menu${$root.settings.configured ? ' topbar-menu-configured-drop' : ''}`"
         :position-x="positionX"
         :position-y="positionY"
         transition="slide-x-reverse-transition"
         :left="$vuetify.rtl || openLeft"
-        :open-on-hover="isOpenedOnHover"
+        :open-on-hover="isOpenedOnHover && opensOnHover"
         :close-on-content-click="false"
         absolute
         eager
@@ -64,13 +83,21 @@
             class="d-flex width-full px-4"
             v-on="pointerListeners(on)"
             @mouseleave="showMenu = false">
+            <top-bar-navigation-entry-icon
+              v-if="$root.settings.showIconsInSubmenus"
+              :navigation="navigation"
+              class="me-3 my-auto" />
             <v-list-item-title
               class="pt-5 pb-5 d-flex"
-              :class="hasPage && ' ' || ' not-clickable '">
+              :class="[hasPage && ' ' || ' not-clickable ', description && 'flex-column align-start' || '']">
               <!-- the current page is shown by more than a color: underlined, as its entry in the bar -->
               <span
-                :class="isSelected && 'text-decoration-underline primary--text'"
+                :class="[isSelected && 'text-decoration-underline primary--text', $root.settings.configured && 'font-weight-bold']"
                 class="text-body">{{ navigation.label }}</span>
+              <!-- the page's description, as text -->
+              <span
+                v-if="description"
+                class="topbar-menu-entry-description text-subtitle text-wrap mt-1">{{ description }}</span>
               <v-icon
                 v-if="navigation.target === 'NEW_TAB'"
                 size="12"
@@ -78,6 +105,13 @@
                 fa-external-link-alt
               </v-icon>
             </v-list-item-title>
+            <v-icon
+              v-if="$root.settings.configured && hasPage && !opensSubMenu"
+              class="topbar-menu-entry-arrow ms-auto my-auto"
+              size="14"
+              aria-hidden="true">
+              {{ $vuetify.rtl && 'fa-arrow-left' || 'fa-arrow-right' }}
+            </v-icon>
             <v-list-item-icon
               v-if="opensSubMenu"
               class="ms-0 me-n2 ma-auto full-height">
@@ -175,6 +209,15 @@ export default {
     },
     isSelected() {
       return this.navigationNodeUri === this.selectedPath;
+    },
+    opensOnHover() {
+      return this.$root.settings?.openSubmenusOn !== 'CLICK';
+    },
+    showsAsGroup() {
+      return !!this.$root.settings?.configured && !this.hasPage && !!this.hasChildren && this.childrenHasPage;
+    },
+    description() {
+      return this.$root.settings?.showDescriptionsInSubmenus && typeof this.navigation?.description === 'string' && this.navigation.description.trim() || null;
     },
     opensSubMenu() {
       return !!this.hasChildren && this.childrenHasPage;
