@@ -26,6 +26,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -45,13 +46,18 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.attachment.AttachmentService;
+import org.exoplatform.social.attachment.model.FileAttachmentObject;
+import org.exoplatform.social.attachment.model.FileAttachmentResource;
+import org.exoplatform.social.attachment.model.FileAttachmentResourceList;
 import org.exoplatform.social.attachment.model.ObjectAttachmentDetail;
+import org.exoplatform.social.rest.api.RestUtils;
 
 @RunWith(MockitoJUnitRunner.Silent.class)
 public class AttachmentRestTest {
@@ -112,6 +118,66 @@ public class AttachmentRestTest {
   @After
   public void tearDown() {
     ConversationState.setCurrent(null);
+  }
+
+  @Test
+  public void testSaveAttachmentsAnswersAnInvalidImagePropertyWithItsMessageCode() throws Exception {
+    FileAttachmentResourceList attachmentList = newAttachmentList();
+    when(attachmentService.saveAttachments(attachmentList,
+                                           ConversationState.getCurrent()
+                                                            .getIdentity())).thenThrow(new IllegalArgumentException("attachment.image.invalidColor"));
+    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
+      restUtils.when(RestUtils::getCurrentUserIdentityId).thenReturn(1L);
+
+      Response response = attachmentRest.saveAttachments(attachmentList);
+
+      assertEquals(400, response.getStatus());
+      assertEquals("attachment.image.invalidColor", response.getEntity());
+    }
+  }
+
+  @Test
+  public void testSaveAttachmentsNeverAnswersAnotherRefusalsMessage() throws Exception {
+    FileAttachmentResourceList attachmentList = newAttachmentList();
+    when(attachmentService.saveAttachments(attachmentList,
+                                           ConversationState.getCurrent()
+                                                            .getIdentity())).thenThrow(new NumberFormatException("For input string: \"/home/john\""));
+    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
+      restUtils.when(RestUtils::getCurrentUserIdentityId).thenReturn(1L);
+
+      Response response = attachmentRest.saveAttachments(attachmentList);
+
+      assertEquals(400, response.getStatus());
+      assertEquals("attachment.invalidInput", response.getEntity());
+    }
+  }
+
+  @Test
+  public void testCreateAttachmentAnswersAnInvalidImagePropertyWithItsMessageCode() throws Exception {
+    FileAttachmentResource attachmentResource = new FileAttachmentResource();
+    attachmentResource.setObjectType(OBJECT_TYPE);
+    attachmentResource.setObjectId(OBJECT_ID);
+    attachmentResource.setFileAttachmentObject(new FileAttachmentObject());
+    Identity identity = ConversationState.getCurrent().getIdentity();
+    when(attachmentService.createAttachment(OBJECT_TYPE,
+                                            OBJECT_ID,
+                                            attachmentResource.getFileAttachmentObject(),
+                                            identity)).thenThrow(new IllegalArgumentException("attachment.image.invalidFrameSize"));
+    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
+      restUtils.when(RestUtils::getCurrentUserAclIdentity).thenReturn(identity);
+
+      Response response = attachmentRest.createAttachment(attachmentResource);
+
+      assertEquals(400, response.getStatus());
+      assertEquals("attachment.image.invalidFrameSize", response.getEntity());
+    }
+  }
+
+  private FileAttachmentResourceList newAttachmentList() {
+    FileAttachmentResourceList attachmentList = new FileAttachmentResourceList();
+    attachmentList.setObjectType(OBJECT_TYPE);
+    attachmentList.setObjectId(OBJECT_ID);
+    return attachmentList;
   }
 
   @Test

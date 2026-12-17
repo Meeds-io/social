@@ -51,6 +51,7 @@ import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.attachment.AttachmentService;
 import org.exoplatform.social.attachment.model.*;
 import org.exoplatform.social.common.Utils;
+import org.exoplatform.social.core.attachment.util.AttachmentImagePropertiesUtils;
 import org.exoplatform.social.rest.api.RestUtils;
 import org.exoplatform.social.service.rest.api.VersionResources;
 
@@ -76,6 +77,8 @@ public class AttachmentRest implements ResourceContainer {
   private static final String       ATTACHMENT_UNAUTHORIZED_ACCESS_MESSAGE  = "attachment.unauthorizedAccess";
 
   private static final String       ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE     = "attachment.objectNotFound";
+
+  private static final String       ATTACHMENT_INVALID_INPUT_MESSAGE        = "attachment.invalidInput";
 
   private static final String       CONTENT_TYPE_OPTIONS_HEADER             = "X-Content-Type-Options";
 
@@ -194,6 +197,9 @@ public class AttachmentRest implements ResourceContainer {
                 attachmentResource,
                 e);
       return Response.status(Status.NOT_FOUND).entity(ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE).type(MediaType.TEXT_PLAIN).build();
+    } catch (IllegalArgumentException e) {
+      LOG.debug("Invalid attachments update of user {} {}", currentUserIdentityId, attachmentResource, e);
+      return invalidInputResponse(e);
     }
   }
 
@@ -400,6 +406,9 @@ public class AttachmentRest implements ResourceContainer {
       return Response.status(Status.CREATED).entity(attachmentDetail).build();
     } catch (IllegalAccessException e) {
       return Response.status(Status.UNAUTHORIZED).build();
+    } catch (IllegalArgumentException e) {
+      LOG.debug("Invalid attachment creation {}", attachmentResource, e);
+      return invalidInputResponse(e);
     } catch (Exception e) {
       return Response.status(Status.INTERNAL_SERVER_ERROR).build();
     }
@@ -532,6 +541,19 @@ public class AttachmentRest implements ResourceContainer {
         }
       }
     };
+  }
+
+  /**
+   * @param e the refusal of an input
+   * @return a 400 response whose body is the refusal's message code when it is
+   *         one of the image properties', a fixed code otherwise, so that an
+   *         engine's message never reaches the response
+   */
+  private Response invalidInputResponse(IllegalArgumentException e) {
+    String message = StringUtils.startsWith(e.getMessage(), AttachmentImagePropertiesUtils.MESSAGE_PREFIX) ?
+                                                                                                         e.getMessage() :
+                                                                                                         ATTACHMENT_INVALID_INPUT_MESSAGE;
+    return Response.status(Status.BAD_REQUEST).entity(message).type(MediaType.TEXT_PLAIN).build();
   }
 
 }

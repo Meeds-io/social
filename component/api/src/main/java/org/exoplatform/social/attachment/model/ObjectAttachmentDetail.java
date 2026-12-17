@@ -50,6 +50,11 @@ public class ObjectAttachmentDetail implements Cloneable {
 
   private String linkTarget;
 
+  /** {@code horizontal} or {@code vertical}, for a device format */
+  private String orientation;
+
+  private ImageFrame frame;
+
   public ObjectAttachmentDetail(String id, String name, String mimetype, long size, long updated, String updater) {
     this.id = id;
     this.name = name;
@@ -61,7 +66,18 @@ public class ObjectAttachmentDetail implements Cloneable {
 
   @Override
   public ObjectAttachmentDetail clone() { // NOSONAR
-    return new ObjectAttachmentDetail(id, name, mimetype, size, updated, updater, altText, format, linkUrl, linkTarget);
+    return new ObjectAttachmentDetail(id,
+                                      name,
+                                      mimetype,
+                                      size,
+                                      updated,
+                                      updater,
+                                      altText,
+                                      format,
+                                      linkUrl,
+                                      linkTarget,
+                                      orientation,
+                                      frame == null ? null : frame.clone());
   }
 
   @Override

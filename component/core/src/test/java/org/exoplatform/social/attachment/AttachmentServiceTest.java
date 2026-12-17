@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.file.services.FileService;
@@ -44,6 +45,7 @@ import org.exoplatform.services.listener.ListenerService;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.attachment.model.FileAttachmentObject;
 import org.exoplatform.social.attachment.model.FileAttachmentResourceList;
+import org.exoplatform.social.attachment.model.ImageFrame;
 import org.exoplatform.social.attachment.model.ObjectAttachmentDetail;
 import org.exoplatform.social.attachment.model.ObjectAttachmentId;
 import org.exoplatform.social.attachment.model.ObjectAttachmentList;
@@ -864,6 +866,154 @@ public class AttachmentServiceTest extends AbstractCoreTest {
     assertEquals(createdAttachment.getId(), attachmentDetail.getId());
     assertNull(attachmentDetail.getAltText());
     assertEquals("square", attachmentDetail.getFormat());
+  }
+
+  public void testSaveAttachmentsStoresTheOrientationAndTheFrame() throws Exception { // NOSONAR
+    startSessionAndRegisterAs(USERNAME);
+    String identityId = identityManager.getOrCreateUserIdentity(USERNAME).getId();
+    FileAttachmentObject fileAttachmentObject = newFileAttachmentObject();
+    fileAttachmentObject.setFormat("phone");
+    fileAttachmentObject.setOrientation("vertical");
+    fileAttachmentObject.setFrame(newFrame());
+
+    saveUploadedFile(fileAttachmentObject, identityId);
+
+    ObjectAttachmentDetail attachment = attachmentService.getAttachments(OBJECT_TYPE, objectId).getAttachments().getFirst();
+    assertEquals("phone", attachment.getFormat());
+    assertEquals("vertical", attachment.getOrientation());
+    assertEquals(newFrame(), attachment.getFrame());
+    assertNull(attachment.getAltText());
+
+    String destinationObjectId = "destinationObjectId" + System.currentTimeMillis();
+    attachmentService.copyAttachments(OBJECT_TYPE, objectId, DEST_OBJECT_TYPE, destinationObjectId, null, Long.parseLong(identityId));
+
+    ObjectAttachmentDetail copy = attachmentService.getAttachments(DEST_OBJECT_TYPE, destinationObjectId).getAttachments().getFirst();
+    assertEquals("vertical", copy.getOrientation());
+    assertEquals(newFrame(), copy.getFrame());
+  }
+
+  public void testSaveAttachmentsStoresOnlyTheFramePropertiesGiven() throws Exception { // NOSONAR
+    startSessionAndRegisterAs(USERNAME);
+    String identityId = identityManager.getOrCreateUserIdentity(USERNAME).getId();
+    FileAttachmentObject fileAttachmentObject = newFileAttachmentObject();
+    ImageFrame frame = new ImageFrame();
+    frame.setMarginBottom(0);
+    fileAttachmentObject.setFrame(frame);
+
+    saveUploadedFile(fileAttachmentObject, identityId);
+
+    ObjectAttachmentDetail attachment = attachmentService.getAttachments(OBJECT_TYPE, objectId).getAttachments().getFirst();
+    assertNull(attachment.getOrientation());
+    assertEquals(frame, attachment.getFrame());
+    assertEquals(Integer.valueOf(0), attachment.getFrame().getMarginBottom());
+    assertNull(attachment.getFrame().getRadius());
+  }
+
+  public void testGetAttachmentsReadsNoFrameWhenNoneIsStored() throws Exception { // NOSONAR
+    startSessionAndRegisterAs(USERNAME);
+    createAttachment(USERNAME);
+
+    ObjectAttachmentDetail attachment = attachmentService.getAttachments(OBJECT_TYPE, objectId).getAttachments().getFirst();
+    assertEquals(FORMAT, attachment.getFormat());
+    assertNull(attachment.getOrientation());
+    assertNull(attachment.getFrame());
+  }
+
+  public void testSaveAttachmentsAcceptsTheFrameBounds() throws Exception { // NOSONAR
+    startSessionAndRegisterAs(USERNAME);
+    String identityId = identityManager.getOrCreateUserIdentity(USERNAME).getId();
+    FileAttachmentObject fileAttachmentObject = newFileAttachmentObject();
+    fileAttachmentObject.setOrientation("horizontal");
+    fileAttachmentObject.setFrame(new ImageFrame("dark", "#ffffff", "#00000000", "none", 0, 200, 0, 200, 0));
+
+    saveUploadedFile(fileAttachmentObject, identityId);
+
+    ObjectAttachmentDetail attachment = attachmentService.getAttachments(OBJECT_TYPE, objectId).getAttachments().getFirst();
+    assertEquals("horizontal", attachment.getOrientation());
+    assertEquals(new ImageFrame("dark", "#ffffff", "#00000000", "none", 0, 200, 0, 200, 0), attachment.getFrame());
+  }
+
+  public void testSaveAttachmentsRefusesAnInvalidImagePropertyBeforeChangingTheObject() throws Exception { // NOSONAR
+    startSessionAndRegisterAs(USERNAME);
+    String identityId = identityManager.getOrCreateUserIdentity(USERNAME).getId();
+    String fileId = createAttachment(USERNAME);
+
+    assertRefused("attachment.image.invalidOrientation", "diagonal", null, identityId);
+    assertRefused("attachment.image.invalidFrameColor", null, frameWith(f -> f.setFrameColor("red")), identityId);
+    assertRefused("attachment.image.invalidColor", null, frameWith(f -> f.setBackgroundColor("red;display:none")), identityId);
+    assertRefused("attachment.image.invalidColor", null, frameWith(f -> f.setBackgroundColor("#12345")), identityId);
+    assertRefused("attachment.image.invalidColor", null, frameWith(f -> f.setAccentColor("#1234567")), identityId);
+    assertRefused("attachment.image.invalidAccentPosition", null, frameWith(f -> f.setAccentPosition("top")), identityId);
+    assertRefused("attachment.image.invalidFrameSize", null, frameWith(f -> f.setRadius(-1)), identityId);
+    assertRefused("attachment.image.invalidFrameSize", null, frameWith(f -> f.setRadius(201)), identityId);
+    assertRefused("attachment.image.invalidFrameSize", null, frameWith(f -> f.setMarginTop(201)), identityId);
+    assertRefused("attachment.image.invalidFrameSize", null, frameWith(f -> f.setMarginRight(201)), identityId);
+    assertRefused("attachment.image.invalidFrameSize", null, frameWith(f -> f.setMarginBottom(-1)), identityId);
+    assertRefused("attachment.image.invalidFrameSize", null, frameWith(f -> f.setMarginLeft(201)), identityId);
+
+    List<ObjectAttachmentDetail> attachments = attachmentService.getAttachments(OBJECT_TYPE, objectId).getAttachments();
+    assertEquals(1, attachments.size());
+    assertEquals(fileId, attachments.getFirst().getId());
+  }
+
+  public void testCreateAttachmentStoresTheFrameAndRefusesAnInvalidOne() throws Exception { // NOSONAR
+    Identity userAcl = startSessionAndRegisterAs(USERNAME);
+    hasEditPermission.set(true);
+    hasViewPermission.set(true);
+    uploadResource();
+    FileAttachmentObject invalid = newFileAttachmentObject();
+    invalid.setFrame(frameWith(f -> f.setAccentPosition("top")));
+    IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                                                      () -> attachmentService.createAttachment(PUBLIC_OBJECT_TYPE,
+                                                                                               objectId,
+                                                                                               invalid,
+                                                                                               userAcl));
+    assertEquals("attachment.image.invalidAccentPosition", exception.getMessage());
+    assertTrue(attachmentService.getAttachments(PUBLIC_OBJECT_TYPE, objectId).getAttachments().isEmpty());
+
+    FileAttachmentObject valid = newFileAttachmentObject();
+    valid.setOrientation("vertical");
+    valid.setFrame(newFrame());
+    attachmentService.createAttachment(PUBLIC_OBJECT_TYPE, objectId, valid, userAcl);
+
+    ObjectAttachmentDetail attachment = attachmentService.getAttachments(PUBLIC_OBJECT_TYPE, objectId).getAttachments().getFirst();
+    assertEquals("vertical", attachment.getOrientation());
+    assertEquals(newFrame(), attachment.getFrame());
+  }
+
+  private void assertRefused(String messageCode, String orientation, ImageFrame frame, String identityId) throws Exception {
+    FileAttachmentObject fileAttachmentObject = newFileAttachmentObject();
+    fileAttachmentObject.setOrientation(orientation);
+    fileAttachmentObject.setFrame(frame);
+    IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                                                      () -> saveUploadedFile(fileAttachmentObject, identityId));
+    assertEquals(messageCode, exception.getMessage());
+  }
+
+  private void saveUploadedFile(FileAttachmentObject fileAttachmentObject, String identityId) throws Exception {
+    FileAttachmentResourceList attachmentList = new FileAttachmentResourceList();
+    attachmentList.setUserIdentityId(Long.parseLong(identityId));
+    attachmentList.setObjectType(OBJECT_TYPE);
+    attachmentList.setObjectId(objectId);
+    attachmentList.setUploadedFiles(new ArrayList<>(List.of(fileAttachmentObject)));
+    uploadResource();
+    attachmentService.saveAttachments(attachmentList);
+  }
+
+  private FileAttachmentObject newFileAttachmentObject() {
+    FileAttachmentObject fileAttachmentObject = new FileAttachmentObject();
+    fileAttachmentObject.setUploadId(UPLOAD_ID);
+    return fileAttachmentObject;
+  }
+
+  private ImageFrame frameWith(Consumer<ImageFrame> change) {
+    ImageFrame frame = newFrame();
+    change.accept(frame);
+    return frame;
+  }
+
+  private ImageFrame newFrame() {
+    return new ImageFrame("light", "#E3E8F5FF", "#6684C4", "bottom-right", 26, 28, 28, 0, 28);
   }
 
   private AttachmentPlugin createAttachmentPlugin(String objectType, boolean canUpdateList) {

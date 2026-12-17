@@ -18,6 +18,8 @@
  */
 package org.exoplatform.social.core.attachment;
 
+import static org.exoplatform.social.core.attachment.util.AttachmentImagePropertiesUtils.ORIENTATION;
+
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -50,6 +52,7 @@ import org.exoplatform.social.attachment.model.ObjectAttachmentList;
 import org.exoplatform.social.attachment.model.ObjectAttachmentOperationReport;
 import org.exoplatform.social.attachment.model.UploadedAttachmentDetail;
 import org.exoplatform.social.core.attachment.storage.FileAttachmentStorage;
+import org.exoplatform.social.core.attachment.util.AttachmentImagePropertiesUtils;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.model.MetadataItem;
@@ -138,6 +141,8 @@ public class AttachmentServiceImpl implements AttachmentService {
 
   @Override
   public ObjectAttachmentOperationReport saveAttachments(FileAttachmentResourceList attachmentList) {
+    checkFilesImageProperties(attachmentList.getUploadedFiles());
+    checkFilesImageProperties(attachmentList.getAttachedFiles());
     long userIdentityId = attachmentList.getUserIdentityId();
     String username = getUserName(userIdentityId);
     String objectType = attachmentList.getObjectType();
@@ -189,19 +194,9 @@ public class AttachmentServiceImpl implements AttachmentService {
                                                   ObjectAlreadyExistsException,
                                                   ObjectNotFoundException {
     UploadResource uploadResource = uploadedAttachmentDetail.getUploadedResource();
-    Map<String, String> properties = new HashMap<>();
-    if (StringUtils.isNotBlank(uploadedAttachmentDetail.getAltText())) {
-      properties.put(ATTACHMENT_ALT_TEXT, uploadedAttachmentDetail.getAltText());
-    }
-    if (StringUtils.isNotBlank(uploadedAttachmentDetail.getFormat())) {
-      properties.put(ATTACHMENT_FORMAT, uploadedAttachmentDetail.getFormat());
-    }
-    if (StringUtils.isNotBlank(uploadedAttachmentDetail.getLinkUrl())) {
-      properties.put(ATTACHMENT_LINK_URL, uploadedAttachmentDetail.getLinkUrl());
-    }
-    if (StringUtils.isNotBlank(uploadedAttachmentDetail.getLinkTarget())) {
-      properties.put(ATTACHMENT_LINK_TARGET, uploadedAttachmentDetail.getLinkTarget());
-    }
+    AttachmentImagePropertiesUtils.checkImageProperties(uploadedAttachmentDetail.getOrientation(),
+                                                        uploadedAttachmentDetail.getFrame());
+    Map<String, String> properties = toProperties(uploadedAttachmentDetail);
     Long attachmentId =
                       !(StringUtils.isBlank(uploadedAttachmentDetail.getId())) ?
                                                                                Long.parseLong(uploadedAttachmentDetail.getId()) :
@@ -274,19 +269,13 @@ public class AttachmentServiceImpl implements AttachmentService {
     UploadResource uploadResource = uploadService.getUploadResource(uploadId);
     if (uploadResource != null) {
       String fileId = null;
-      Map<String, String> properties = new HashMap<>();
-      if (StringUtils.isNotBlank(attachmentObject.getAltText())) {
-        properties.put(ATTACHMENT_ALT_TEXT, attachmentObject.getAltText());
-      }
-      if (StringUtils.isNotBlank(attachmentObject.getFormat())) {
-        properties.put(ATTACHMENT_FORMAT, attachmentObject.getFormat());
-      }
-      if (StringUtils.isNotBlank(attachmentObject.getLinkUrl())) {
-        properties.put(ATTACHMENT_LINK_URL, attachmentObject.getLinkUrl());
-      }
-      if (StringUtils.isNotBlank(attachmentObject.getLinkTarget())) {
-        properties.put(ATTACHMENT_LINK_TARGET, attachmentObject.getLinkTarget());
-      }
+      AttachmentImagePropertiesUtils.checkImageProperties(attachmentObject.getOrientation(), attachmentObject.getFrame());
+      Map<String, String> properties = AttachmentImagePropertiesUtils.toProperties(attachmentObject.getAltText(),
+                                                                                   attachmentObject.getFormat(),
+                                                                                   attachmentObject.getLinkUrl(),
+                                                                                   attachmentObject.getLinkTarget(),
+                                                                                   attachmentObject.getOrientation(),
+                                                                                   attachmentObject.getFrame());
       String fileDiskLocation = uploadResource.getStoreLocation();
       try (InputStream inputStream = new FileInputStream(fileDiskLocation)) {
         long userIdentityId = Long.parseLong(identityManager.getOrCreateUserIdentity(userAclIdentity.getUserId()).getId());
@@ -471,19 +460,12 @@ public class AttachmentServiceImpl implements AttachmentService {
     List<ObjectAttachmentDetail> attachments = objectAttachmentList.getAttachments();
     if (CollectionUtils.isNotEmpty(attachments)) {
       attachments.forEach(attachment -> {
-        Map<String, String> properties = new HashMap<>();
-        if (StringUtils.isNotBlank(attachment.getAltText())) {
-          properties.put(ATTACHMENT_ALT_TEXT, attachment.getAltText());
-        }
-        if (StringUtils.isNotBlank(attachment.getFormat())) {
-          properties.put(ATTACHMENT_FORMAT, attachment.getFormat());
-        }
-        if (StringUtils.isNotBlank(attachment.getLinkUrl())) {
-          properties.put(ATTACHMENT_LINK_URL, attachment.getLinkUrl());
-        }
-        if (StringUtils.isNotBlank(attachment.getLinkTarget())) {
-          properties.put(ATTACHMENT_LINK_TARGET, attachment.getLinkTarget());
-        }
+        Map<String, String> properties = AttachmentImagePropertiesUtils.toProperties(attachment.getAltText(),
+                                                                                     attachment.getFormat(),
+                                                                                     attachment.getLinkUrl(),
+                                                                                     attachment.getLinkTarget(),
+                                                                                     attachment.getOrientation(),
+                                                                                     attachment.getFrame());
         String attachmentIdToLink = attachment.getId();
         try {
           //need to copy the existing attachment before linking it to the new object, so that the destObject gets a file of its own
@@ -681,6 +663,8 @@ public class AttachmentServiceImpl implements AttachmentService {
       uploadedAttachmentDetail.setLinkUrl(uploadedFile.getLinkUrl());
       uploadedAttachmentDetail.setLinkTarget(uploadedFile.getLinkTarget());
       uploadedAttachmentDetail.setFormat(uploadedFile.getFormat());
+      uploadedAttachmentDetail.setOrientation(uploadedFile.getOrientation());
+      uploadedAttachmentDetail.setFrame(uploadedFile.getFrame());
       uploadedAttachmentDetail.setUploadedResource(uploadedResource);
       return uploadedAttachmentDetail;
     })
@@ -860,6 +844,28 @@ public class AttachmentServiceImpl implements AttachmentService {
       if (properties != null && properties.containsKey(ATTACHMENT_LINK_TARGET)) {
         attachment.setLinkTarget(properties.get(ATTACHMENT_LINK_TARGET));
       }
+      if (properties != null && properties.containsKey(ORIENTATION)) {
+        attachment.setOrientation(properties.get(ORIENTATION));
+      }
+      attachment.setFrame(AttachmentImagePropertiesUtils.toFrame(properties));
     }
   }
+
+  private void checkFilesImageProperties(List<FileAttachmentObject> files) {
+    if (CollectionUtils.isNotEmpty(files)) {
+      files.stream()
+           .filter(Objects::nonNull)
+           .forEach(file -> AttachmentImagePropertiesUtils.checkImageProperties(file.getOrientation(), file.getFrame()));
+    }
+  }
+
+  private Map<String, String> toProperties(UploadedAttachmentDetail uploadedAttachmentDetail) {
+    return AttachmentImagePropertiesUtils.toProperties(uploadedAttachmentDetail.getAltText(),
+                                                       uploadedAttachmentDetail.getFormat(),
+                                                       uploadedAttachmentDetail.getLinkUrl(),
+                                                       uploadedAttachmentDetail.getLinkTarget(),
+                                                       uploadedAttachmentDetail.getOrientation(),
+                                                       uploadedAttachmentDetail.getFrame());
+  }
+
 }
