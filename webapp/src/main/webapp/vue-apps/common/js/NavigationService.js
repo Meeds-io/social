@@ -15,7 +15,7 @@
     Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 */
 
-export function getNavigations(siteName, siteType, scope, visibility, exclude, nodeId, expandBreadcrumb, expand) {
+export function getNavigations(siteName, siteType, scope, visibility, exclude, nodeId, expandBreadcrumb, expand, lang) {
   const formData = new FormData();
   if (siteName) {
     formData.append('siteName', siteName);
@@ -39,6 +39,9 @@ export function getNavigations(siteName, siteType, scope, visibility, exclude, n
   }
   if (expand) {
     formData.append('expand', expand);
+  }
+  if (lang) {
+    formData.append('lang', lang);
   }
 
   const params = new URLSearchParams(formData).toString();
