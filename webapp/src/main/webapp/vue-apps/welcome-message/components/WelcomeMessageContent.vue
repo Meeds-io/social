@@ -28,7 +28,7 @@
     <v-avatar
       v-if="avatar"
       :size="settings.avatarSize"
-      :class="hasLines && (above ? 'mb-4' : 'me-4')"
+      :class="hasLines && avatarSpacing"
       class="border-base-background elevation-4 flex-shrink-0">
       <img
         :src="user.avatarUrl"
@@ -41,14 +41,14 @@
       class="min-width-0 text-break">
       <div
         v-if="lines.date"
-        :class="lines.greeting ? 'mb-4' : lines.subtitle && 'mb-2'"
+        :class="dateSpacing"
         class="welcome-message-date text-subtitle line-height-normal font-weight-bold">
         {{ lines.date }}
       </div>
       <component
         :is="heading ? 'h1' : 'div'"
         v-if="lines.greeting"
-        :class="lines.subtitle && 'mb-2'"
+        :class="lines.subtitle && (mobile ? 'mb-1' : 'mb-2')"
         class="welcome-message-text text-title line-height-normal mt-0 mx-0">
         {{ lines.greeting }}
       </component>
@@ -82,10 +82,25 @@ export default {
       type: Boolean,
       default: false,
     },
+    // A phone's message is tighter
+    mobile: {
+      type: Boolean,
+      default: false,
+    },
   },
   computed: {
     above() {
       return this.settings.avatarPosition === 'above';
+    },
+    avatarSpacing() {
+      const spacing = this.mobile ? 3 : 4;
+      return this.above ? `mb-${spacing}` : `me-${spacing}`;
+    },
+    dateSpacing() {
+      if (this.mobile) {
+        return (this.lines.greeting || this.lines.subtitle) && 'mb-1';
+      }
+      return this.lines.greeting ? 'mb-4' : this.lines.subtitle && 'mb-2';
     },
     avatar() {
       return hasAvatar(this.settings, this.user);

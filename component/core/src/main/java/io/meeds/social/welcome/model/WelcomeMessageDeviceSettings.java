@@ -40,6 +40,10 @@ public class WelcomeMessageDeviceSettings {
 
   public static final int          MAX_AVATAR_SIZE        = 160;
 
+  public static final int          MIN_MOBILE_AVATAR_SIZE = 24;
+
+  public static final int          MAX_MOBILE_AVATAR_SIZE = 64;
+
   public static final int          MAX_CUSTOM_TEXT_LENGTH = 255;
 
   public static final int          MAX_SUBTITLE_LENGTH    = 255;
@@ -88,6 +92,8 @@ public class WelcomeMessageDeviceSettings {
   /**
    * @param settings settings as stored or posted, null for the default ones
    * @param defaultAvatarSize avatar size used when none is set
+   * @param minAvatarSize smallest avatar size of the device
+   * @param maxAvatarSize largest avatar size of the device
    * @param defaultAvatarPosition avatar position used when none is set or it
    *          is unknown
    * @param defaultShowDetails whether the date and the subtitle show when it
@@ -96,12 +102,14 @@ public class WelcomeMessageDeviceSettings {
    */
   public static WelcomeMessageDeviceSettings normalize(WelcomeMessageDeviceSettings settings,
                                                        int defaultAvatarSize,
+                                                       int minAvatarSize,
+                                                       int maxAvatarSize,
                                                        String defaultAvatarPosition,
                                                        boolean defaultShowDetails) {
     WelcomeMessageDeviceSettings source = settings == null ? new WelcomeMessageDeviceSettings() : settings;
     int size = source.avatarSize == null ? defaultAvatarSize : source.avatarSize;
     return new WelcomeMessageDeviceSettings(!Boolean.FALSE.equals(source.showAvatar),
-                                            Math.clamp(size, MIN_AVATAR_SIZE, MAX_AVATAR_SIZE),
+                                            Math.clamp(size, minAvatarSize, maxAvatarSize),
                                             StringUtils.equalsAny(source.avatarPosition, AVATAR_ABOVE, AVATAR_BEFORE) ?
                                                                                                                       source.avatarPosition :
                                                                                                                       defaultAvatarPosition,

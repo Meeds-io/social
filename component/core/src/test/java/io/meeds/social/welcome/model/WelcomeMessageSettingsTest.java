@@ -81,9 +81,19 @@ public class WelcomeMessageSettingsTest {
     assertEquals(Map.of("en", StringUtils.repeat('a', 255)), settings.getDesktop().getCustomText());
     assertEquals(Map.of("en", StringUtils.repeat('a', 255)), settings.getDesktop().getSubtitle());
     assertEquals("center", settings.getDesktop().getAlignment());
-    assertEquals(160, settings.getMobile().getAvatarSize().intValue());
+    assertEquals(64, settings.getMobile().getAvatarSize().intValue());
     assertEquals("before", settings.getMobile().getAvatarPosition());
     assertFalse(settings.getAllowHiding());
+  }
+
+  @Test
+  public void shouldKeepAPhoneAvatarBetween24And64() {
+    WelcomeMessageSettings settings = WelcomeMessageSettings.parse("""
+        {"desktop": {"avatarSize": 24}, "mobile": {"avatarSize": 8}}
+        """);
+    assertEquals(32, settings.getDesktop().getAvatarSize().intValue());
+    assertEquals(24, settings.getMobile().getAvatarSize().intValue());
+    assertEquals(96, WelcomeMessageSettings.parse("{\"desktop\": {\"avatarSize\": 96}}").getDesktop().getAvatarSize().intValue());
   }
 
   @Test

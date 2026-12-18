@@ -47,8 +47,8 @@
         :label="$t('welcomeMessage.settings.avatarSize')">
         <number-input
           :value="settings.avatarSize"
-          :min="32"
-          :max="160"
+          :min="mobile ? 24 : 32"
+          :max="mobile ? 64 : 160"
           :step="8"
           :minus-title="$t('welcomeMessage.settings.avatarSize.decrease')"
           :plus-title="$t('welcomeMessage.settings.avatarSize.increase')"
@@ -142,6 +142,10 @@ export default {
     settings: {
       type: Object,
       default: null,
+    },
+    mobile: {
+      type: Boolean,
+      default: false,
     },
     label: {
       type: String,
