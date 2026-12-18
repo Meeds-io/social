@@ -50,6 +50,16 @@ public record SearchFieldSpace(String id, String prettyName, String displayName)
                    .toList();
   }
 
+  /**
+   * @param spaceIds spaces selected in the settings
+   * @param spaceService {@link SpaceService}
+   * @param username current user, blank for a visitor
+   * @return the ids of the selected spaces the user is a member of
+   */
+  public static List<Long> getMemberSpaceIds(List<Long> spaceIds, SpaceService spaceService, String username) {
+    return getMemberSpaces(spaceIds, spaceService, username).stream().map(space -> Long.valueOf(space.id())).toList();
+  }
+
   private static SearchFieldSpace toSearchFieldSpace(Space space) {
     return new SearchFieldSpace(space.getId(), space.getPrettyName(), space.getDisplayName());
   }

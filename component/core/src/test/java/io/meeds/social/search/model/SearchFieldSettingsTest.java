@@ -26,6 +26,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.apache.commons.lang3.StringUtils;
@@ -101,6 +102,18 @@ public class SearchFieldSettingsTest {
   @Test
   public void shouldFollowTheFiltersWhenTheCustomPlaceholderIsEmpty() {
     assertNull(SearchFieldSettings.parse("{\"placeholder\": {\"en\": \" \"}}").getPlaceholder());
+  }
+
+  /** The editor never saw the spaces they are not a member of: they stay selected, after the chosen ones */
+  @Test
+  public void shouldKeepTheStoredSpacesTheEditorCannotSee() {
+    SearchFieldSettings settings = SearchFieldSettings.parseSubmitted("{\"spaceIds\": [3, 2]}");
+    settings.keepOtherSpaces(List.of(1L, 2L, 4L), List.of(1L));
+    assertEquals(List.of(3L, 2L, 4L), settings.getSpaceIds());
+
+    SearchFieldSettings full = SearchFieldSettings.parseSubmitted("{\"spaceIds\": ["
+        + IntStream.rangeClosed(1, 100).mapToObj(String::valueOf).collect(Collectors.joining(",")) + "]}");
+    assertThrows(IllegalArgumentException.class, () -> full.keepOtherSpaces(List.of(101L), List.of()));
   }
 
   @Test
