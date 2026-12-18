@@ -20,7 +20,6 @@ package io.meeds.social.portlet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -67,6 +66,7 @@ import org.exoplatform.social.webui.Utils;
 
 import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.hidden.service.HiddenApplicationService;
 import io.meeds.social.search.model.SearchFieldSettings;
 import io.meeds.social.util.JsonUtils;
@@ -75,6 +75,8 @@ import io.meeds.social.util.JsonUtils;
 class SearchFieldPortletTest {
 
   private static final String               TYPE     = "searchField";
+
+  private static final String               DUPLICATE_NAME = "Untitled-12-site-copy";
 
   private static final String               NAME     = "window";
 
@@ -86,6 +88,9 @@ class SearchFieldPortletTest {
 
   @Mock
   private CMSService                        cmsService;
+
+  @Mock
+  private WindowKindService                 windowKindService;
 
   @Mock
   private SpaceService                      spaceService;
@@ -132,6 +137,7 @@ class SearchFieldPortletTest {
     commonsUtils.when(() -> CommonsUtils.getService(HiddenApplicationService.class)).thenReturn(hiddenApplicationService);
     containerContext = mockStatic(ExoContainerContext.class);
     containerContext.when(() -> ExoContainerContext.getService(CMSService.class)).thenReturn(cmsService);
+    containerContext.when(() -> ExoContainerContext.getService(WindowKindService.class)).thenReturn(windowKindService);
     ConversationState.setCurrent(new ConversationState(identity));
     when(config.getInitParameter("content-type")).thenReturn(TYPE);
     lenient().when(request.getPreferences()).thenReturn(preferences);
@@ -162,7 +168,7 @@ class SearchFieldPortletTest {
 
   @Test
   void shouldSaveTheSettings() throws Exception {
-    when(cmsService.hasEditPermission(identity, TYPE, NAME)).thenReturn(true);
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     when(request.getParameter("settings")).thenReturn(SETTINGS);
 
     portlet.processAction(request, response);
@@ -174,8 +180,9 @@ class SearchFieldPortletTest {
 
   @Test
   void shouldKeepTheChoicesOfTheLiveWindowWhenADraftChangesTheHiding() throws Exception {
-    when(cmsService.hasEditPermission(identity, TYPE, NAME)).thenReturn(true);
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, "portal::site::page", 5));
+    when(windowKindService.generateSettingNameLike(NAME)).thenReturn(DUPLICATE_NAME);
     when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
     when(request.getParameter("settings")).thenReturn("{\"allowHiding\": true}");
 
@@ -186,7 +193,7 @@ class SearchFieldPortletTest {
 
     ArgumentCaptor<String> name = ArgumentCaptor.forClass(String.class);
     verify(preferences).setValue(eq("name"), name.capture());
-    assertNotEquals(NAME, name.getValue());
+    assertEquals(DUPLICATE_NAME, name.getValue());
     verify(cmsService).saveSettingName(TYPE, name.getValue(), "portal::site::page", 5, 1);
     verify(hiddenApplicationService).setHideAllowed(TYPE, name.getValue(), true);
     verify(preferences).setValue("settings", JsonUtils.toJsonString(SearchFieldSettings.parse("{\"allowHiding\": true}")));
@@ -227,7 +234,7 @@ class SearchFieldPortletTest {
 
   @Test
   void shouldRefuseSettingsItCannotUseWhole() throws Exception {
-    when(cmsService.hasEditPermission(identity, TYPE, NAME)).thenReturn(true);
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     String spaceIds = IntStream.rangeClosed(1, 101).mapToObj(String::valueOf).collect(Collectors.joining(","));
     when(request.getParameter("settings")).thenReturn(null, "{not json", "{\"spaceIds\": [" + spaceIds + "]}");
 

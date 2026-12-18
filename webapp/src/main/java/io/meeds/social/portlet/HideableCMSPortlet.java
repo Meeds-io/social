@@ -28,7 +28,11 @@ import javax.portlet.RenderRequest;
 import javax.portlet.RenderResponse;
 import javax.portlet.ResourceResponse;
 
+import org.apache.commons.lang3.StringUtils;
+
 import org.exoplatform.commons.utils.CommonsUtils;
+import org.exoplatform.portal.webui.application.UIPortlet;
+import org.exoplatform.services.security.Identity;
 
 import io.meeds.social.hidden.service.HiddenApplicationService;
 
@@ -50,6 +54,46 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
     boolean hidden = hiddenApplicationService.isHideAllowed(contentType, name)
                      && hiddenApplicationService.isHidden(contentType, name, request.getRemoteUser());
     request.setAttribute("hidden", hidden);
+  }
+
+  /**
+   * The right of the window's kind: the page-content right on a page, the site
+   * edit right in a site layout, administrators in the shared layout
+   */
+  @Override
+  protected boolean canEdit(String name, Identity userAclIdentity) {
+    return getWindowKindService().canEditSettings(contentType, name, userAclIdentity == null ? null : userAclIdentity.getUserId());
+  }
+
+  /** Names a new window for its kind, as a page window's name when it has no storage id */
+  @Override
+  protected String generateRandomId() {
+    UIPortlet uiPortlet = UIPortlet.getCurrentUIPortlet();
+    if (uiPortlet == null || StringUtils.isBlank(uiPortlet.getStorageId())) {
+      return super.generateRandomId();
+    }
+    return generateKindSettingName(uiPortlet);
+  }
+
+  @Override
+  protected String generateDuplicateName(String name) {
+    String newName;
+    do {
+      newName = getWindowKindService().generateSettingNameLike(name);
+    } while (isSettingNameExists(newName));
+    return newName;
+  }
+
+  /** Records the setting in the context of the window's kind */
+  @Override
+  protected void saveSettingName(String name, String pageReference, long spaceId) {
+    UIPortlet uiPortlet = UIPortlet.getCurrentUIPortlet();
+    if (uiPortlet == null) {
+      super.saveSettingName(name, pageReference, spaceId);
+    } else {
+      String settingPageReference = getKindPageReference(name, pageReference, uiPortlet);
+      super.saveSettingName(name, settingPageReference, getWindowKindService().getContextSpaceId(name, settingPageReference));
+    }
   }
 
   /**

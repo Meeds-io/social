@@ -272,6 +272,11 @@
     <type>io.meeds.social.cms.service.CMSServiceImpl</type>
   </component>
 
+  <component>
+    <key>io.meeds.social.cms.service.WindowKindService</key>
+    <type>io.meeds.social.cms.service.WindowKindServiceImpl</type>
+  </component>
+
     <component>
       <key>io.meeds.social.observe.service.ObserverService</key>
       <type>io.meeds.social.observe.service.ObserverServiceImpl</type>
