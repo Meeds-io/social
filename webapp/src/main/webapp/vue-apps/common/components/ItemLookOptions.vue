@@ -157,7 +157,7 @@
   </div>
 </template>
 <script>
-import {CORNERS, HOVER_EFFECTS, ICON_SIZES, MAX_ICON_SIZE, MIN_ICON_SIZE, STYLES, getItemColor, isCircle, isNameBelow, withAlpha} from '../js/ItemLook.js';
+import {CORNERS, HOVER_EFFECTS, ICON_SIZES, MAX_ICON_SIZE, MIN_ICON_SIZE, STYLES, getItemColor, getSkinIconColor, isCircle, isNameBelow, withAlpha} from '../js/ItemLook.js';
 
 // The choices of a look, as ItemLook.js defines it: emits update with the values to change
 export default {
@@ -238,7 +238,7 @@ export default {
     },
     // The color of the items without any: none in a list made before the looks, whose items keep the page's
     colorPlaceholder() {
-      return withAlpha(getItemColor({...this.look, color: null, ownColors: false}));
+      return withAlpha(getItemColor({defaultColor: getSkinIconColor(this.$root.$el), ...this.look, color: null, ownColors: false}));
     },
     // The start is the left in a left-to-right page, the right in a right-to-left one
     horizontalOptions() {

@@ -29,6 +29,8 @@
 //   hoverEffect NONE, LIFT, POP or SHINE, in CARDS and ROW
 //   hAlign, vAlign (START, CENTER or END), listInRow
 //   compact     false for a list made before the looks: its cards keep their size, and its items with no color stay so
+//   defaultColor the color of an item without any, the icon color where the list is (see getSkinIconColor)
+//   mobile      whether a compact list of cards is drawn smaller, below the page's mobile breakpoint (see toMobileLook)
 
 export const LAYOUTS = ['CARDS', 'COLUMN', 'ROW'];
 
@@ -70,7 +72,7 @@ const NEW_LOOK = {
 
 // What picking a layout always sets
 const LAYOUT_LOOKS = {
-  CARDS: {showIcon: true, iconSize: ICON_SIZES.M, showName: true, showDescription: false, namePosition: 'BELOW', hoverEffect: 'SHINE'},
+  CARDS: {showIcon: true, iconSize: ICON_SIZES.M, showName: true, showDescription: false, namePosition: 'BELOW', hoverEffect: 'NONE'},
   ROW: {showIcon: true, iconSize: ICON_SIZES.S, showName: true, showDescription: false, namePosition: 'BELOW', hoverEffect: 'NONE'},
   COLUMN: {showIcon: true, iconSize: ICON_SIZES.L, showName: true, showDescription: false, namePosition: 'BELOW', hoverEffect: 'NONE'},
 };
@@ -79,6 +81,9 @@ const LAYOUT_STYLES = {CARDS: 'FILLED', ROW: 'NONE', COLUMN: 'NONE'};
 
 // The room around the icon of a card, and around the one of a line
 const CARD_ICON_SPACING = 38;
+const MOBILE_CARD_ICON_SPACING = 24;
+const MOBILE_MIN_ICON_SIZE = 16;
+const MOBILE_ICON_SIZES = {[ICON_SIZES.L]: ICON_SIZES.M, [ICON_SIZES.M]: ICON_SIZES.S, [ICON_SIZES.S]: ICON_SIZES.S};
 const TILE_ICON_SPACING = 14;
 
 const WHITE = '#FFFFFF';
@@ -140,7 +145,23 @@ export function getCorners(radius) {
  * @returns {number} the size in pixels of a card, or of the tile behind the icon of a line
  */
 export function getItemSize(look) {
-  return look.iconSize + (look.layout === 'COLUMN' ? TILE_ICON_SPACING : CARD_ICON_SPACING);
+  if (look.layout === 'COLUMN') {
+    return look.iconSize + TILE_ICON_SPACING;
+  }
+  return look.iconSize + (look.mobile ? MOBILE_CARD_ICON_SPACING : CARD_ICON_SPACING);
+}
+
+/**
+ * @param {object} look a look
+ * @param {boolean} mobile whether the page is below its mobile breakpoint
+ * @returns {object} the look, with smaller cards on a phone when it is a compact list of cards
+ */
+export function toMobileLook(look, mobile) {
+  if (!mobile || look.layout !== 'CARDS' || !look.compact) {
+    return look;
+  }
+  const iconSize = MOBILE_ICON_SIZES[look.iconSize] || Math.max(MOBILE_MIN_ICON_SIZE, look.iconSize - 6);
+  return {...look, iconSize, mobile: true};
 }
 
 export function isCircle(look, size = getItemSize(look)) {
@@ -186,7 +207,7 @@ export function getHoverRoom(look) {
 export function getItemColor(look, ownColor) {
   const color = look.ownColors && ownColor || look.color;
   // A card made before the looks is filled only with a color: any other style was picked since
-  return color || (look.compact || look.layout === 'CARDS' && look.style !== 'FILLED' ? getBrandingIconColor() : null);
+  return color || (look.compact || look.layout === 'CARDS' && look.style !== 'FILLED' ? look.defaultColor || getBrandingIconColor() : null);
 }
 
 /**
@@ -209,7 +230,8 @@ export function getShape(look, ownColor) {
   const color = getItemColor(look, ownColor);
   const solidColor = getSolidColor(color);
   const style = {};
-  if (look.layout !== 'ROW') {
+  // A row made before the looks keeps the corners it had, others are pills
+  if (look.layout !== 'ROW' || !look.compact) {
     style.borderRadius = look.layout === 'COLUMN' ? `${CORNERS.ROUNDED}px` : getCorners(look.radius).map(corner => `${corner}px`).join(' ');
   }
   const classes = [];
@@ -228,7 +250,7 @@ export function getShape(look, ownColor) {
     classes.push('look-none');
   }
   if (isBordered(look)) {
-    classes.push('look-ring');
+    classes.push(look.mobile ? 'look-ring look-ring-small' : 'look-ring');
   }
   return {classes, style};
 }
