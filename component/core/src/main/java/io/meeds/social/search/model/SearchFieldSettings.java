@@ -18,6 +18,8 @@
  */
 package io.meeds.social.search.model;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -85,6 +87,24 @@ public class SearchFieldSettings {
       throw new IllegalArgumentException("searchField.settings.tooManyFilters");
     }
     return settings;
+  }
+
+  /**
+   * An editor is shown only the selected spaces they are a member of: the other
+   * stored ones stay selected after the chosen ones
+   *
+   * @param storedSpaceIds spaces selected before the change
+   * @param memberSpaceIds those of them the editor is a member of
+   * @throws IllegalArgumentException when the spaces would be more than
+   *           {@link #MAX_FILTER_VALUES}
+   */
+  public void keepOtherSpaces(List<Long> storedSpaceIds, Collection<Long> memberSpaceIds) {
+    List<Long> kept = new ArrayList<>(spaceIds);
+    storedSpaceIds.stream().filter(id -> !memberSpaceIds.contains(id) && !kept.contains(id)).forEach(kept::add);
+    if (kept.size() > MAX_FILTER_VALUES) {
+      throw new IllegalArgumentException("searchField.settings.tooManyFilters");
+    }
+    spaceIds = kept;
   }
 
   private static SearchFieldSettings read(String json) {

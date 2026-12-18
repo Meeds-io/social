@@ -19,9 +19,6 @@
 package io.meeds.social.portlet;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.List;
 
 import javax.portlet.ActionRequest;
@@ -117,7 +114,15 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
       throw new PortletException("Settings refused", e);
     }
     if (!REMOVE.equals(request.getParameter(OTHER_SPACES))) {
-      keepOtherSpaces(settings, getSettings(preferences).getSpaceIds(), identity.getUserId());
+      List<Long> storedSpaceIds = getSettings(preferences).getSpaceIds();
+      try {
+        settings.keepOtherSpaces(storedSpaceIds,
+                                 SearchFieldSpace.getMemberSpaceIds(storedSpaceIds,
+                                                                    CommonsUtils.getService(SpaceService.class),
+                                                                    identity.getUserId()));
+      } catch (IllegalArgumentException e) {
+        throw new PortletException("Settings refused", e);
+      }
     }
     preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(settings));
     preferences.store();
@@ -147,29 +152,6 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
     super.setViewRequestAttributes(name, request, response);
     request.setAttribute("connectors",
                          JsonUtils.toJsonString(CommonsUtils.getService(SearchService.class).getEnabledConnectors(request.getRemoteUser())));
-  }
-
-  /**
-   * The editor sees only the selected spaces they are a member of: the others
-   * stay selected unless the editor removed them
-   */
-  private static void keepOtherSpaces(SearchFieldSettings settings,
-                                      List<Long> storedSpaceIds,
-                                      String username) throws PortletException {
-    Set<Long> memberSpaceIds = SearchFieldSpace.getMemberSpaces(storedSpaceIds,
-                                                                CommonsUtils.getService(SpaceService.class),
-                                                                username)
-                                               .stream()
-                                               .map(space -> Long.valueOf(space.id()))
-                                               .collect(Collectors.toSet());
-    List<Long> spaceIds = new ArrayList<>(settings.getSpaceIds());
-    storedSpaceIds.stream()
-                  .filter(id -> !memberSpaceIds.contains(id) && !spaceIds.contains(id))
-                  .forEach(spaceIds::add);
-    if (spaceIds.size() > SearchFieldSettings.MAX_FILTER_VALUES) {
-      throw new PortletException("Settings refused: too many spaces");
-    }
-    settings.setSpaceIds(spaceIds);
   }
 
   @Override
