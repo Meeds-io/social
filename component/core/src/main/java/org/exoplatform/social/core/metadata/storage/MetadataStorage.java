@@ -611,6 +611,15 @@ public class MetadataStorage {
                         .orElse(null);
   }
 
+  public void clearCaches() {
+    metadataCache.clearCache();
+    metadataKeyCache.clearCache();
+  }
+
+  public List<MetadataType> getMetadataTypes() {
+    return Collections.unmodifiableList(metadataTypes);
+  }
+
   /**
    * Evicts a key now and again once the current transaction completes: a read
    * of the key between the write and its commit finds no row, and would keep
@@ -634,15 +643,6 @@ public class MetadataStorage {
   private void removeKey(MetadataKey metadataKey) {
     this.metadataKeyFutureCache.removeFuture(metadataKey);
     this.metadataKeyCache.remove(metadataKey);
-  }
-
-  public void clearCaches() {
-    metadataCache.clearCache();
-    metadataKeyCache.clearCache();
-  }
-
-  public List<MetadataType> getMetadataTypes() {
-    return Collections.unmodifiableList(metadataTypes);
   }
 
   private MetadataType getMetadataTypeWithCheck(String metadataTypeName) {

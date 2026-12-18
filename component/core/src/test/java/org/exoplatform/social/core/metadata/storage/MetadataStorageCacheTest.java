@@ -292,6 +292,23 @@ public class MetadataStorageCacheTest {
   }
 
   @Test
+  public void renamingTheInstanceReadByKeyEvictsItsOldKey() {
+    String newName = "renamed";
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(newEntity(12L, NAME));
+    // Each read of the row returns its own entity, as another persistence
+    // context would, holding the name the database has before the update
+    when(metadataDAO.find(12L)).thenAnswer(invocation -> newEntity(12L, NAME));
+    Metadata metadata = metadataStorage.getMetadataByKey(KEY);
+
+    metadata.setName(newName);
+    when(metadataDAO.update(any())).thenReturn(newEntity(12L, newName));
+    metadataStorage.updateMetadata(metadata);
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(null);
+
+    assertNull(metadataStorage.getMetadataByKey(KEY));
+  }
+
+  @Test
   public void twoAbsentKeysAreCachedApart() {
     MetadataKey otherKey = new MetadataKey(TYPE.getName(), "other", AUDIENCE);
     when(metadataDAO.findMetadata(anyLong(), anyString(), anyLong())).thenReturn(null);
