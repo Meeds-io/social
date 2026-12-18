@@ -19,7 +19,11 @@
 package io.meeds.social.portlet;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -28,6 +32,7 @@ import java.util.concurrent.locks.StampedLock;
 import javax.portlet.PortletConfig;
 import javax.portlet.PortletException;
 import javax.portlet.PortletPreferences;
+import javax.portlet.ReadOnlyException;
 import javax.portlet.RenderRequest;
 import javax.portlet.RenderResponse;
 
@@ -42,6 +47,7 @@ import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ApplicationState;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteKey;
+import org.exoplatform.portal.mop.SiteType;
 import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
@@ -70,6 +76,9 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
   public static final String                NAME                      = "name";
 
   private static final String               PREFIX_UNTITLED_NAME = "Untitled";
+
+  // How the layout addon names a user's draft of a site: <type>_<name>_draft_<user>
+  private static final String               DRAFT_SITE_MARKER    = "_draft_";
 
   private static final StampedLock          LOCK                 = new StampedLock();
 
@@ -259,8 +268,72 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
       return null;
     }
     PortalConfig portalConfig = requestContext.getPortalConfig();
-    return portalConfig != null && portalConfig.isDisplayed() ? SiteKey.portal(requestContext.getMetaPortal()) :
-                                                              requestContext.getSiteKey();
+    if (portalConfig != null && portalConfig.isDisplayed()) {
+      return SiteKey.portal(requestContext.getMetaPortal());
+    }
+    return getLiveSiteKey(requestContext.getSiteKey());
+  }
+
+  /**
+   * @param siteKey a rendered site
+   * @return the live site behind a draft site, so that a window first rendered
+   *         in a draft records the site it is published to; else the site
+   */
+  protected static SiteKey getLiveSiteKey(SiteKey siteKey) {
+    if (siteKey == null || siteKey.getType() != SiteType.DRAFT) {
+      return siteKey;
+    }
+    String draftName = siteKey.getName();
+    int typeEnd = draftName.indexOf('_');
+    int nameEnd = draftName.lastIndexOf(DRAFT_SITE_MARKER);
+    if (typeEnd <= 0 || nameEnd <= typeEnd) {
+      return siteKey;
+    }
+    try {
+      SiteType siteType = SiteType.valueOf(draftName.substring(0, typeEnd).toUpperCase());
+      return siteType == SiteType.DRAFT ? siteKey : new SiteKey(siteType, draftName.substring(typeEnd + 1, nameEnd));
+    } catch (IllegalArgumentException e) {
+      return siteKey;
+    }
+  }
+
+  /**
+   * Gives a window its own setting name when its preferences carry one it
+   * must not keep, another window's or a forged one, so that it never gets
+   * the right of another place. Nothing is written on a draft site, nor for a
+   * window without a storage id or outside a page. To call before the setting
+   * name is read, on the request preferences.
+   *
+   * @param preferences the request preferences of the window
+   * @throws PortletException when the preferences can't be changed
+   */
+  protected void checkSettingName(PortletPreferences preferences) throws PortletException {
+    String name = preferences.getValue(NAME, null);
+    UIPortlet uiPortlet = UIPortlet.getCurrentUIPortlet();
+    UIPage uiPage = Util.getUIPage();
+    if (StringUtils.isBlank(name)
+        || uiPortlet == null
+        || StringUtils.isBlank(uiPortlet.getStorageId())
+        || uiPage == null
+        || isDraftSite()) {
+      return;
+    }
+    WindowKind windowKind = getWindowKind(uiPortlet);
+    String pageReference = getWindowKindService().getSettingPageReference(name, getPageReference(uiPage), getLayoutSiteKey());
+    if (!getWindowKindService().keepsSettingName(contentType,
+                                                 name,
+                                                 uiPortlet.getStorageId(),
+                                                 windowKind,
+                                                 pageReference,
+                                                 () -> getOtherWindowNames(uiPortlet, uiPage, windowKind))) {
+      String newName = generateKindSettingName(uiPortlet);
+      savePreference(NAME, newName);
+      try {
+        preferences.setValue(NAME, newName);
+      } catch (ReadOnlyException e) {
+        throw new PortletException("Unable to rename the setting of the window", e);
+      }
+    }
   }
 
   protected boolean isDraftSite() {
@@ -355,6 +428,40 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
 
   private String getCurrentPageReference() {
     return Util.getUIPage().getPageId();
+  }
+
+  private String getPageReference(UIPage uiPage) {
+    String pageReference = uiPage.getPageId();
+    return StringUtils.contains(pageReference, DRAFT_SITE_MARKER) ? pageReference.split(DRAFT_SITE_MARKER)[0] : pageReference;
+  }
+
+  /**
+   * @return the setting names of the other windows of the page, and of the
+   *         site for a site-layout window
+   */
+  private Collection<String> getOtherWindowNames(UIPortlet uiPortlet, UIPage uiPage, WindowKind windowKind) {
+    List<UIPortlet> windows = new ArrayList<>();
+    if (windowKind == WindowKind.SITE_LAYOUT) {
+      UIPortal uiPortal = Util.getUIPortal();
+      if (uiPortal != null) {
+        uiPortal.findComponentOfType(windows, UIPortlet.class);
+      }
+    }
+    uiPage.findComponentOfType(windows, UIPortlet.class);
+    return windows.stream()
+                  .filter(window -> !StringUtils.equals(window.getStorageId(), uiPortlet.getStorageId()))
+                  .map(this::getWindowSettingName)
+                  .filter(Objects::nonNull)
+                  .toList();
+  }
+
+  private String getWindowSettingName(UIPortlet window) {
+    try {
+      return window.getPreferences().getValue(NAME);
+    } catch (Exception e) {
+      LOG.debug("Unable to read the preferences of window {}", window.getStorageId(), e);
+      return null;
+    }
   }
 
   private long getCurrentSpaceId() {
