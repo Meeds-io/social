@@ -19,7 +19,7 @@
 
 // How an application draws its items (links, shortcuts, cards, buttons…) from a look its settings hold: the skin's
 // look-* and hover-* classes draw it, this module gives their classes and colors. A look has:
-//   layout      CARDS, ROW (pills) or COLUMN (lines, whose icon alone is drawn over the style)
+//   layout      CARDS, ROW (a line of items) or COLUMN (lines, whose icon alone is drawn over the style)
 //   style       NONE, FILLED, TINT or OUTLINE
 //   border      a light ring around a filled card
 //   radius      the corners of a card in pixels, one value or four joined by '-', top left first then clockwise
@@ -28,9 +28,8 @@
 //   showIcon, iconSize, showName, showDescription, namePosition (INSIDE or BELOW a card)
 //   hoverEffect NONE, LIFT, POP or SHINE, in CARDS and ROW
 //   hAlign, vAlign (START, CENTER or END), listInRow
-//   compact     false for a list made before the looks: its cards keep their size, and its items with no color stay so
 //   defaultColor the color of an item without any, the icon color where the list is (see getSkinIconColor)
-//   mobile      whether a compact list of cards is drawn smaller, below the page's mobile breakpoint (see toMobileLook)
+//   mobile      whether a list of cards is drawn smaller, below the page's mobile breakpoint (see toMobileLook)
 
 export const LAYOUTS = ['CARDS', 'COLUMN', 'ROW'];
 
@@ -60,11 +59,13 @@ export const SUGGESTED_COLORS = {
   gray: '#68768A',
 };
 
+// The suggested colors as color-picker's swatches: four columns of two
+export const SUGGESTED_SWATCHES = [0, 2, 4, 6].map(index => Object.values(SUGGESTED_COLORS).slice(index, index + 2));
+
 const NEW_LOOK = {
   border: true,
   radius: CORNERS.ROUNDED,
   ownColors: true,
-  compact: true,
   listInRow: true,
   hAlign: 'CENTER',
   vAlign: 'CENTER',
@@ -107,7 +108,7 @@ export function getNewLook(layout) {
 
 /**
  * The look a list takes when a layout is picked: the layout's own icon size, names and hover effect, and the style
- * the list last had in that layout. A list made before the looks gets a whole new one, and its own back with its layout.
+ * the list last had in that layout; the other values stay as they are.
  *
  * @param {object} look the current look
  * @param {string} layout the layout picked
@@ -117,14 +118,10 @@ export function getNewLook(layout) {
  */
 export function pickLayout(look, layout, visited = {}, defaults = {}) {
   const previous = visited[layout];
-  if (previous && !previous.compact) {
-    return previous;
-  }
-  const kept = look?.compact ? look : {color: getSolidColor(look?.color) && look.color};
   return {
     ...getNewLook(layout),
     ...defaults,
-    ...kept,
+    ...look,
     ...LAYOUT_LOOKS[layout],
     layout,
     style: previous?.style || LAYOUT_STYLES[layout],
@@ -154,10 +151,10 @@ export function getItemSize(look) {
 /**
  * @param {object} look a look
  * @param {boolean} mobile whether the page is below its mobile breakpoint
- * @returns {object} the look, with smaller cards on a phone when it is a compact list of cards
+ * @returns {object} the look, with smaller cards on a phone when it is a list of cards
  */
 export function toMobileLook(look, mobile) {
-  if (!mobile || look.layout !== 'CARDS' || !look.compact) {
+  if (!mobile || look.layout !== 'CARDS') {
     return look;
   }
   const iconSize = MOBILE_ICON_SIZES[look.iconSize] || Math.max(MOBILE_MIN_ICON_SIZE, look.iconSize - 6);
@@ -202,12 +199,10 @@ export function getHoverRoom(look) {
 /**
  * @param {object} look a look
  * @param {string} ownColor the item's own color, none for an item without any
- * @returns {string} the color the item is drawn with, null for an item of a list made before the looks that has none
+ * @returns {string} the color the item is drawn with: a list read from before the looks has #00000000, no fill
  */
 export function getItemColor(look, ownColor) {
-  const color = look.ownColors && ownColor || look.color;
-  // A card made before the looks is filled only with a color: any other style was picked since
-  return color || (look.compact || look.layout === 'CARDS' && look.style !== 'FILLED' ? look.defaultColor || getBrandingIconColor() : null);
+  return look.ownColors && ownColor || look.color || look.defaultColor || getBrandingIconColor();
 }
 
 /**
@@ -230,14 +225,11 @@ export function getShape(look, ownColor) {
   const color = getItemColor(look, ownColor);
   const solidColor = getSolidColor(color);
   const style = {};
-  // A row made before the looks keeps the corners it had, others are pills
-  if (look.layout !== 'ROW' || !look.compact) {
-    style.borderRadius = look.layout === 'COLUMN' ? `${CORNERS.ROUNDED}px` : getCorners(look.radius).map(corner => `${corner}px`).join(' ');
-  }
+  style.borderRadius = look.layout === 'COLUMN' ? `${CORNERS.ROUNDED}px` : getCorners(look.radius).map(corner => `${corner}px`).join(' ');
   const classes = [];
   if (look.style === 'FILLED' && color) {
     classes.push('look-filled');
-    const [from, to] = getGradient(color, !look.compact && !look.ownColors);
+    const [from, to] = getGradient(color);
     style['--look-from'] = from;
     style['--look-to'] = to;
   } else if (look.style === 'TINT' && solidColor) {
@@ -353,9 +345,9 @@ function parseColor(color) {
 
 // Shaded away from the icon's color only: the icon contrasts with every part at least as much as with the color itself.
 // Flat when mostly transparent, the icon keeping the page's color
-function getGradient(color, flat) {
+function getGradient(color) {
   const rgba = parseColor(color);
-  const readableColor = !flat && getReadableColor(color);
+  const readableColor = getReadableColor(color);
   return [
     readableColor === BLACK ? mixColor(rgba, 255) : color,
     readableColor === WHITE ? mixColor(rgba, 0) : color,
