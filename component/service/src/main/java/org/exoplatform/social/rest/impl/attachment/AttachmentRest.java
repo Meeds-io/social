@@ -551,7 +551,7 @@ public class AttachmentRest implements ResourceContainer {
    * @param e a refusal
    * @return whether it refuses an image property, whose message is one of
    *         {@link AttachmentImagePropertiesUtils}'s message codes: any other
-   *         refusal keeps the status it had
+   *         refusal is left to the endpoint's own handling
    */
   private boolean isImagePropertyRefusal(IllegalArgumentException e) {
     return StringUtils.startsWith(e.getMessage(), AttachmentImagePropertiesUtils.MESSAGE_PREFIX);
