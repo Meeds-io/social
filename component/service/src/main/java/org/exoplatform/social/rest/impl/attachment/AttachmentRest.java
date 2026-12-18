@@ -78,8 +78,6 @@ public class AttachmentRest implements ResourceContainer {
 
   private static final String       ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE     = "attachment.objectNotFound";
 
-  private static final String       ATTACHMENT_INVALID_INPUT_MESSAGE        = "attachment.invalidInput";
-
   private static final String       CONTENT_TYPE_OPTIONS_HEADER             = "X-Content-Type-Options";
 
   private static final String       NO_SNIFF                                = "nosniff";
@@ -198,8 +196,11 @@ public class AttachmentRest implements ResourceContainer {
                 e);
       return Response.status(Status.NOT_FOUND).entity(ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE).type(MediaType.TEXT_PLAIN).build();
     } catch (IllegalArgumentException e) {
-      LOG.debug("Invalid attachments update of user {} {}", currentUserIdentityId, attachmentResource, e);
-      return invalidInputResponse(e);
+      if (!isImagePropertyRefusal(e)) {
+        throw e;
+      }
+      LOG.debug("Invalid image property in the attachments update of user {} {}", currentUserIdentityId, attachmentResource, e);
+      return imagePropertyRefusalResponse(e);
     }
   }
 
@@ -407,8 +408,11 @@ public class AttachmentRest implements ResourceContainer {
     } catch (IllegalAccessException e) {
       return Response.status(Status.UNAUTHORIZED).build();
     } catch (IllegalArgumentException e) {
-      LOG.debug("Invalid attachment creation {}", attachmentResource, e);
-      return invalidInputResponse(e);
+      if (!isImagePropertyRefusal(e)) {
+        return Response.status(Status.INTERNAL_SERVER_ERROR).build();
+      }
+      LOG.debug("Invalid image property in the attachment creation {}", attachmentResource, e);
+      return imagePropertyRefusalResponse(e);
     } catch (Exception e) {
       return Response.status(Status.INTERNAL_SERVER_ERROR).build();
     }
@@ -544,16 +548,17 @@ public class AttachmentRest implements ResourceContainer {
   }
 
   /**
-   * @param e the refusal of an input
-   * @return a 400 response whose body is the refusal's message code when it is
-   *         one of the image properties', a fixed code otherwise, so that an
-   *         engine's message never reaches the response
+   * @param e a refusal
+   * @return whether it refuses an image property, whose message is one of
+   *         {@link AttachmentImagePropertiesUtils}'s message codes: any other
+   *         refusal keeps the status it had
    */
-  private Response invalidInputResponse(IllegalArgumentException e) {
-    String message = StringUtils.startsWith(e.getMessage(), AttachmentImagePropertiesUtils.MESSAGE_PREFIX) ?
-                                                                                                         e.getMessage() :
-                                                                                                         ATTACHMENT_INVALID_INPUT_MESSAGE;
-    return Response.status(Status.BAD_REQUEST).entity(message).type(MediaType.TEXT_PLAIN).build();
+  private boolean isImagePropertyRefusal(IllegalArgumentException e) {
+    return StringUtils.startsWith(e.getMessage(), AttachmentImagePropertiesUtils.MESSAGE_PREFIX);
+  }
+
+  private Response imagePropertyRefusalResponse(IllegalArgumentException e) {
+    return Response.status(Status.BAD_REQUEST).entity(e.getMessage()).type(MediaType.TEXT_PLAIN).build();
   }
 
 }

@@ -22,6 +22,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -137,18 +138,35 @@ public class AttachmentRestTest {
   }
 
   @Test
-  public void testSaveAttachmentsNeverAnswersAnotherRefusalsMessage() throws Exception {
+  public void testSaveAttachmentsLeavesAnotherRefusalAsItWas() throws Exception {
     FileAttachmentResourceList attachmentList = newAttachmentList();
-    when(attachmentService.saveAttachments(attachmentList,
-                                           ConversationState.getCurrent()
-                                                            .getIdentity())).thenThrow(new NumberFormatException("For input string: \"/home/john\""));
+    NumberFormatException refusal = new NumberFormatException("For input string: \"site\"");
+    when(attachmentService.saveAttachments(attachmentList, ConversationState.getCurrent().getIdentity())).thenThrow(refusal);
     try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
       restUtils.when(RestUtils::getCurrentUserIdentityId).thenReturn(1L);
 
-      Response response = attachmentRest.saveAttachments(attachmentList);
+      assertEquals(refusal, assertThrows(NumberFormatException.class, () -> attachmentRest.saveAttachments(attachmentList)));
+    }
+  }
 
-      assertEquals(400, response.getStatus());
-      assertEquals("attachment.invalidInput", response.getEntity());
+  @Test
+  public void testCreateAttachmentLeavesAnotherRefusalAsItWas() throws Exception {
+    FileAttachmentResource attachmentResource = new FileAttachmentResource();
+    attachmentResource.setObjectType(OBJECT_TYPE);
+    attachmentResource.setObjectId(OBJECT_ID);
+    attachmentResource.setFileAttachmentObject(new FileAttachmentObject());
+    Identity identity = ConversationState.getCurrent().getIdentity();
+    when(attachmentService.createAttachment(OBJECT_TYPE,
+                                            OBJECT_ID,
+                                            attachmentResource.getFileAttachmentObject(),
+                                            identity)).thenThrow(new NumberFormatException("For input string: \"site\""));
+    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
+      restUtils.when(RestUtils::getCurrentUserAclIdentity).thenReturn(identity);
+
+      Response response = attachmentRest.createAttachment(attachmentResource);
+
+      assertEquals(500, response.getStatus());
+      assertNull(response.getEntity());
     }
   }
 
