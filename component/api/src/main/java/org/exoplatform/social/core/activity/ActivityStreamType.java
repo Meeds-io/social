@@ -19,5 +19,12 @@
 package org.exoplatform.social.core.activity;
 
 public enum ActivityStreamType {
-  ALL_STREAM, USER_STREAM, USER_FAVORITE_STREAM, MANAGE_SPACES_STREAM, FAVORITE_SPACES_STREAM, UNREAD_SPACES_STREAM, ANY_SPACE_ACTIVITY, PIN_STREAM, SCHEDULED_STREAM
+  ALL_STREAM, USER_STREAM, USER_FAVORITE_STREAM, MANAGE_SPACES_STREAM, FAVORITE_SPACES_STREAM, UNREAD_SPACES_STREAM, ANY_SPACE_ACTIVITY, PIN_STREAM, SCHEDULED_STREAM,
+  /**
+   * The activities of the streams of the spaces that
+   * {@link ActivityFilter#getSpaceIdentityIds()} names, none when it names
+   * none. The viewer does not restrict it: its caller checks each activity's
+   * access for whom it lists it
+   */
+  SPACES_STREAM
 }

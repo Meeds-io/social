@@ -1197,6 +1197,25 @@ public class ActivityManagerImpl implements ActivityManager {
     }
   }
 
+  @Override
+  public boolean isActivityViewDecidedByType(ExoSocialActivity activity) {
+    ActivityTypePlugin activityTypePlugin = activity == null || activity.getType() == null ? null
+                                                                                           : getActivityTypePlugin(activity.getType());
+    if (activityTypePlugin == null) {
+      return false;
+    }
+    try {
+      // The base plugin answers no view: it throws UnsupportedOperationException
+      return activityTypePlugin.getClass()
+                               .getMethod("isActivityViewable",
+                                          ExoSocialActivity.class,
+                                          org.exoplatform.services.security.Identity.class)
+                               .getDeclaringClass() != ActivityTypePlugin.class;
+    } catch (NoSuchMethodException e) {
+      return false;
+    }
+  }
+
   private ActivityTypePlugin getActivityTypePlugin(String type) {
     return activityTypePlugins.containsKey(type) ? activityTypePlugins.get(type) : null;
   }

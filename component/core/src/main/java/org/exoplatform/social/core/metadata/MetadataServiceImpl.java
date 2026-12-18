@@ -446,6 +446,27 @@ public class MetadataServiceImpl implements MetadataService, Startable {
   }
 
   @Override
+  public List<MetadataItem> getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(String metadataName, // NOSONAR
+                                                                                                  String metadataTypeName,
+                                                                                                  String objectType,
+                                                                                                  String propertyKey,
+                                                                                                  String propertyValue,
+                                                                                                  long createdFrom,
+                                                                                                  long createdTo,
+                                                                                                  long offset,
+                                                                                                  long limit) {
+    return this.metadataStorage.getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(metadataName,
+                                                                                                      metadataTypeName,
+                                                                                                      objectType,
+                                                                                                      propertyKey,
+                                                                                                      propertyValue,
+                                                                                                      createdFrom,
+                                                                                                      createdTo,
+                                                                                                      offset,
+                                                                                                      limit);
+  }
+
+  @Override
   public List<MetadataItem> getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(String metadataName,
                                                                                                   String metadataTypeName,
                                                                                                   String objectType,

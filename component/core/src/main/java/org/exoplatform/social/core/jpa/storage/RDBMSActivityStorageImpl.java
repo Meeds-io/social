@@ -622,6 +622,12 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     case SCHEDULED_STREAM:
       streamIdentityIds = configureScheduledStreamFilter(activityFilter, viewerIdentity);
       break;
+    case SPACES_STREAM:
+      streamIdentityIds = configureSpacesStreamFilter(activityFilter);
+      if (streamIdentityIds.isEmpty()) {
+        return Collections.emptyList();
+      }
+      break;
     default:
       throw new UnsupportedOperationException();
     }
@@ -727,6 +733,12 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     case SCHEDULED_STREAM:
       streamIdentityIds = configureScheduledStreamFilter(activityFilter, viewerIdentity);
       break;
+    case SPACES_STREAM:
+      streamIdentityIds = configureSpacesStreamFilter(activityFilter);
+      if (streamIdentityIds.isEmpty()) {
+        return Collections.emptyList();
+      }
+      break;
     default:
       throw new UnsupportedOperationException();
     }
@@ -798,6 +810,12 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
       break;
     case SCHEDULED_STREAM:
       streamIdentityIds = configureScheduledStreamFilter(activityFilter, viewerIdentity);
+      break;
+    case SPACES_STREAM:
+      streamIdentityIds = configureSpacesStreamFilter(activityFilter);
+      if (streamIdentityIds.isEmpty()) {
+        return 0;
+      }
       break;
     default:
       throw new UnsupportedOperationException();
@@ -1254,6 +1272,24 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
   @Override
   public List<String> getScheduledActivityIds(long dueTime, int offset, int limit) {
     return activityDAO.getScheduledActivityIds(dueTime, offset, limit).stream().map(String::valueOf).toList();
+  }
+
+  /**
+   * Makes the DAO read the space streams the filter names as its stream owners,
+   * and nothing else: the single space, user and poster fields would select
+   * another stream
+   *
+   * @return the space identity ids as stream owner ids, empty when the filter
+   *         names none
+   */
+  private List<String> configureSpacesStreamFilter(ActivityFilter activityFilter) {
+    activityFilter.setSpaceIdentityId(0);
+    activityFilter.setUserId(0);
+    activityFilter.setPosterId(0);
+    if (CollectionUtils.isEmpty(activityFilter.getSpaceIdentityIds())) {
+      return Collections.emptyList();
+    }
+    return activityFilter.getSpaceIdentityIds().stream().distinct().map(String::valueOf).toList();
   }
 
   private List<String> configureScheduledStreamFilter(ActivityFilter activityFilter, Identity viewerIdentity) {

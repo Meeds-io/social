@@ -581,6 +581,60 @@ public class MetadataServiceTest extends AbstractCoreTest {
     assertEquals(storedMetadataItem.getId(), metadataItems.get(1).getId());
   }
 
+  /**
+   * The items created in a half-open period, newest first: one created at the
+   * period's start is in it, one created at its end is not, and a page past
+   * the first item holds the next one only
+   */
+  public void testGetMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemPropertyInPeriod() throws Exception {
+    long creatorId = Long.parseLong(johnIdentity.getId());
+    String type = userMetadataType.getName();
+    String name = "testMetadataPeriodName";
+    Map<String, String> properties = new LinkedHashMap<>();
+    properties.put("displayed", String.valueOf(true));
+    List<MetadataItem> created = new java.util.ArrayList<>();
+    for (int i = 0; i < 3; i++) {
+      Thread.sleep(5);
+      created.add(metadataService.createMetadataItem(newMetadataObjectInstance("periodObjectType", "periodObject" + i, null),
+                                                     new MetadataKey(type, name, creatorId),
+                                                     properties,
+                                                     creatorId));
+      Thread.sleep(5);
+    }
+    long second = created.get(1).getCreatedDate();
+    long third = created.get(2).getCreatedDate();
+    List<MetadataItem> items = metadataService.getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(name,
+                                                                                                                     type,
+                                                                                                                     "periodObjectType",
+                                                                                                                     "displayed",
+                                                                                                                     "true",
+                                                                                                                     second,
+                                                                                                                     third,
+                                                                                                                     0,
+                                                                                                                     10);
+    assertEquals(List.of(created.get(1).getId()), items.stream().map(MetadataItem::getId).toList());
+    items = metadataService.getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(name,
+                                                                                                  type,
+                                                                                                  "periodObjectType",
+                                                                                                  "displayed",
+                                                                                                  "true",
+                                                                                                  second,
+                                                                                                  third + 1,
+                                                                                                  0,
+                                                                                                  10);
+    assertEquals(List.of(created.get(2).getId(), created.get(1).getId()), items.stream().map(MetadataItem::getId).toList());
+    items = metadataService.getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(name,
+                                                                                                  type,
+                                                                                                  "periodObjectType",
+                                                                                                  "displayed",
+                                                                                                  "true",
+                                                                                                  created.get(0).getCreatedDate(),
+                                                                                                  third + 1,
+                                                                                                  1,
+                                                                                                  1);
+    assertEquals(List.of(created.get(1).getId()), items.stream().map(MetadataItem::getId).toList());
+  }
+
   public void testGetMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty() throws ObjectAlreadyExistsException {
     long creatorId = Long.parseLong(johnIdentity.getId());
     long audienceId = creatorId;
