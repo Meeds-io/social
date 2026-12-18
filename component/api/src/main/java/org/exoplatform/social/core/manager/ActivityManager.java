@@ -506,6 +506,23 @@ public interface ActivityManager {
   }
 
   /**
+   * Tells whether an activity's type may decide itself who views the
+   * activity: its plugin implements
+   * {@link org.exoplatform.social.core.ActivityTypePlugin#isActivityViewable(ExoSocialActivity, org.exoplatform.services.security.Identity)}.
+   * Such an activity can't be listed to an audience for being in a stream
+   * they can all view. The answer is the plugin's, not the activity's: a
+   * plugin that hands some of its activities back to their stream (it throws
+   * {@link UnsupportedOperationException} for them) still answers true for
+   * them, which leaves them out of such a list, never in it
+   *
+   * @param activity {@link ExoSocialActivity}
+   * @return true when the activity's type plugin implements its own view
+   */
+  default boolean isActivityViewDecidedByType(ExoSocialActivity activity) {
+    return false;
+  }
+
+  /**
    * Return whether an activity is deletable or not
    * 
    * @param activity checked activity

@@ -204,6 +204,30 @@ public class ContentLinkRestTest {
                                          TEST_USER);
   }
 
+  /**
+   * The search reads its offset and its limit from their own parameters, a
+   * limit above the maximum is cut to it and a negative offset read as 0
+   */
+  @Test
+  @SneakyThrows
+  public void searchLinksPagesWithItsOwnParameters() {
+    mockMvc.perform(get("/contentLinks/" + CONTENT_TYPE + "/search?query=photo&offset=20&limit=5").with(testSimpleUser()))
+           .andExpect(status().isOk());
+    verify(contentLinkService).searchLinks(CONTENT_TYPE, "photo", TEST_USER, Locale.ENGLISH, 20, 5);
+
+    mockMvc.perform(get("/contentLinks/" + CONTENT_TYPE + "/search?query=kudos").with(testSimpleUser()))
+           .andExpect(status().isOk());
+    verify(contentLinkService).searchLinks(CONTENT_TYPE, "kudos", TEST_USER, Locale.ENGLISH, 0, 10);
+
+    mockMvc.perform(get("/contentLinks/" + CONTENT_TYPE + "/search?query=team&offset=-3&limit=500").with(testSimpleUser()))
+           .andExpect(status().isOk());
+    verify(contentLinkService).searchLinks(CONTENT_TYPE, "team", TEST_USER, Locale.ENGLISH, 0, 50);
+
+    mockMvc.perform(get("/contentLinks/" + CONTENT_TYPE + "/search?query=news&limit=0").with(testSimpleUser()))
+           .andExpect(status().isOk());
+    verify(contentLinkService).searchLinks(CONTENT_TYPE, "news", TEST_USER, Locale.ENGLISH, 0, 10);
+  }
+
   private RequestPostProcessor testSimpleUser() {
     return user(TEST_USER).password(TEST_PASSWORD)
                           .authorities(new SimpleGrantedAuthority("users"));
