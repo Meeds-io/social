@@ -48,6 +48,8 @@ import org.exoplatform.social.metadata.model.MetadataType;
 
 import jakarta.persistence.Tuple;
 
+import io.meeds.common.TransactionCallbacks;
+
 public class MetadataStorage {
 
   /** Cached for a key that matches no metadata, so its absence is not read again from the database */
@@ -104,7 +106,7 @@ public class MetadataStorage {
     } finally {
       // Removed on failure too: a caller that hits the unique constraint reads
       // the key again and must reach the database
-      this.metadataKeyCache.remove(metadata.key());
+      evictKey(metadata.key());
     }
   }
 
@@ -119,9 +121,9 @@ public class MetadataStorage {
       return fromEntity(metadataEntity);
     } finally {
       this.metadataCache.remove(metadata.getId());
-      this.metadataKeyCache.remove(metadata.key());
+      evictKey(metadata.key());
       if (previousKey != null) {
-        this.metadataKeyCache.remove(previousKey);
+        evictKey(previousKey);
       }
     }
   }
@@ -138,7 +140,7 @@ public class MetadataStorage {
     } finally {
       this.metadataCache.remove(id);
       if (deletedMetadata != null) {
-        this.metadataKeyCache.remove(deletedMetadata.key());
+        evictKey(deletedMetadata.key());
       }
     }
   }
@@ -607,6 +609,21 @@ public class MetadataStorage {
                         .filter(metadataType -> StringUtils.equals(metadataType.getName(), name))
                         .findFirst()
                         .orElse(null);
+  }
+
+  /**
+   * Evicts a key now and again once the current transaction completes: a read
+   * of the key between the write and its commit finds no row, and would keep
+   * that absence cached until its live time ends
+   */
+  private void evictKey(MetadataKey metadataKey) {
+    removeKey(metadataKey);
+    TransactionCallbacks.afterCompletion(() -> removeKey(metadataKey));
+  }
+
+  private void removeKey(MetadataKey metadataKey) {
+    this.metadataKeyFutureCache.removeFuture(metadataKey);
+    this.metadataKeyCache.remove(metadataKey);
   }
 
   public void clearCaches() {
