@@ -35,6 +35,7 @@
           <welcome-message-content
             :settings="settings[device.key]"
             :user="$root.user"
+            :mobile="device.key === 'mobile'"
             heading />
         </v-fade-transition>
       </div>

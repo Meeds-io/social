@@ -35,7 +35,8 @@
           flat>
           <welcome-message-content
             :settings="settings[previewedDevice]"
-            :user="$root.user" />
+            :user="$root.user"
+            :mobile="previewedDevice === 'mobile'" />
         </v-card>
         <div class="text-body font-weight-bold text-start mb-2">{{ $t('welcomeMessage.settings.display') }}</div>
         <setting-option
@@ -49,6 +50,7 @@
           :icon="device.icon"
           :field-id="`welcomeMessage${_uid}-${device.key}`"
           :previewed="previewedDevice === device.key"
+          :mobile="device.key === 'mobile'"
           :class="`welcome-message-${device.key}-options`"
           @preview="previewedDevice = device.key"
           @update="(key, value) => update(device.key, key, value)" />
