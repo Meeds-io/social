@@ -267,6 +267,11 @@ public class HiddenApplicationServiceImplTest {
     assertEquals("Digital Workplace", first.getSiteLabel());
     verify(settingService).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":removedWindow");
     verify(settingService).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":deletedPage");
+    // A window its plugin no longer finds, in a layout for instance, goes with its choice
+    verify(settingService).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":deleted");
+    // Hiding turned off keeps the choice, and an uninstalled type may come back
+    verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":notAllowed");
+    verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, "uninstalled:window");
     verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":notViewable");
     verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":first");
   }

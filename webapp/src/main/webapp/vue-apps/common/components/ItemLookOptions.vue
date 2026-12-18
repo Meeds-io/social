@@ -63,6 +63,7 @@
           @input="update({ownColors: $event === 'OWN'})" />
         <color-picker
           :value="pickerColor"
+          :swatches="swatches"
           :placeholder="colorPlaceholder"
           :disabled="disabled"
           :aria-label="$t('itemLook.colors.swatch')"
@@ -157,7 +158,7 @@
   </div>
 </template>
 <script>
-import {CORNERS, HOVER_EFFECTS, ICON_SIZES, MAX_ICON_SIZE, MAX_RADIUS, MIN_ICON_SIZE, STYLES, getCorners, getItemColor, getSkinIconColor, isCircle, isNameBelow, withAlpha} from '../js/ItemLook.js';
+import {CORNERS, HOVER_EFFECTS, ICON_SIZES, MAX_ICON_SIZE, MAX_RADIUS, MIN_ICON_SIZE, STYLES, SUGGESTED_SWATCHES, getCorners, getItemColor, getSkinIconColor, isCircle, isNameBelow, withAlpha} from '../js/ItemLook.js';
 
 // The radius input of the styling inputs, which only editors need: its module loads when custom corners are picked
 const stylingRadiusInput = () => new Promise((resolve, reject) => window.require(['SHARED/stylingInputs'], () => {
@@ -196,6 +197,7 @@ export default {
   },
   data: () => ({
     styles: STYLES,
+    swatches: SUGGESTED_SWATCHES,
     hoverEffects: HOVER_EFFECTS,
     cornerChoices: [...Object.keys(CORNERS), 'CUSTOM'],
     iconSizeChoices: ['OFF', ...Object.keys(ICON_SIZES), 'CUSTOM'],

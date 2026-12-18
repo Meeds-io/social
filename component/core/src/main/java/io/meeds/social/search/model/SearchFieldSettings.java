@@ -93,18 +93,26 @@ public class SearchFieldSettings {
   /**
    * An editor is shown only the selected spaces they are a member of: the other
    * stored ones stay selected, in their place, the chosen ones filling the
-   * places of the editor's spaces
+   * places of the editor's spaces. A stored space in neither list, deleted
+   * since, is dropped.
    *
    * @param storedSpaceIds spaces selected before the change
    * @param memberSpaceIds those of them the editor is a member of
+   * @param otherSpaceIds those of them that exist and the editor is not a
+   *          member of
    * @throws IllegalArgumentException when the spaces would be more than
    *           {@link #MAX_FILTER_VALUES}
    */
-  public void keepOtherSpaces(List<Long> storedSpaceIds, Collection<Long> memberSpaceIds) {
+  public void keepOtherSpaces(List<Long> storedSpaceIds, Collection<Long> memberSpaceIds, Collection<Long> otherSpaceIds) {
     Iterator<Long> chosen = spaceIds.iterator();
     List<Long> kept = new ArrayList<>();
     for (Long id : storedSpaceIds) {
-      Long keptId = memberSpaceIds.contains(id) ? nextNotIn(chosen, kept) : id;
+      Long keptId = null;
+      if (memberSpaceIds.contains(id)) {
+        keptId = nextNotIn(chosen, kept);
+      } else if (otherSpaceIds.contains(id)) {
+        keptId = id;
+      }
       if (keptId != null && !kept.contains(keptId)) {
         kept.add(keptId);
       }

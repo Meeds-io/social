@@ -93,11 +93,15 @@ public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlu
       return null;
     }
     Portlet preferences = getWindowPreferences(setting);
+    if (preferences == null) {
+      // Its setting outlives a window removed from the layout it records
+      return null;
+    }
     return new HiddenApplication(getApplicationType(),
                                  name,
                                  getTitle(language),
                                  isLayoutWindow(setting) ? null : setting.getPageReference(),
-                                 preferences != null && isHidingAllowed(preferences.getValue(SETTINGS_PREFERENCE)));
+                                 isHidingAllowed(preferences.getValue(SETTINGS_PREFERENCE)));
   }
 
   @Override
