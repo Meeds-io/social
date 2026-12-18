@@ -502,6 +502,34 @@ public interface MetadataService {
   }
 
   /**
+   * Retrieves the Metadata items attached to a given {@link Metadata} name,
+   * type, {@link MetadataItem} object type and {@link MetadataItem} property,
+   * created in a half-open period, newest first
+   *
+   * @param metadataName {@link Metadata} name
+   * @param metadataTypeName {@link Metadata} type name
+   * @param objectType {@link MetadataItem} object type
+   * @param propertyKey {@link MetadataItem} property key
+   * @param propertyValue {@link MetadataItem} property value
+   * @param createdFrom the period's start, included, in milliseconds since the epoch
+   * @param createdTo the period's end, excluded, in milliseconds since the epoch
+   * @param offset offset of items to retrieve
+   * @param limit limit of items to retrieve
+   * @return {@link List} of linked {@link MetadataItem}
+   */
+  default List<MetadataItem> getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(String metadataName, // NOSONAR
+                                                                                                   String metadataTypeName,
+                                                                                                   String objectType,
+                                                                                                   String propertyKey,
+                                                                                                   String propertyValue,
+                                                                                                   long createdFrom,
+                                                                                                   long createdTo,
+                                                                                                   long offset,
+                                                                                                   long limit) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
    * Retrieves the Metadata item attached to a given {@link Metadata} name,
    * type, {@link MetadataItem} object type and {@link MetadataItem} property
    *

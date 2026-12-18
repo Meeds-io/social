@@ -266,6 +266,34 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
     return query.getResultList();
   }
 
+  public List<MetadataItemEntity> getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(String metadataName, // NOSONAR
+                                                                                                        long metadataType,
+                                                                                                        String objectType,
+                                                                                                        String propertyKey,
+                                                                                                        String propertyValue,
+                                                                                                        long createdFrom,
+                                                                                                        long createdTo,
+                                                                                                        long offset,
+                                                                                                        long limit) {
+    TypedQuery<MetadataItemEntity> query =
+                                         getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemPropertyAndCreatedDate",
+                                                                             MetadataItemEntity.class);
+    query.setParameter(METADATA_TYPE_PARAM, metadataType);
+    query.setParameter(METADATA_NAME_PARAM, metadataName);
+    query.setParameter(OBJECT_TYPE_PARAM, objectType);
+    query.setParameter(PROPERTY_KEY_PARAM, propertyKey);
+    query.setParameter(PROPERTY_VALUE_PARAM, propertyValue);
+    query.setParameter("createdFrom", new java.util.Date(createdFrom));
+    query.setParameter("createdTo", new java.util.Date(createdTo));
+    if (offset > 0) {
+      query.setFirstResult((int) offset);
+    }
+    if (limit > 0) {
+      query.setMaxResults((int) limit);
+    }
+    return query.getResultList();
+  }
+
   public List<MetadataItemEntity> getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(String metadataName,
                                                                                                         long metadataType,
                                                                                                         String objectType,

@@ -1226,6 +1226,217 @@ public class ActivityManagerTest extends AbstractCoreTest {
                  activityManager.getActivitiesByFilterWithListAccess(johnIdentity, activityFilter).loadIdsAsList(0, 10));
   }
 
+  /**
+   * The spaces stream lists the activities of the spaces its filter names, and
+   * nothing for a filter that names none, whatever single space it carries, as
+   * the activities REST sets it from its own parameter
+   */
+  @SneakyThrows
+  public void testSpacesStreamListsTheNamedSpacesOnly() {
+    Space space1 = createSpace("spaceTestSpacesStream1", "john");
+    Space space2 = createSpace("spaceTestSpacesStream2", "john");
+    Space space3 = createSpace("spaceTestSpacesStream3", "john");
+    deleteSpaceAutomaticActivities(space1);
+    deleteSpaceAutomaticActivities(space2);
+    deleteSpaceAutomaticActivities(space3);
+    Identity spaceIdentity1 = identityManager.getOrCreateSpaceIdentity(space1.getPrettyName());
+    Identity spaceIdentity2 = identityManager.getOrCreateSpaceIdentity(space2.getPrettyName());
+    Identity spaceIdentity3 = identityManager.getOrCreateSpaceIdentity(space3.getPrettyName());
+    ExoSocialActivity activity1 = saveSpaceActivity(spaceIdentity1, null);
+    ExoSocialActivity activity2 = saveSpaceActivity(spaceIdentity2, null);
+    saveSpaceActivity(spaceIdentity3, null);
+
+    ActivityFilter activityFilter = new ActivityFilter();
+    activityFilter.setStreamType(ActivityStreamType.SPACES_STREAM);
+    activityFilter.setSpaceIdentityIds(List.of(Long.parseLong(spaceIdentity1.getId()), Long.parseLong(spaceIdentity2.getId())));
+    activityFilter.setOrderByPosted(true);
+    RealtimeListAccess<ExoSocialActivity> listAccess = activityManager.getActivitiesByFilterWithListAccess(maryIdentity,
+                                                                                                         activityFilter);
+    assertEquals(List.of(activity2.getId(), activity1.getId()), listAccess.loadIdsAsList(0, 10));
+    assertEquals(2, listAccess.getSize());
+    assertEquals(List.of(activity2.getId(), activity1.getId()),
+                 listAccess.loadAsList(0, 10).stream().map(ExoSocialActivity::getId).toList());
+
+    // A single space set beside them, as the activities REST does from its
+    // own parameter, selects no other stream
+    activityFilter.setSpaceIdentityId(Long.parseLong(spaceIdentity3.getId()));
+    assertEquals(List.of(activity2.getId(), activity1.getId()),
+                 activityManager.getActivitiesByFilterWithListAccess(johnIdentity, activityFilter).loadIdsAsList(0, 10));
+    activityFilter.setSpaceIdentityId(Long.parseLong(spaceIdentity3.getId()));
+    assertEquals(2, activityManager.getActivitiesByFilterWithListAccess(johnIdentity, activityFilter).getSize());
+
+    ActivityFilter noSpaceFilter = new ActivityFilter();
+    noSpaceFilter.setStreamType(ActivityStreamType.SPACES_STREAM);
+    noSpaceFilter.setSpaceIdentityId(Long.parseLong(spaceIdentity3.getId()));
+    listAccess = activityManager.getActivitiesByFilterWithListAccess(johnIdentity, noSpaceFilter);
+    assertEquals(Collections.emptyList(), listAccess.loadIdsAsList(0, 10));
+    assertEquals(0, listAccess.getSize());
+    assertEquals(Collections.emptyList(), listAccess.loadAsList(0, 10));
+  }
+
+  /**
+   * The posted period is half-open: an activity posted at its start is in it,
+   * one posted at its end is not. The same filter shape asked with another
+   * bound value gets that value
+   */
+  @SneakyThrows
+  public void testSpacesStreamPostedPeriodIsHalfOpen() {
+    Space space = createSpace("spaceTestPostedPeriod", "john");
+    deleteSpaceAutomaticActivities(space);
+    Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+    ExoSocialActivity first = saveSpaceActivity(spaceIdentity, null);
+    ExoSocialActivity second = saveSpaceActivity(spaceIdentity, null);
+    ExoSocialActivity third = saveSpaceActivity(spaceIdentity, null);
+    long secondPosted = activityManager.getActivity(second.getId()).getPostedTime();
+    long thirdPosted = activityManager.getActivity(third.getId()).getPostedTime();
+
+    ActivityFilter activityFilter = spacesStreamFilter(spaceIdentity);
+    activityFilter.setPostedFrom(secondPosted);
+    assertEquals(List.of(third.getId(), second.getId()), loadIds(activityFilter));
+    assertEquals(2, activityManager.getActivitiesByFilterWithListAccess(johnIdentity, activityFilter).getSize());
+    activityFilter.setPostedFrom(thirdPosted);
+    assertEquals(List.of(third.getId()), loadIds(activityFilter));
+
+    activityFilter = spacesStreamFilter(spaceIdentity);
+    activityFilter.setPostedTo(secondPosted);
+    assertEquals(List.of(first.getId()), loadIds(activityFilter));
+    assertEquals(1, activityManager.getActivitiesByFilterWithListAccess(johnIdentity, activityFilter).getSize());
+    activityFilter.setPostedTo(thirdPosted);
+    assertEquals(List.of(second.getId(), first.getId()), loadIds(activityFilter));
+
+    activityFilter = spacesStreamFilter(spaceIdentity);
+    activityFilter.setPostedFrom(secondPosted);
+    activityFilter.setPostedTo(thirdPosted);
+    assertEquals(List.of(second.getId()), loadIds(activityFilter));
+    assertEquals(1, activityManager.getActivitiesByFilterWithListAccess(johnIdentity, activityFilter).getSize());
+  }
+
+  /**
+   * Types in and types out, an activity with no type counting as none of the
+   * excluded ones, each asked after the same filter without it
+   */
+  @SneakyThrows
+  public void testSpacesStreamFiltersByType() {
+    Space space = createSpace("spaceTestStreamTypes", "john");
+    deleteSpaceAutomaticActivities(space);
+    Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+    ExoSocialActivity untyped = saveSpaceActivity(spaceIdentity, null);
+    ExoSocialActivity link = saveSpaceActivity(spaceIdentity, "LINK_ACTIVITY");
+    ExoSocialActivity other = saveSpaceActivity(spaceIdentity, "activityListTestType");
+
+    ActivityFilter activityFilter = spacesStreamFilter(spaceIdentity);
+    assertEquals(List.of(other.getId(), link.getId(), untyped.getId()), loadIds(activityFilter));
+
+    activityFilter.setActivityTypes(List.of("activityListTestType"));
+    assertEquals(List.of(other.getId()), loadIds(activityFilter));
+    assertEquals(1, activityManager.getActivitiesByFilterWithListAccess(johnIdentity, activityFilter).getSize());
+    activityFilter.setActivityTypes(List.of("LINK_ACTIVITY", "activityListTestType"));
+    assertEquals(List.of(other.getId(), link.getId()), loadIds(activityFilter));
+
+    activityFilter = spacesStreamFilter(spaceIdentity);
+    activityFilter.setExcludedActivityTypes(List.of("activityListTestType"));
+    assertEquals(List.of(link.getId(), untyped.getId()), loadIds(activityFilter));
+    assertEquals(2, activityManager.getActivitiesByFilterWithListAccess(johnIdentity, activityFilter).getSize());
+    activityFilter.setExcludedActivityTypes(List.of("LINK_ACTIVITY"));
+    assertEquals(List.of(other.getId(), untyped.getId()), loadIds(activityFilter));
+  }
+
+  /**
+   * The posts of a list without articles, for a period, with included and
+   * excluded categories, in posted order, as asked with no viewer: the query
+   * runs with the posted order, the period and both category joins, and the
+   * same shape asked with another category gets that category.
+   * HSQLDB runs the query text only: its index use and plan on MySQL and
+   * PostgreSQL are not covered here
+   */
+  @SneakyThrows
+  public void testSpacesStreamFiltersPostsByCategoryWithoutViewer() {
+    Space space = createSpace("spaceTestStreamCategories", "john");
+    deleteSpaceAutomaticActivities(space);
+    Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+    ExoSocialActivity events = saveSpaceActivity(spaceIdentity, null, List.of(101L));
+    ExoSocialActivity eventsAndProduct = saveSpaceActivity(spaceIdentity, "LINK_ACTIVITY", List.of(101L, 102L));
+    ExoSocialActivity product = saveSpaceActivity(spaceIdentity, null, List.of(102L));
+    saveSpaceActivity(spaceIdentity, "news", List.of(101L));
+
+    ActivityFilter activityFilter = spacesStreamFilter(spaceIdentity);
+    // The period content always sets, which shapes the query name too
+    activityFilter.setPostedFrom(activityManager.getActivity(events.getId()).getPostedTime());
+    activityFilter.setPostedTo(System.currentTimeMillis() + 60000);
+    activityFilter.setExcludedActivityTypes(List.of("news"));
+    activityFilter.setCategoryIds(new ArrayList<>(List.of(101L)));
+    activityFilter.setExcludedCategoryIds(new ArrayList<>(List.of(102L)));
+    RealtimeListAccess<ExoSocialActivity> listAccess = activityManager.getActivitiesByFilterWithListAccess(null, activityFilter);
+    assertEquals(List.of(events.getId()), listAccess.loadIdsAsList(0, 10));
+    assertEquals(1, listAccess.getSize());
+
+    activityFilter.setCategoryIds(new ArrayList<>(List.of(102L)));
+    activityFilter.setExcludedCategoryIds(new ArrayList<>(List.of(101L)));
+    listAccess = activityManager.getActivitiesByFilterWithListAccess(null, activityFilter);
+    assertEquals(List.of(product.getId()), listAccess.loadIdsAsList(0, 10));
+    assertEquals(1, listAccess.getSize());
+
+    activityFilter.setCategoryIds(new ArrayList<>(List.of(101L, 102L)));
+    activityFilter.setExcludedCategoryIds(null);
+    listAccess = activityManager.getActivitiesByFilterWithListAccess(null, activityFilter);
+    assertEquals(List.of(product.getId(), eventsAndProduct.getId(), events.getId()), listAccess.loadIdsAsList(0, 10));
+  }
+
+  /**
+   * The posted order keeps an activity in its posted place when a comment
+   * moves it up its stream, and the same filter asked again without it gets
+   * the stream order back: the order is part of the query name. HSQLDB runs
+   * the query text only: its index use and plan on MySQL and PostgreSQL are
+   * not covered here
+   */
+  @SneakyThrows
+  public void testSpacesStreamOrdersByPostedOnlyWhenAsked() {
+    Space space = createSpace("spaceTestPostedOrder", "john");
+    deleteSpaceAutomaticActivities(space);
+    Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+    ExoSocialActivity older = saveSpaceActivity(spaceIdentity, null);
+    ExoSocialActivity newer = saveSpaceActivity(spaceIdentity, null);
+    ExoSocialActivity comment = new ExoSocialActivityImpl();
+    comment.setTitle("comment moving the older activity up");
+    comment.setUserId(johnIdentity.getId());
+    activityManager.saveComment(older, comment);
+
+    ActivityFilter activityFilter = spacesStreamFilter(spaceIdentity);
+    activityFilter.setOrderByPosted(false);
+    assertEquals(List.of(older.getId(), newer.getId()), loadIds(activityFilter));
+    activityFilter.setOrderByPosted(true);
+    assertEquals(List.of(newer.getId(), older.getId()), loadIds(activityFilter));
+    assertEquals(2, activityManager.getActivitiesByFilterWithListAccess(johnIdentity, activityFilter).getSize());
+    activityFilter.setOrderByPosted(false);
+    assertEquals(List.of(older.getId(), newer.getId()), loadIds(activityFilter));
+  }
+
+  /**
+   * An activity whose type decides its own view is told apart from one whose
+   * type plugin answers no view, and from one with no type plugin
+   */
+  public void testIsActivityViewDecidedByType() {
+    activityManager.addActivityTypePlugin(new ActivityTypePlugin(activityTypeParams("activityListOwnViewType")) {
+      @Override
+      public boolean isActivityViewable(ExoSocialActivity activity, org.exoplatform.services.security.Identity userAclIdentity) {
+        return false;
+      }
+    });
+    activityManager.addActivityTypePlugin(new ActivityTypePlugin(activityTypeParams("activityListNoViewType")));
+    ExoSocialActivity ownView = new ExoSocialActivityImpl();
+    ownView.setType("activityListOwnViewType");
+    ExoSocialActivity noView = new ExoSocialActivityImpl();
+    noView.setType("activityListNoViewType");
+    ExoSocialActivity untyped = new ExoSocialActivityImpl();
+    ExoSocialActivity unregistered = new ExoSocialActivityImpl();
+    unregistered.setType("activityListUnregisteredType");
+    assertTrue(activityManager.isActivityViewDecidedByType(ownView));
+    assertFalse(activityManager.isActivityViewDecidedByType(noView));
+    assertFalse(activityManager.isActivityViewDecidedByType(untyped));
+    assertFalse(activityManager.isActivityViewDecidedByType(unregistered));
+    assertFalse(activityManager.isActivityViewDecidedByType(null));
+  }
+
   @SneakyThrows
   public void testLoadSpaceActivities() {
     String activityTitle = "activity title";
@@ -3940,6 +4151,64 @@ public class ActivityManagerTest extends AbstractCoreTest {
       identityManager.updateIdentity(identity);
     }
     return identityManager.getOrCreateUserIdentity(username);
+  }
+
+  private org.exoplatform.container.xml.InitParams activityTypeParams(String type) {
+    org.exoplatform.container.xml.InitParams params = new org.exoplatform.container.xml.InitParams();
+    org.exoplatform.container.xml.ValueParam typeParam = new org.exoplatform.container.xml.ValueParam();
+    typeParam.setName("type");
+    typeParam.setValue(type);
+    params.addParameter(typeParam);
+    return params;
+  }
+
+  private ExoSocialActivity saveSpaceActivity(Identity spaceIdentity, String type, List<Long> categoryIds) {
+    waitForNextMillisecond();
+    ExoSocialActivity activity = new ExoSocialActivityImpl();
+    activity.setTitle("activity of type " + type);
+    activity.setUserId(johnIdentity.getId());
+    activity.setType(type);
+    activity.setCategoryIds(categoryIds);
+    activityManager.saveActivityNoReturn(spaceIdentity, activity);
+    waitForNextMillisecond();
+    return activity;
+  }
+
+  private ExoSocialActivity saveSpaceActivity(Identity spaceIdentity, String type) {
+    // Posted dates a millisecond apart at least: the bounds and orders the
+    // tests assert are on that date
+    waitForNextMillisecond();
+    ExoSocialActivity activity = new ExoSocialActivityImpl();
+    activity.setTitle("activity of type " + type);
+    activity.setUserId(johnIdentity.getId());
+    activity.setType(type);
+    activityManager.saveActivityNoReturn(spaceIdentity, activity);
+    waitForNextMillisecond();
+    return activity;
+  }
+
+  /**
+   * Spins until the clock reads a later millisecond, so that saves on each side
+   * of it get different dates
+   */
+  private static void waitForNextMillisecond() {
+    long now = System.currentTimeMillis();
+    while (System.currentTimeMillis() == now) {
+      Thread.onSpinWait();
+    }
+  }
+
+  private ActivityFilter spacesStreamFilter(Identity spaceIdentity) {
+    ActivityFilter activityFilter = new ActivityFilter();
+    activityFilter.setStreamType(ActivityStreamType.SPACES_STREAM);
+    activityFilter.setSpaceIdentityIds(List.of(Long.parseLong(spaceIdentity.getId())));
+    activityFilter.setOrderByPosted(true);
+    return activityFilter;
+  }
+
+  @SneakyThrows
+  private List<String> loadIds(ActivityFilter activityFilter) {
+    return activityManager.getActivitiesByFilterWithListAccess(johnIdentity, activityFilter).loadIdsAsList(0, 10);
   }
 
   private void deleteSpaceAutomaticActivities(Space space) {
