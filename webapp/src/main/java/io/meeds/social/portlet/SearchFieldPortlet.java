@@ -103,7 +103,6 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
     } catch (IllegalArgumentException e) {
       throw new PortletException("Settings refused", e);
     }
-    saveHidingAllowed(preferences, name, settings.getAllowHiding());
     preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(settings));
     preferences.store();
   }

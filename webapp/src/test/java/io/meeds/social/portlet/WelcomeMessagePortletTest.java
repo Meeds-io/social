@@ -22,15 +22,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
@@ -48,7 +45,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -60,7 +56,6 @@ import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.webui.Utils;
 
-import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.service.CMSService;
 import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.hidden.service.HiddenApplicationService;
@@ -72,7 +67,6 @@ class WelcomeMessagePortletTest {
 
   private static final String               TYPE     = "welcomeMessage";
 
-  private static final String               DUPLICATE_NAME = "Untitled-12-site-copy";
 
   private static final String               NAME     = "window";
 
@@ -144,9 +138,8 @@ class WelcomeMessagePortletTest {
   }
 
   @Test
-  void shouldSaveTheSettingsAndKeepTheNameWhenTheHidingIsUnchanged() throws Exception {
+  void shouldSaveTheSettingsAndKeepTheName() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
-    when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
     when(request.getParameter("settings")).thenReturn(SETTINGS);
 
     portlet.processAction(request, response);
@@ -157,23 +150,18 @@ class WelcomeMessagePortletTest {
     verifyNoInteractions(hiddenApplicationService);
   }
 
+  /** Allow hiding lives in the settings preference alone: the window keeps its name, and its users' choices */
   @Test
-  void shouldKeepTheChoicesOfTheLiveWindowWhenADraftChangesTheHiding() throws Exception {
+  void shouldChangeTheHidingInTheSettingsAlone() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
-    when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, "portal::site::page", 5));
-    when(windowKindService.generateSettingNameLike(NAME)).thenReturn(DUPLICATE_NAME);
-    when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
     when(request.getParameter("settings")).thenReturn("{\"allowHiding\": false}");
 
     portlet.processAction(request, response);
 
-    ArgumentCaptor<String> name = ArgumentCaptor.forClass(String.class);
-    verify(preferences).setValue(eq("name"), name.capture());
-    assertEquals(DUPLICATE_NAME, name.getValue());
-    verify(cmsService).saveSettingName(TYPE, name.getValue(), "portal::site::page", 5, 1);
-    verify(hiddenApplicationService).setHideAllowed(TYPE, name.getValue(), false);
-    verifyNoMoreInteractions(hiddenApplicationService);
+    verify(preferences, never()).setValue(eq("name"), any());
+    verify(preferences).setValue("settings", JsonUtils.toJsonString(WelcomeMessageSettings.parse("{\"allowHiding\": false}")));
     verify(preferences).store();
+    verifyNoInteractions(hiddenApplicationService);
   }
 
   @Test
@@ -189,18 +177,6 @@ class WelcomeMessagePortletTest {
     assertEquals("{\"name\":\"window\",\"settings\":" + JsonUtils.toJsonString(WelcomeMessageSettings.parse(settings)) + "}",
                  answer.toString(StandardCharsets.UTF_8));
     assertTrue(answer.toString(StandardCharsets.UTF_8).contains("\u00e9t\u00e9 \uD83D\uDC4B"));
-  }
-
-  @Test
-  void shouldNotSaveTheSettingsWhenTheHidingIsNotSaved() throws Exception {
-    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
-    when(windowKindService.generateSettingNameLike(NAME)).thenReturn(DUPLICATE_NAME);
-    when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, "portal::site::page", 5));
-    when(request.getParameter("settings")).thenReturn(SETTINGS);
-    doThrow(new IllegalStateException()).when(hiddenApplicationService).setHideAllowed(any(), any(), anyBoolean());
-
-    assertThrows(IllegalStateException.class, () -> portlet.processAction(request, response));
-    verify(preferences, never()).store();
   }
 
   @Test

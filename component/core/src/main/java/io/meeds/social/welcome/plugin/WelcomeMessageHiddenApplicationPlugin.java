@@ -21,6 +21,7 @@ package io.meeds.social.welcome.plugin;
 import org.springframework.stereotype.Service;
 
 import io.meeds.social.hidden.plugin.CMSHiddenApplicationPlugin;
+import io.meeds.social.welcome.model.WelcomeMessageSettings;
 
 /**
  * Lets each user hide a Welcome Message window whose editor allowed it
@@ -48,6 +49,15 @@ public class WelcomeMessageHiddenApplicationPlugin extends CMSHiddenApplicationP
   @Override
   protected String getTitleKey() {
     return TITLE_KEY;
+  }
+
+  @Override
+  protected boolean isHidingAllowed(String settings) {
+    try {
+      return WelcomeMessageSettings.parse(settings).getAllowHiding();
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
   }
 
 }
