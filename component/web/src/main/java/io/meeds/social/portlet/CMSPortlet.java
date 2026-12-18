@@ -36,13 +36,18 @@ import org.apache.commons.lang3.StringUtils;
 import org.exoplatform.commons.ObjectAlreadyExistsException;
 import org.exoplatform.commons.api.portlet.GenericDispatchedViewPortlet;
 import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.portal.application.PortalRequestContext;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ApplicationState;
+import org.exoplatform.portal.config.model.PortalConfig;
+import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.portal.webui.application.UIPortlet;
+import org.exoplatform.portal.webui.page.UIPage;
+import org.exoplatform.portal.webui.portal.UIPortal;
 import org.exoplatform.portal.webui.util.Util;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
@@ -54,7 +59,9 @@ import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.webui.Utils;
 
 import io.meeds.social.cms.model.CMSSetting;
+import io.meeds.social.cms.model.WindowKind;
 import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.cms.service.WindowKindService;
 
 public class CMSPortlet extends GenericDispatchedViewPortlet {
 
@@ -73,6 +80,8 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
   protected String                          contentType;
 
   private CMSService                        cmsService;
+
+  private WindowKindService                 windowKindService;
 
   @Override
   public void init(PortletConfig config) throws PortletException {
@@ -99,6 +108,10 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
    * @param spaceId Space where the page is displayed
    */
   protected void saveSettingName(String name, String pageReference, long spaceId) {
+    storeSettingName(name, pageReference, spaceId);
+  }
+
+  private void storeSettingName(String name, String pageReference, long spaceId) {
     String identityId = Utils.getViewerIdentityId();
     long stamp = -1;
     try {
@@ -158,9 +171,108 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
     if (setting == null) {
       throw new IllegalStateException(String.format("CMS Setting %s/%s doesn't exist", contentType, name));
     }
-    String newName = generateRandomId();
-    saveSettingName(newName, setting.getPageReference(), setting.getSpaceId());
+    String newName = generateDuplicateName(name);
+    // As recorded for the current setting, not decided again from where the window renders
+    storeSettingName(newName, setting.getPageReference(), setting.getSpaceId());
     return newName;
+  }
+
+  /**
+   * @param name Setting Name of the window that gets a duplicate
+   * @return a new setting name for the duplicate, kind of window included
+   */
+  protected String generateDuplicateName(String name) {
+    return generateRandomId();
+  }
+
+  /**
+   * @param uiPortlet the rendered window
+   * @return where a window is placed: a page window has a page ancestor, a
+   *         site-layout window a site one only, a shared-layout window neither
+   */
+  protected WindowKind getWindowKind(UIPortlet uiPortlet) {
+    UIPage uiPage = uiPortlet.getAncestorOfType(UIPage.class);
+    if (uiPage != null) {
+      return getWindowKindService().getSectionTemplateId(uiPage.getPageId()) > 0 ? WindowKind.SECTION_TEMPLATE_DRAFT :
+                                                                                 WindowKind.PAGE;
+    } else if (uiPortlet.getAncestorOfType(UIPortal.class) != null) {
+      return WindowKind.SITE_LAYOUT;
+    } else {
+      return WindowKind.SHARED_LAYOUT;
+    }
+  }
+
+  /**
+   * @param uiPortlet the rendered window, with a storage id
+   * @return a new setting name for the window, marked for its kind, that no
+   *         setting holds yet
+   */
+  protected String generateKindSettingName(UIPortlet uiPortlet) {
+    WindowKindService windowKindService = getWindowKindService();
+    WindowKind windowKind = getWindowKind(uiPortlet);
+    long sectionTemplateId = windowKind == WindowKind.SECTION_TEMPLATE_DRAFT ?
+                                                                             windowKindService.getSectionTemplateId(uiPortlet.getAncestorOfType(UIPage.class)
+                                                                                                                             .getPageId()) :
+                                                                             0;
+    String name;
+    do {
+      name = sectionTemplateId > 0 ?
+                                   windowKindService.generateSectionTemplateDraftSettingName(uiPortlet.getStorageId(),
+                                                                                             sectionTemplateId) :
+                                   windowKindService.generateSettingName(uiPortlet.getStorageId(), windowKind);
+    } while (isSettingNameExists(name));
+    return name;
+  }
+
+  /**
+   * @param name Setting Name of the rendered window
+   * @param pageReference the page the window is rendered on, as CMSPortlet
+   *          records it
+   * @param uiPortlet the rendered window, null when unknown
+   * @return the page reference the window's setting records: the shared-layout
+   *         reference for a shared-layout window, the draft page itself for a
+   *         section-template draft window, the rendered page's name on the
+   *         site whose layout holds a site-layout window, else the rendered
+   *         page
+   */
+  protected String getKindPageReference(String name, String pageReference, UIPortlet uiPortlet) {
+    WindowKind windowKind = uiPortlet == null ? null : getWindowKind(uiPortlet);
+    if (windowKind == WindowKind.SHARED_LAYOUT) {
+      return WindowKindService.SHARED_LAYOUT_REFERENCE;
+    } else if (windowKind == WindowKind.SECTION_TEMPLATE_DRAFT) {
+      // The draft page itself, which CMSPortlet would cut at _draft_ into
+      // global::section: its name tells the template and the administrator
+      return uiPortlet.getAncestorOfType(UIPage.class).getPageId();
+    } else {
+      return getWindowKindService().getSettingPageReference(name, pageReference, getLayoutSiteKey());
+    }
+  }
+
+  /**
+   * @return the site whose layout holds the site-layout windows of the
+   *         request: portal renders a displayed site with the meta portal's
+   *         layout, any other site with its own
+   */
+  protected SiteKey getLayoutSiteKey() {
+    PortalRequestContext requestContext = Util.getPortalRequestContext();
+    if (requestContext == null) {
+      return null;
+    }
+    PortalConfig portalConfig = requestContext.getPortalConfig();
+    return portalConfig != null && portalConfig.isDisplayed() ? SiteKey.portal(requestContext.getMetaPortal()) :
+                                                              requestContext.getSiteKey();
+  }
+
+  protected boolean isDraftSite() {
+    PortalRequestContext requestContext = Util.getPortalRequestContext();
+    return requestContext != null && requestContext.isDraftSite();
+  }
+
+  protected WindowKindService getWindowKindService() {
+    if (windowKindService == null) {
+      windowKindService = ExoContainerContext.getService(WindowKindService.class);
+    }
+    return windowKindService;
   }
 
   protected void setViewRequestAttributes(String name, RenderRequest request, RenderResponse response) {

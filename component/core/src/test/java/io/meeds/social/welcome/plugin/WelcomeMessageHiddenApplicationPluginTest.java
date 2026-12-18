@@ -52,9 +52,11 @@ import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.services.resources.ResourceBundleService;
 import org.exoplatform.services.security.Identity;
+import org.exoplatform.services.security.IdentityConstants;
 
 import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.cms.utils.PageContentBlockUtils;
 import io.meeds.social.hidden.model.HiddenApplication;
 import io.meeds.social.hidden.service.HiddenApplicationService;
@@ -191,6 +193,19 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     layout.setId(name);
     site.setPortalLayout(layout);
     return site;
+  }
+
+  @Test
+  public void shouldShowAWindowOfTheSharedLayoutToEveryNamedUserWithNoPage() {
+    when(cmsService.getSetting(TYPE, NAME)).thenReturn(setting);
+    when(setting.getPageReference()).thenReturn(WindowKindService.SHARED_LAYOUT_REFERENCE);
+
+    assertNull(plugin.getApplication(NAME, "en").getPageReference());
+    when(identity.getUserId()).thenReturn("mary");
+    assertTrue(plugin.canView(NAME, identity));
+    assertFalse(plugin.canView(NAME, null));
+    when(identity.getUserId()).thenReturn(IdentityConstants.ANONIM);
+    assertFalse(plugin.canView(NAME, identity));
   }
 
   @Test

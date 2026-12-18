@@ -19,7 +19,6 @@
 package io.meeds.social.portlet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -63,6 +62,7 @@ import org.exoplatform.social.webui.Utils;
 
 import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.hidden.service.HiddenApplicationService;
 import io.meeds.social.util.JsonUtils;
 import io.meeds.social.welcome.model.WelcomeMessageSettings;
@@ -71,6 +71,8 @@ import io.meeds.social.welcome.model.WelcomeMessageSettings;
 class WelcomeMessagePortletTest {
 
   private static final String               TYPE     = "welcomeMessage";
+
+  private static final String               DUPLICATE_NAME = "Untitled-12-site-copy";
 
   private static final String               NAME     = "window";
 
@@ -82,6 +84,9 @@ class WelcomeMessagePortletTest {
 
   @Mock
   private CMSService                        cmsService;
+
+  @Mock
+  private WindowKindService                 windowKindService;
 
   @Mock
   private HiddenApplicationService          hiddenApplicationService;
@@ -118,6 +123,7 @@ class WelcomeMessagePortletTest {
     commonsUtils.when(() -> CommonsUtils.getService(HiddenApplicationService.class)).thenReturn(hiddenApplicationService);
     containerContext = mockStatic(ExoContainerContext.class);
     containerContext.when(() -> ExoContainerContext.getService(CMSService.class)).thenReturn(cmsService);
+    containerContext.when(() -> ExoContainerContext.getService(WindowKindService.class)).thenReturn(windowKindService);
     utils = mockStatic(Utils.class);
     utils.when(Utils::getViewerIdentityId).thenReturn("1");
     uiPortlet = mockStatic(UIPortlet.class);
@@ -139,7 +145,7 @@ class WelcomeMessagePortletTest {
 
   @Test
   void shouldSaveTheSettingsAndKeepTheNameWhenTheHidingIsUnchanged() throws Exception {
-    when(cmsService.hasEditPermission(identity, TYPE, NAME)).thenReturn(true);
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
     when(request.getParameter("settings")).thenReturn(SETTINGS);
 
@@ -153,8 +159,9 @@ class WelcomeMessagePortletTest {
 
   @Test
   void shouldKeepTheChoicesOfTheLiveWindowWhenADraftChangesTheHiding() throws Exception {
-    when(cmsService.hasEditPermission(identity, TYPE, NAME)).thenReturn(true);
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, "portal::site::page", 5));
+    when(windowKindService.generateSettingNameLike(NAME)).thenReturn(DUPLICATE_NAME);
     when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
     when(request.getParameter("settings")).thenReturn("{\"allowHiding\": false}");
 
@@ -162,7 +169,7 @@ class WelcomeMessagePortletTest {
 
     ArgumentCaptor<String> name = ArgumentCaptor.forClass(String.class);
     verify(preferences).setValue(eq("name"), name.capture());
-    assertNotEquals(NAME, name.getValue());
+    assertEquals(DUPLICATE_NAME, name.getValue());
     verify(cmsService).saveSettingName(TYPE, name.getValue(), "portal::site::page", 5, 1);
     verify(hiddenApplicationService).setHideAllowed(TYPE, name.getValue(), false);
     verifyNoMoreInteractions(hiddenApplicationService);
@@ -186,7 +193,8 @@ class WelcomeMessagePortletTest {
 
   @Test
   void shouldNotSaveTheSettingsWhenTheHidingIsNotSaved() throws Exception {
-    when(cmsService.hasEditPermission(identity, TYPE, NAME)).thenReturn(true);
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    when(windowKindService.generateSettingNameLike(NAME)).thenReturn(DUPLICATE_NAME);
     when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, "portal::site::page", 5));
     when(request.getParameter("settings")).thenReturn(SETTINGS);
     doThrow(new IllegalStateException()).when(hiddenApplicationService).setHideAllowed(any(), any(), anyBoolean());
@@ -208,7 +216,7 @@ class WelcomeMessagePortletTest {
 
   @Test
   void shouldRefuseSettingsThatCannotBeRead() throws Exception {
-    when(cmsService.hasEditPermission(identity, TYPE, NAME)).thenReturn(true);
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     when(request.getParameter("settings")).thenReturn(null, "{not json");
 
     assertThrows(PortletException.class, () -> portlet.processAction(request, response));

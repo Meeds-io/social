@@ -38,9 +38,11 @@ import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.services.resources.ResourceBundleService;
 import org.exoplatform.services.security.Identity;
+import org.exoplatform.services.security.IdentityConstants;
 
 import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.cms.utils.PageContentBlockUtils;
 import io.meeds.social.hidden.model.HiddenApplication;
 import io.meeds.social.hidden.service.HiddenApplicationService;
@@ -85,13 +87,17 @@ public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlu
     return new HiddenApplication(getApplicationType(),
                                  name,
                                  getTitle(language),
-                                 getLayoutSite(setting) == null ? setting.getPageReference() : null,
+                                 isSharedLayoutWindow(setting) || getLayoutSite(setting) != null ? null : setting.getPageReference(),
                                  hiddenApplicationService.isHideAllowed(getApplicationType(), name));
   }
 
   @Override
   public boolean canView(String name, Identity identity) {
     CMSSetting setting = cmsService.getSetting(getApplicationType(), name);
+    if (setting != null && isSharedLayoutWindow(setting)) {
+      // The shared layout shows to every user, its reference names no page to read access permissions from
+      return identity != null && !IdentityConstants.ANONIM.equals(identity.getUserId());
+    }
     PortalConfig layoutSite = setting == null ? null : getLayoutSite(setting);
     if (layoutSite == null) {
       return cmsService.hasAccessPermission(identity, getApplicationType(), name);
@@ -100,6 +106,10 @@ public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlu
     return userAcl.hasAccessPermission(layoutSite, identity)
            || (isMetaPortal(layoutSite)
                && getDisplayedSites().stream().anyMatch(site -> userAcl.hasAccessPermission(site, identity)));
+  }
+
+  private boolean isSharedLayoutWindow(CMSSetting setting) {
+    return StringUtils.equals(setting.getPageReference(), WindowKindService.SHARED_LAYOUT_REFERENCE);
   }
 
   private List<PortalConfig> getDisplayedSites() {
