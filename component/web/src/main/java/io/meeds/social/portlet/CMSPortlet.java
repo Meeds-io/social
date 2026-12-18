@@ -345,7 +345,8 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
 
   protected WindowKindService getWindowKindService() {
     if (windowKindService == null) {
-      windowKindService = ExoContainerContext.getService(WindowKindService.class);
+      windowKindService = Objects.requireNonNull(ExoContainerContext.getService(WindowKindService.class),
+                                                 "WindowKindService is not available");
     }
     return windowKindService;
   }
