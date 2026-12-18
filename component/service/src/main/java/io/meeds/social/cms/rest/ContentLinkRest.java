@@ -56,6 +56,10 @@ import jakarta.servlet.http.HttpServletRequest;
 @Tag(name = "/social/rest/contentLinks", description = "Manage Content Links")
 public class ContentLinkRest {
 
+  private static final int   DEFAULT_SEARCH_LIMIT = 10;
+
+  private static final int   MAX_SEARCH_LIMIT     = 50;
+
   @Autowired
   private ContentLinkService contentLinkService;
 
@@ -131,19 +135,19 @@ public class ContentLinkRest {
                                                    @Parameter(description = "Search query")
                                                    @RequestParam("query")
                                                    String query,
-                                                   @Parameter(description = "Search result offset")
-                                                   @RequestParam(name = "fieldName", required = false, defaultValue = "0")
+                                                   @Parameter(description = "Search result offset, 0 when negative")
+                                                   @RequestParam(name = "offset", required = false, defaultValue = "0")
                                                    int offset,
-                                                   @Parameter(description = "Search result limit")
-                                                   @RequestParam(name = "fieldName", required = false, defaultValue = "10")
+                                                   @Parameter(description = "Search result limit: 10 when not positive, at most 50")
+                                                   @RequestParam(name = "limit", required = false, defaultValue = "10")
                                                    int limit) {
     try {
       return contentLinkService.searchLinks(objectType,
                                             query,
                                             request.getRemoteUser(),
                                             request.getLocale(),
-                                            offset,
-                                            limit);
+                                            Math.max(offset, 0),
+                                            limit <= 0 ? DEFAULT_SEARCH_LIMIT : Math.min(limit, MAX_SEARCH_LIMIT));
     } catch (ObjectNotFoundException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
     }

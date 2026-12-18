@@ -77,6 +77,14 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
 
   private static final String           STREAM_TYPE               = "streamType";
 
+  private static final String           POSTED_FROM               = "postedFrom";
+
+  private static final String           POSTED_TO                 = "postedTo";
+
+  private static final String           ACTIVITY_TYPES            = "activityTypes";
+
+  private static final String           EXCLUDED_ACTIVITY_TYPES   = "excludedActivityTypes";
+
   private static final String           QUERY_FILTER_FIND_PREFIX  = "SocActivity.findAllActivities";
 
   private static final String           QUERY_FILTER_COUNT_PREFIX = "SocActivity.countAllActivities";
@@ -1032,7 +1040,7 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
                                             List<String> streamIdentityIds,
                                             TypedQuery<T> query,
                                             boolean count) {
-    if (!count && !activityFilter.isScheduled()) {
+    if (isStreamItemJoined(activityFilter, count)) {
       query.setParameter(MAIN_STREAM_TYPES_PARAM, MAIN_STREAM_TYPES);
     }
     if (activityFilter.getSpaceIdentityId() > 0) {
@@ -1068,6 +1076,18 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
     }
     if (CollectionUtils.isNotEmpty(activityFilter.getExcludedCategoryIds())) {
       query.setParameter(EXCLUDED_CATEGORY_IDS, activityFilter.getExcludedCategoryIds());
+    }
+    if (activityFilter.getPostedFrom() != null) {
+      query.setParameter(POSTED_FROM, activityFilter.getPostedFrom());
+    }
+    if (activityFilter.getPostedTo() != null) {
+      query.setParameter(POSTED_TO, activityFilter.getPostedTo());
+    }
+    if (CollectionUtils.isNotEmpty(activityFilter.getActivityTypes())) {
+      query.setParameter(ACTIVITY_TYPES, activityFilter.getActivityTypes());
+    }
+    if (CollectionUtils.isNotEmpty(activityFilter.getExcludedActivityTypes())) {
+      query.setParameter(EXCLUDED_ACTIVITY_TYPES, activityFilter.getExcludedActivityTypes());
     }
   }
 
@@ -1134,6 +1154,45 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
     if (CollectionUtils.isNotEmpty(activityFilter.getExcludedCategoryIds())) {
       suffixes.add("ExcludedCategoryIds");
     }
+    buildPeriodAndTypePredicates(activityFilter, suffixes, predicates);
+  }
+
+  /**
+   * The posted period, the activity types and the posted order: each adds its
+   * own query-name suffix, count queries included
+   */
+  private void buildPeriodAndTypePredicates(ActivityFilter activityFilter, List<String> suffixes, List<String> predicates) {
+    if (activityFilter.getPostedFrom() != null) {
+      suffixes.add("PostedFrom");
+      predicates.add("activity.posted >= :postedFrom");
+    }
+    if (activityFilter.getPostedTo() != null) {
+      suffixes.add("PostedTo");
+      predicates.add("activity.posted < :postedTo");
+    }
+    if (CollectionUtils.isNotEmpty(activityFilter.getActivityTypes())) {
+      suffixes.add("Types");
+      predicates.add("activity.type IN (:activityTypes)");
+    }
+    if (CollectionUtils.isNotEmpty(activityFilter.getExcludedActivityTypes())) {
+      suffixes.add("ExcludedTypes");
+      predicates.add("(activity.type IS NULL OR activity.type NOT IN (:excludedActivityTypes))");
+    }
+    if (isOrderedByPosted(activityFilter)) {
+      // getQueryFilterContent selects and orders by the posted date, without
+      // the stream item join: a query name without this suffix would reuse
+      // another call's select and order. A count query gets it too: the same
+      // text registered under a second name
+      suffixes.add("PostedOrder");
+    }
+  }
+
+  private boolean isOrderedByPosted(ActivityFilter activityFilter) {
+    return activityFilter.isOrderByPosted() && !activityFilter.isScheduled();
+  }
+
+  private boolean isStreamItemJoined(ActivityFilter activityFilter, boolean count) {
+    return !count && !activityFilter.isScheduled() && !isOrderedByPosted(activityFilter);
   }
 
   private String getQueryFilterName(List<String> suffixes, boolean count) {
@@ -1148,11 +1207,14 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
 
   private String getQueryFilterContent(ActivityFilter activityFilter, List<String> predicates, boolean count) {
     boolean scheduled = activityFilter.isScheduled();
+    boolean orderedByPosted = isOrderedByPosted(activityFilter);
     String querySelect;
     if (count) {
       querySelect = "SELECT COUNT(DISTINCT activity.id)";
     } else if (scheduled) {
       querySelect = "SELECT DISTINCT(activity.id), activity.publicationStartTime";
+    } else if (orderedByPosted) {
+      querySelect = "SELECT DISTINCT(activity.id), activity.posted";
     } else {
       querySelect = "SELECT DISTINCT(activity.id), activity.pinDate, item.updatedDate updatedDate";
     }
@@ -1163,13 +1225,15 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
       // From the closest schedule to the farthest one, then from the most
       // recently created to the oldest one when scheduled at the same time
       orderBy = " ORDER BY activity.publicationStartTime ASC, activity.id DESC";
+    } else if (orderedByPosted) {
+      orderBy = " ORDER BY activity.posted DESC, activity.id DESC";
     } else if (activityFilter.isShowPinned()) {
-      orderBy = " ORDER BY activity.pinDate DESC NULLS LAST, updatedDate DESC NULLS LAST";
+      orderBy = " ORDER BY activity.pinDate DESC NULLS LAST, updatedDate DESC NULLS LAST, activity.id DESC";
     } else {
-      orderBy = " ORDER BY updatedDate DESC NULLS LAST";
+      orderBy = " ORDER BY updatedDate DESC NULLS LAST, activity.id DESC";
     }
 
-    if (!count && !scheduled) {
+    if (isStreamItemJoined(activityFilter, count)) {
       querySelect += " INNER JOIN activity.streamItems item ON item.streamType in (:mainStreamTypes)";
     }
     if (CollectionUtils.isNotEmpty(activityFilter.getCategoryIds())) {
