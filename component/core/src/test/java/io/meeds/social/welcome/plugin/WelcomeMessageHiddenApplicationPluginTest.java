@@ -23,9 +23,11 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -50,6 +52,7 @@ import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.SiteType;
 import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
+import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.services.resources.ResourceBundleService;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.services.security.IdentityConstants;
@@ -59,24 +62,28 @@ import io.meeds.social.cms.service.CMSService;
 import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.cms.utils.PageContentBlockUtils;
 import io.meeds.social.hidden.model.HiddenApplication;
-import io.meeds.social.hidden.service.HiddenApplicationService;
 
 @RunWith(MockitoJUnitRunner.class)
 public class WelcomeMessageHiddenApplicationPluginTest {
 
-  private static final String                   TYPE   = "welcomeMessage";
+  private static final String                   TYPE    = "welcomeMessage";
 
-  private static final String                   NAME   = "window";
+  private static final String                   NAME    = "window";
 
-  private static final ResourceBundle           BUNDLE = new ListResourceBundle() {
-                                                         @Override
-                                                         protected Object[][] getContents() {
-                                                           return new Object[][] { { "welcomeMessage.title", "Message de bienvenue" } };
-                                                         }
-                                                       };
+  private static final String                   ALLOWED = "{\"allowHiding\": true}";
+
+  private static final ResourceBundle           BUNDLE  = new ListResourceBundle() {
+                                                          @Override
+                                                          protected Object[][] getContents() {
+                                                            return new Object[][] { { "welcomeMessage.title", "Message de bienvenue" } };
+                                                          }
+                                                        };
 
   @Mock
   private CMSService                            cmsService;
+
+  @Mock
+  private WindowKindService                     windowKindService;
 
   @Mock
   private LayoutService                         layoutService;
@@ -88,13 +95,7 @@ public class WelcomeMessageHiddenApplicationPluginTest {
   private UserACL                               userAcl;
 
   @Mock
-  private HiddenApplicationService              hiddenApplicationService;
-
-  @Mock
   private ResourceBundleService                 resourceBundleService;
-
-  @Mock
-  private CMSSetting                            setting;
 
   @Mock
   private Identity                              identity;
@@ -103,104 +104,86 @@ public class WelcomeMessageHiddenApplicationPluginTest {
   private WelcomeMessageHiddenApplicationPlugin plugin;
 
   @Test
-  public void shouldDescribeTheWindowInTheUserLanguage() {
-    when(cmsService.getSetting(TYPE, NAME)).thenReturn(setting);
-    when(setting.getPageReference()).thenReturn("portal::dw::home");
-    when(portalConfigService.getMetaPortal()).thenReturn("dw");
-    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
+  public void shouldDescribeAPageWindowInTheUserLanguage() {
+    recordSetting("portal::dw::home");
+    Page page = new Page();
+    when(layoutService.getPage(PageKey.parse("portal::dw::home"))).thenReturn(page);
     when(resourceBundleService.getResourceBundle(eq("locale.portlet.WelcomeMessage"), any(Locale.class))).thenReturn(null);
     when(resourceBundleService.getResourceBundle("locale.portlet.WelcomeMessage", Locale.forLanguageTag("pt-BR"))).thenReturn(BUNDLE);
 
-    assertEquals(new HiddenApplication(TYPE, NAME, "Message de bienvenue", "portal::dw::home", true),
-                 plugin.getApplication(NAME, "pt_BR"));
-    assertNull(plugin.getApplication(NAME, "de").getTitle());
+    try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
+      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(preferences(ALLOWED));
+      assertEquals(new HiddenApplication(TYPE, NAME, "Message de bienvenue", "portal::dw::home", true),
+                   plugin.getApplication(NAME, "pt_BR"));
+      assertNull(plugin.getApplication(NAME, "de").getTitle());
+
+      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(preferences("{}"));
+      assertFalse(plugin.getApplication(NAME, "en").isAllowHide());
+      // The window removed from its page allows nothing
+      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(null);
+      assertFalse(plugin.getApplication(NAME, "en").isAllowHide());
+    }
   }
 
+  /** A site-layout window's setting records a page of the layout's site: no site is searched for it */
   @Test
-  public void shouldFollowTheSiteOfAWindowInItsLayout() {
+  public void shouldReadASiteLayoutWindowInTheLayoutOfItsRecordedSite() {
+    recordSetting("portal::dw::home");
+    when(windowKindService.isSiteLayoutWindow(NAME, "portal::dw::home")).thenReturn(true);
     PortalConfig site = site("dw");
     when(layoutService.getPortalConfig(SiteKey.portal("dw"))).thenReturn(site);
-    when(setting.getPageReference()).thenReturn("portal::dw::home");
+    when(portalConfigService.getMetaPortal()).thenReturn("meta");
 
-    try (MockedStatic<PageContentBlockUtils> blocks = windowIn(site)) {
-      assertNull("It is on every page of the site", plugin.getApplication(NAME, "en").getPageReference());
-      // The recorded page deleted or restricted, the site's access right decides
-      assertFalse(plugin.canView(NAME, identity));
-      when(userAcl.hasAccessPermission(site, identity)).thenReturn(true);
-      assertTrue(plugin.canView(NAME, identity));
-
-      Page page = new Page();
-      when(layoutService.getPage(PageKey.parse("portal::dw::home"))).thenReturn(page);
-      blocks.when(() -> PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, NAME)).thenReturn(true);
-      assertEquals("A window its page holds is the page's",
-                   "portal::dw::home",
-                   plugin.getApplication(NAME, "en").getPageReference());
+    try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
+      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, site.getPortalLayout(), NAME))
+            .thenReturn(preferences(ALLOWED));
+      HiddenApplication application = plugin.getApplication(NAME, "en");
+      assertNull("It is on every page of the site", application.getPageReference());
+      assertTrue(application.isAllowHide());
     }
+    // The recorded page deleted or restricted, the site's access right decides
+    assertFalse(plugin.canView(NAME, identity));
+    when(userAcl.hasAccessPermission(site, identity)).thenReturn(true);
+    assertTrue(plugin.canView(NAME, identity));
+    verify(layoutService, never()).getSiteNames(any(), anyInt(), anyInt());
+    verify(layoutService, never()).getPage(any(PageKey.class));
   }
 
   @Test
-  public void shouldFindAWindowOfTheMetaPortalLayoutShownOnADisplayedSite() {
+  public void shouldShowAWindowOfTheMetaPortalLayoutOnADisplayedSite() {
+    recordSetting("portal::meta::home");
+    when(windowKindService.isSiteLayoutWindow(NAME, "portal::meta::home")).thenReturn(true);
     PortalConfig metaSite = site("meta");
     PortalConfig displayedSite = site("hr");
-    SiteFilter displayedSites = new SiteFilter();
-    displayedSites.setSiteType(SiteType.PORTAL);
-    displayedSites.setFilterByDisplayed(true);
-    displayedSites.setDisplayed(true);
     when(layoutService.getPortalConfig(SiteKey.portal("meta"))).thenReturn(metaSite);
-    when(layoutService.getSites(displayedSites)).thenReturn(List.of(site("dw"), displayedSite));
-    when(setting.getPageReference()).thenReturn("portal::dw::home");
-
-    try (var _ = windowIn(metaSite)) {
-      assertNull(plugin.getApplication(NAME, "en").getPageReference());
-      assertFalse(plugin.canView(NAME, identity));
-      when(userAcl.hasAccessPermission(displayedSite, identity)).thenReturn(true);
-      assertTrue(plugin.canView(NAME, identity));
-    }
-  }
-
-  @Test
-  public void shouldFindAWindowFirstRenderedInTheDraftOfAnotherSite() {
-    PortalConfig metaSite = site("meta");
-    PortalConfig site = site("hr");
-    when(layoutService.getPortalConfig(SiteKey.portal("meta"))).thenReturn(metaSite);
-    lenient().when(userAcl.hasAccessPermission(metaSite, identity)).thenReturn(true);
-    lenient().when(layoutService.getSites(any())).thenReturn(List.of(metaSite));
-    when(layoutService.getSiteNames(SiteType.PORTAL, 0, 1000)).thenReturn(List.of("meta", "hr"));
-    when(layoutService.getPortalConfig(SiteKey.portal("hr"))).thenReturn(site);
-    when(setting.getPageReference()).thenReturn("portal::global::all-people");
-
-    try (var _ = windowIn(site)) {
-      assertNull(plugin.getApplication(NAME, "en").getPageReference());
-      assertFalse("The right on a displayed site, of another layout, doesn't count", plugin.canView(NAME, identity));
-      when(userAcl.hasAccessPermission(site, identity)).thenReturn(true);
-      assertTrue(plugin.canView(NAME, identity));
-    }
-  }
-
-  private MockedStatic<PageContentBlockUtils> windowIn(PortalConfig site) {
-    when(cmsService.getSetting(TYPE, NAME)).thenReturn(setting);
-    when(setting.getName()).thenReturn(NAME);
+    when(layoutService.getSites(displayedSites())).thenReturn(List.of(site("dw"), displayedSite));
     when(portalConfigService.getMetaPortal()).thenReturn("meta");
-    Container layout = site.getPortalLayout();
-    MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class);
-    blocks.when(() -> PageContentBlockUtils.hasWidgetWithSettingName(layoutService, layout, NAME)).thenReturn(true);
-    return blocks;
-  }
 
-  private PortalConfig site(String name) {
-    PortalConfig site = new PortalConfig("portal", name);
-    Container layout = new Container();
-    layout.setId(name);
-    site.setPortalLayout(layout);
-    return site;
+    assertFalse(plugin.canView(NAME, identity));
+    when(userAcl.hasAccessPermission(displayedSite, identity)).thenReturn(true);
+    assertTrue(plugin.canView(NAME, identity));
   }
 
   @Test
-  public void shouldShowAWindowOfTheSharedLayoutToEveryNamedUserWithNoPage() {
-    when(cmsService.getSetting(TYPE, NAME)).thenReturn(setting);
-    when(setting.getPageReference()).thenReturn(WindowKindService.SHARED_LAYOUT_REFERENCE);
+  public void shouldReadASharedLayoutWindowInTheSharedLayoutOfTheSitesItServes() {
+    recordSetting(WindowKindService.SHARED_LAYOUT_REFERENCE);
+    when(windowKindService.isSharedLayoutWindow(NAME, WindowKindService.SHARED_LAYOUT_REFERENCE)).thenReturn(true);
+    when(portalConfigService.getMetaPortal()).thenReturn("meta");
+    when(layoutService.getSites(displayedSites())).thenReturn(List.of(site("meta"), site("hr")));
+    Container metaLayout = new Container();
+    Container hrLayout = new Container();
+    metaLayout.setId("meta");
+    hrLayout.setId("hr");
+    when(layoutService.getSharedLayout("meta")).thenReturn(metaLayout);
+    when(layoutService.getSharedLayout("hr")).thenReturn(hrLayout);
 
-    assertNull(plugin.getApplication(NAME, "en").getPageReference());
+    try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
+      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, hrLayout, NAME)).thenReturn(preferences(ALLOWED));
+      HiddenApplication application = plugin.getApplication(NAME, "en");
+      assertNull(application.getPageReference());
+      assertTrue("Found in the shared layout of a displayed site", application.isAllowHide());
+    }
+
     when(identity.getUserId()).thenReturn("mary");
     assertTrue(plugin.canView(NAME, identity));
     assertFalse(plugin.canView(NAME, null));
@@ -214,10 +197,37 @@ public class WelcomeMessageHiddenApplicationPluginTest {
   }
 
   @Test
-  public void shouldFollowTheAccessPermissionOfTheWindow() {
+  public void shouldFollowTheAccessPermissionOfAPageWindow() {
+    recordSetting("portal::dw::home");
     assertFalse(plugin.canView(NAME, identity));
     when(cmsService.hasAccessPermission(identity, TYPE, NAME)).thenReturn(true);
     assertTrue(plugin.canView(NAME, identity));
+  }
+
+  private void recordSetting(String pageReference) {
+    when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, pageReference, 0));
+  }
+
+  private static Portlet preferences(String settings) {
+    Portlet preferences = new Portlet();
+    preferences.setValue("settings", settings);
+    return preferences;
+  }
+
+  private static SiteFilter displayedSites() {
+    SiteFilter filter = new SiteFilter();
+    filter.setSiteType(SiteType.PORTAL);
+    filter.setFilterByDisplayed(true);
+    filter.setDisplayed(true);
+    return filter;
+  }
+
+  private static PortalConfig site(String name) {
+    PortalConfig site = new PortalConfig("portal", name);
+    Container layout = new Container();
+    layout.setId(name);
+    site.setPortalLayout(layout);
+    return site;
   }
 
 }

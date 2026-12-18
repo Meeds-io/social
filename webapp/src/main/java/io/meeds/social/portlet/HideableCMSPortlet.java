@@ -24,7 +24,6 @@ import java.nio.charset.StandardCharsets;
 
 import javax.portlet.PortletException;
 import javax.portlet.PortletPreferences;
-import javax.portlet.ReadOnlyException;
 import javax.portlet.RenderRequest;
 import javax.portlet.RenderResponse;
 import javax.portlet.ResourceResponse;
@@ -57,9 +56,8 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
 
   @Override
   protected void setViewRequestAttributes(String name, RenderRequest request, RenderResponse response) {
-    HiddenApplicationService hiddenApplicationService = getHiddenApplicationService();
-    boolean hidden = hiddenApplicationService.isHideAllowed(contentType, name)
-                     && hiddenApplicationService.isHidden(contentType, name, request.getRemoteUser());
+    boolean hidden = isHidingAllowed(request.getPreferences())
+                     && getHiddenApplicationService().isHidden(contentType, name, request.getRemoteUser());
     request.setAttribute("hidden", hidden);
   }
 
@@ -102,33 +100,6 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
     } else {
       String settingPageReference = getKindPageReference(name, pageReference, uiPortlet);
       super.saveSettingName(name, settingPageReference, getWindowKindService().getContextSpaceId(name, settingPageReference));
-    }
-  }
-
-  /**
-   * Records whether users can hide a window when its setting is created: a
-   * copied window brings its settings, not this record
-   */
-  @Override
-  protected void postSettingInit(PortletPreferences preferences, String name) {
-    getHiddenApplicationService().setHideAllowed(contentType, name, isHidingAllowed(preferences));
-  }
-
-  /**
-   * Records a change of whether users can hide the window. To call before the
-   * new settings are set in the preferences, and before their store()
-   *
-   * @param preferences window preferences, still holding the stored settings
-   * @param name setting name of the window
-   * @param allowed whether the new settings let users hide the window
-   * @throws ReadOnlyException when the preferences can't be changed
-   */
-  protected void saveHidingAllowed(PortletPreferences preferences, String name, boolean allowed) throws ReadOnlyException {
-    if (allowed != isHidingAllowed(preferences)) {
-      // A draft shares its name with the live window, whose users' choices must stay until the publication
-      String newName = duplicateSetting(name);
-      getHiddenApplicationService().setHideAllowed(contentType, newName, allowed);
-      preferences.setValue(NAME, newName);
     }
   }
 

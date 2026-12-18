@@ -21,6 +21,7 @@ package io.meeds.social.search.plugin;
 import org.springframework.stereotype.Service;
 
 import io.meeds.social.hidden.plugin.CMSHiddenApplicationPlugin;
+import io.meeds.social.search.model.SearchFieldSettings;
 
 /**
  * Lets each user hide a Search field window whose editor allowed it
@@ -48,6 +49,15 @@ public class SearchFieldHiddenApplicationPlugin extends CMSHiddenApplicationPlug
   @Override
   protected String getTitleKey() {
     return TITLE_KEY;
+  }
+
+  @Override
+  protected boolean isHidingAllowed(String settings) {
+    try {
+      return SearchFieldSettings.parse(settings).getAllowHiding();
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
   }
 
 }

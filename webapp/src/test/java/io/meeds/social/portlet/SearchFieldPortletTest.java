@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
@@ -49,22 +50,18 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.container.ExoContainerContext;
-import org.exoplatform.portal.webui.application.UIPortlet;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.core.search.SearchService;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
-import org.exoplatform.social.webui.Utils;
 
-import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.service.CMSService;
 import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.hidden.service.HiddenApplicationService;
@@ -76,7 +73,6 @@ class SearchFieldPortletTest {
 
   private static final String               TYPE     = "searchField";
 
-  private static final String               DUPLICATE_NAME = "Untitled-12-site-copy";
 
   private static final String               NAME     = "window";
 
@@ -178,48 +174,32 @@ class SearchFieldPortletTest {
     verify(preferences).store();
   }
 
+  /** Allow hiding lives in the settings preference alone: the window keeps its name, and its users' choices */
   @Test
-  void shouldKeepTheChoicesOfTheLiveWindowWhenADraftChangesTheHiding() throws Exception {
+  void shouldStoreTheHidingInTheSettingsAlone() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
-    when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, "portal::site::page", 5));
-    when(windowKindService.generateSettingNameLike(NAME)).thenReturn(DUPLICATE_NAME);
-    when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
     when(request.getParameter("settings")).thenReturn("{\"allowHiding\": true}");
 
-    try (MockedStatic<Utils> utils = mockStatic(Utils.class); var _ = mockStatic(UIPortlet.class)) {
-      utils.when(Utils::getViewerIdentityId).thenReturn("1");
-      portlet.processAction(request, response);
-    }
+    portlet.processAction(request, response);
 
-    ArgumentCaptor<String> name = ArgumentCaptor.forClass(String.class);
-    verify(preferences).setValue(eq("name"), name.capture());
-    assertEquals(DUPLICATE_NAME, name.getValue());
-    verify(cmsService).saveSettingName(TYPE, name.getValue(), "portal::site::page", 5, 1);
-    verify(hiddenApplicationService).setHideAllowed(TYPE, name.getValue(), true);
+    verify(preferences, never()).setValue(eq("name"), any());
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
     verify(preferences).setValue("settings", JsonUtils.toJsonString(SearchFieldSettings.parse("{\"allowHiding\": true}")));
     verify(preferences).store();
   }
 
   @Test
-  void shouldTellWhetherTheUserHidTheWindow() {
+  void shouldTellWhetherTheUserHidTheWindowFromItsSettings() {
     when(renderRequest.getRemoteUser()).thenReturn("mary");
-    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(false, true);
+    when(renderRequest.getPreferences()).thenReturn(preferences);
+    when(preferences.getValue("settings", null)).thenReturn("{}", "{\"allowHiding\": true}");
     when(hiddenApplicationService.isHidden(TYPE, NAME, "mary")).thenReturn(true);
 
     portlet.setViewRequestAttributes(NAME, renderRequest, null);
     verify(renderRequest).setAttribute("hidden", false);
     portlet.setViewRequestAttributes(NAME, renderRequest, null);
     verify(renderRequest).setAttribute("hidden", true);
-  }
-
-  @Test
-  void shouldRecordWhetherACopiedWindowCanBeHidden() {
-    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": true}", "{}");
-
-    portlet.postSettingInit(preferences, "copy");
-    verify(hiddenApplicationService).setHideAllowed(TYPE, "copy", true);
-    portlet.postSettingInit(preferences, "copy");
-    verify(hiddenApplicationService).setHideAllowed(TYPE, "copy", false);
+    verify(hiddenApplicationService, never()).isHideAllowed(any(), any());
   }
 
   @Test

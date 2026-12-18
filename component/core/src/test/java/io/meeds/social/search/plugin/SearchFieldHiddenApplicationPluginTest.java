@@ -20,6 +20,7 @@ package io.meeds.social.search.plugin;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.util.ListResourceBundle;
@@ -30,17 +31,22 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.portal.config.UserPortalConfigService;
+import org.exoplatform.portal.config.model.Page;
+import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
+import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.services.resources.ResourceBundleService;
 
 import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.cms.service.WindowKindService;
+import io.meeds.social.cms.utils.PageContentBlockUtils;
 import io.meeds.social.hidden.model.HiddenApplication;
-import io.meeds.social.hidden.service.HiddenApplicationService;
 
 @RunWith(MockitoJUnitRunner.class)
 public class SearchFieldHiddenApplicationPluginTest {
@@ -60,6 +66,9 @@ public class SearchFieldHiddenApplicationPluginTest {
   private CMSService                         cmsService;
 
   @Mock
+  private WindowKindService                  windowKindService;
+
+  @Mock
   private LayoutService                      layoutService;
 
   @Mock
@@ -69,22 +78,29 @@ public class SearchFieldHiddenApplicationPluginTest {
   private UserACL                            userAcl;
 
   @Mock
-  private HiddenApplicationService           hiddenApplicationService;
-
-  @Mock
   private ResourceBundleService              resourceBundleService;
 
   @InjectMocks
   private SearchFieldHiddenApplicationPlugin plugin;
 
   @Test
-  public void shouldDescribeTheWindow() {
+  public void shouldDescribeTheWindowWithTheHidingItsSettingsAllow() {
     when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, "portal::dw::home", 0));
-    when(portalConfigService.getMetaPortal()).thenReturn("dw");
-    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
     when(resourceBundleService.getResourceBundle("locale.portlet.SearchField", Locale.FRENCH)).thenReturn(BUNDLE);
+    Page page = new Page();
+    when(layoutService.getPage(PageKey.parse("portal::dw::home"))).thenReturn(page);
+    Portlet preferences = new Portlet();
+    try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
+      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(preferences);
 
-    assertEquals(new HiddenApplication(TYPE, NAME, "Recherche", "portal::dw::home", true), plugin.getApplication(NAME, "fr"));
+      preferences.setValue("settings", "{\"allowHiding\": true}");
+      assertEquals(new HiddenApplication(TYPE, NAME, "Recherche", "portal::dw::home", true), plugin.getApplication(NAME, "fr"));
+      // Read as the render reads it: unreadable settings are the default ones, which don't allow hiding
+      for (String settings : new String[] { null, "{}", "{\"allowHiding\": false}", "{not json" }) {
+        preferences.setValue("settings", settings);
+        assertEquals(settings, false, plugin.getApplication(NAME, "fr").isAllowHide());
+      }
+    }
     assertNull(plugin.getApplication("other", "fr"));
   }
 
