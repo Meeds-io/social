@@ -20,6 +20,7 @@ package io.meeds.social.search.model;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -91,7 +92,8 @@ public class SearchFieldSettings {
 
   /**
    * An editor is shown only the selected spaces they are a member of: the other
-   * stored ones stay selected after the chosen ones
+   * stored ones stay selected, in their place, the chosen ones filling the
+   * places of the editor's spaces
    *
    * @param storedSpaceIds spaces selected before the change
    * @param memberSpaceIds those of them the editor is a member of
@@ -99,12 +101,33 @@ public class SearchFieldSettings {
    *           {@link #MAX_FILTER_VALUES}
    */
   public void keepOtherSpaces(List<Long> storedSpaceIds, Collection<Long> memberSpaceIds) {
-    List<Long> kept = new ArrayList<>(spaceIds);
-    storedSpaceIds.stream().filter(id -> !memberSpaceIds.contains(id) && !kept.contains(id)).forEach(kept::add);
+    Iterator<Long> chosen = spaceIds.iterator();
+    List<Long> kept = new ArrayList<>();
+    for (Long id : storedSpaceIds) {
+      Long keptId = memberSpaceIds.contains(id) ? nextNotIn(chosen, kept) : id;
+      if (keptId != null && !kept.contains(keptId)) {
+        kept.add(keptId);
+      }
+    }
+    chosen.forEachRemaining(id -> {
+      if (!kept.contains(id)) {
+        kept.add(id);
+      }
+    });
     if (kept.size() > MAX_FILTER_VALUES) {
       throw new IllegalArgumentException("searchField.settings.tooManyFilters");
     }
     spaceIds = kept;
+  }
+
+  private static Long nextNotIn(Iterator<Long> ids, List<Long> excluded) {
+    while (ids.hasNext()) {
+      Long id = ids.next();
+      if (!excluded.contains(id)) {
+        return id;
+      }
+    }
+    return null;
   }
 
   private static SearchFieldSettings read(String json) {
