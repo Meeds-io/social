@@ -104,12 +104,16 @@ public class SearchFieldSettingsTest {
     assertNull(SearchFieldSettings.parse("{\"placeholder\": {\"en\": \" \"}}").getPlaceholder());
   }
 
-  /** The editor never saw the spaces they are not a member of: they stay selected, after the chosen ones */
+  /** The editor never saw the spaces they are not a member of: they stay selected, in their place */
   @Test
   public void shouldKeepTheStoredSpacesTheEditorCannotSee() {
     SearchFieldSettings settings = SearchFieldSettings.parseSubmitted("{\"spaceIds\": [3, 2]}");
     settings.keepOtherSpaces(List.of(1L, 2L, 4L), List.of(1L));
     assertEquals(List.of(3L, 2L, 4L), settings.getSpaceIds());
+
+    SearchFieldSettings unchanged = SearchFieldSettings.parseSubmitted("{\"spaceIds\": [2]}");
+    unchanged.keepOtherSpaces(List.of(1L, 2L), List.of(2L));
+    assertEquals(List.of(1L, 2L), unchanged.getSpaceIds());
 
     SearchFieldSettings full = SearchFieldSettings.parseSubmitted("{\"spaceIds\": ["
         + IntStream.rangeClosed(1, 100).mapToObj(String::valueOf).collect(Collectors.joining(",")) + "]}");
