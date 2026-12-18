@@ -120,7 +120,7 @@ public class MetadataStorage {
       metadataEntity = this.metadataDAO.update(metadataEntity);
       return fromEntity(metadataEntity);
     } finally {
-      this.metadataCache.remove(metadata.getId());
+      evictId(metadata.getId());
       evictKey(metadata.key());
       if (previousKey != null) {
         evictKey(previousKey);
@@ -138,7 +138,7 @@ public class MetadataStorage {
       deletedMetadata = fromEntity(metadataEntity);
       return deletedMetadata;
     } finally {
-      this.metadataCache.remove(id);
+      evictId(id);
       if (deletedMetadata != null) {
         evictKey(deletedMetadata.key());
       }
@@ -619,6 +619,16 @@ public class MetadataStorage {
   private void evictKey(MetadataKey metadataKey) {
     removeKey(metadataKey);
     TransactionCallbacks.afterCompletion(() -> removeKey(metadataKey));
+  }
+
+  private void evictId(long id) {
+    removeId(id);
+    TransactionCallbacks.afterCompletion(() -> removeId(id));
+  }
+
+  private void removeId(long id) {
+    this.metadataFutureCache.removeFuture(id);
+    this.metadataCache.remove(id);
   }
 
   private void removeKey(MetadataKey metadataKey) {

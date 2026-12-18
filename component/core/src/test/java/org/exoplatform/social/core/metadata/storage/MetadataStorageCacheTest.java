@@ -106,6 +106,47 @@ public class MetadataStorageCacheTest {
   }
 
   @Test
+  public void aReadBeforeTheRenameCommitsIsEvictedOnceItCommits() {
+    String newName = "renamed";
+    MetadataKey newKey = new MetadataKey(TYPE.getName(), newName, AUDIENCE);
+    MetadataEntity entity = newEntity(12L, NAME);
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(entity);
+    when(metadataDAO.find(12L)).thenReturn(entity);
+    MetadataEntity renamed = newEntity(12L, newName);
+    when(metadataDAO.update(any())).thenReturn(renamed);
+    metadataStorage.updateMetadata(newMetadata(12L, newName));
+    // Another thread reads both keys before the rename commits: the old row
+    assertNotNull(metadataStorage.getMetadataByKey(KEY));
+    assertNull(metadataStorage.getMetadataByKey(newKey));
+
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(null);
+    when(metadataDAO.findMetadata(TYPE.getId(), newName, AUDIENCE)).thenReturn(renamed);
+    when(metadataDAO.find(12L)).thenReturn(renamed);
+    afterCommit.forEach(Runnable::run);
+
+    assertNull(metadataStorage.getMetadataByKey(KEY));
+    assertEquals(newName, metadataStorage.getMetadataByKey(newKey).getName());
+    assertEquals(newName, metadataStorage.getMetadataById(12L).getName());
+  }
+
+  @Test
+  public void aReadBeforeTheDeletionCommitsIsEvictedOnceItCommits() {
+    MetadataEntity entity = newEntity(12L, NAME);
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(entity);
+    when(metadataDAO.find(12L)).thenReturn(entity);
+    metadataStorage.deleteMetadataById(12L);
+    // Another thread reads the key before the deletion commits: the row is there
+    assertNotNull(metadataStorage.getMetadataByKey(KEY));
+
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(null);
+    when(metadataDAO.find(12L)).thenReturn(null);
+    afterCommit.forEach(Runnable::run);
+
+    assertNull(metadataStorage.getMetadataByKey(KEY));
+    assertNull(metadataStorage.getMetadataById(12L));
+  }
+
+  @Test
   public void aMetadataThatDoesNotExistIsReadFromTheDatabaseOnce() {
     assertNull(metadataStorage.getMetadataByKey(KEY));
     assertNull(metadataStorage.getMetadataByKey(KEY));
