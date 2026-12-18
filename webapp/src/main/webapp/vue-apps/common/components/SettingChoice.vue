@@ -18,10 +18,9 @@
 
 -->
 <template>
-  <div
+  <fieldset
     :aria-label="label"
-    class="v-item-group v-btn-toggle v-btn-toggle--dense theme--light"
-    role="group">
+    class="v-item-group v-btn-toggle v-btn-toggle--dense theme--light no-border ma-0 pa-0">
     <v-btn
       v-for="option in options"
       :key="option.value"
@@ -45,7 +44,7 @@
       </v-icon>
       <template v-else>{{ option.label }}</template>
     </v-btn>
-  </div>
+  </fieldset>
 </template>
 <script>
 // One choice among a few, as joined buttons

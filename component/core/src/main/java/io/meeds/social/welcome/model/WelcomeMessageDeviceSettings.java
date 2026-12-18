@@ -58,7 +58,7 @@ public class WelcomeMessageDeviceSettings {
 
   private static final Set<String> TEXTS                  = Set.of(DEFAULT_TEXT, "hi", "welcome", "custom");
 
-  private static final String      LANGUAGE_PATTERN       = "[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*";
+  private static final String      LANGUAGE_PATTERN       = "[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*+";
 
   private Boolean                  showAvatar;
 

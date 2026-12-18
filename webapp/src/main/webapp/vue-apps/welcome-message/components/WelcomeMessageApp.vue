@@ -117,7 +117,7 @@ export default {
   methods: {
     // Keeps a message aligned to their side clear of the buttons shown over the card
     getButtonsSpacing({key}) {
-      const count = [this.$root.canEdit, this.canHide].filter(shown => shown).length;
+      const count = [this.$root.canEdit, this.canHide].filter(Boolean).length;
       const buttonsSide = this.$vuetify.rtl ? 'left' : 'right';
       return count && this.settings[key].alignment === buttonsSide && (count > 1 ? 'pe-11' : 'pe-4');
     },

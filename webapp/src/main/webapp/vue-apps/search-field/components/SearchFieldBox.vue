@@ -70,14 +70,13 @@
         v-if="filtersTitle"
         bottom>
         <template #activator="{on}">
-          <span
+          <button
             :aria-label="filtersTitle"
+            type="button"
             class="d-flex align-center flex-shrink-0 ps-3"
-            role="img"
-            tabindex="0"
             v-on="on">
             <v-icon size="16" class="icon-default-color">fa-filter</v-icon>
-          </span>
+          </button>
         </template>
         <span>{{ filtersTitle }}</span>
       </v-tooltip>

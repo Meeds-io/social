@@ -148,7 +148,7 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     when(layoutService.getSites(displayedSites)).thenReturn(List.of(site("dw"), displayedSite));
     when(setting.getPageReference()).thenReturn("portal::dw::home");
 
-    try (MockedStatic<PageContentBlockUtils> blocks = windowIn(metaSite)) {
+    try (MockedStatic<PageContentBlockUtils> _ = windowIn(metaSite)) {
       assertNull(plugin.getApplication(NAME, "en").getPageReference());
       assertFalse(plugin.canView(NAME, identity));
       when(userAcl.hasAccessPermission(displayedSite, identity)).thenReturn(true);
@@ -167,7 +167,7 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     when(layoutService.getPortalConfig(SiteKey.portal("hr"))).thenReturn(site);
     when(setting.getPageReference()).thenReturn("portal::global::all-people");
 
-    try (MockedStatic<PageContentBlockUtils> blocks = windowIn(site)) {
+    try (MockedStatic<PageContentBlockUtils> _ = windowIn(site)) {
       assertNull(plugin.getApplication(NAME, "en").getPageReference());
       assertFalse("The right on a displayed site, of another layout, doesn't count", plugin.canView(NAME, identity));
       when(userAcl.hasAccessPermission(site, identity)).thenReturn(true);

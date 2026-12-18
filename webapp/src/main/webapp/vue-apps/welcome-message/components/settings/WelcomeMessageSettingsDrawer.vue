@@ -101,7 +101,7 @@ export default {
   },
   methods: {
     open() {
-      this.settings = JSON.parse(JSON.stringify(this.$root.settings));
+      this.settings = structuredClone(this.$root.settings);
       this.previewedDevice = this.$vuetify.breakpoint.smAndDown ? 'mobile' : 'desktop';
       this.version++;
       this.$refs.drawer.open();
@@ -115,11 +115,11 @@ export default {
         return;
       }
       // The translation field keeps changing the object it emits
-      this.settings[device] = {...this.settings[device], [key]: JSON.parse(JSON.stringify(value))};
+      this.settings[device] = {...this.settings[device], [key]: structuredClone(value)};
       this.previewedDevice = device;
     },
     save() {
-      const settings = JSON.parse(JSON.stringify(this.settings));
+      const settings = structuredClone(this.settings);
       this.saving = true;
       return saveSettings(this.$root.saveSettingsUrl, settings)
         .then(() => getSettings(this.$root.settingsUrl))

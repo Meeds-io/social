@@ -52,7 +52,7 @@ export async function openSearch(request, connectors) {
     const parent = document.createElement('div');
     parent.id = appId;
     document.querySelector('#vuetify-apps').appendChild(parent);
-    await init(null, request, JSON.parse(JSON.stringify(connectors)));
+    await init(null, request, structuredClone(connectors));
   }
 }
 
