@@ -180,12 +180,12 @@ public class WindowKindServiceImpl implements WindowKindService {
 
   @Override
   public boolean isSharedLayoutWindow(String settingName, String pageReference) {
-    return SHARED_LAYOUT_NAME.matcher(settingName).find() || StringUtils.equals(pageReference, SHARED_LAYOUT_REFERENCE);
+    return settingName != null && SHARED_LAYOUT_NAME.matcher(settingName).find() || StringUtils.equals(pageReference, SHARED_LAYOUT_REFERENCE);
   }
 
   @Override
   public boolean isSiteLayoutWindow(String settingName, String pageReference) {
-    return SITE_LAYOUT_NAME.matcher(settingName).find() && !isSectionTemplateDraft(pageReference);
+    return settingName != null && SITE_LAYOUT_NAME.matcher(settingName).find() && !isSectionTemplateDraft(pageReference);
   }
 
   @Override
@@ -269,7 +269,7 @@ public class WindowKindServiceImpl implements WindowKindService {
 
   @Override
   public String getSettingPageReference(String settingName, String pageReference, SiteKey layoutSite) {
-    PageKey pageKey = layoutSite == null || !SITE_LAYOUT_NAME.matcher(settingName).find() ? null : getPageKey(pageReference);
+    PageKey pageKey = layoutSite == null || settingName == null || !SITE_LAYOUT_NAME.matcher(settingName).find() ? null : getPageKey(pageReference);
     return pageKey == null ? pageReference : new PageKey(layoutSite, pageKey.getName()).format();
   }
 

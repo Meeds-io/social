@@ -864,6 +864,14 @@ public class WindowKindServiceTest {
     assertFalse(windowKindService.keepsSettingName("typeB", name, "12", WindowKind.PAGE, PAGE_REFERENCE, List::of));
   }
 
+  @Test
+  public void kindChecksAcceptANullName() {
+    assertFalse(windowKindService.isSiteLayoutWindow(null, PAGE_REFERENCE));
+    assertFalse(windowKindService.isSharedLayoutWindow(null, PAGE_REFERENCE));
+    assertTrue(windowKindService.isSharedLayoutWindow(null, SHARED_LAYOUT_REFERENCE));
+    assertEquals(PAGE_REFERENCE, windowKindService.getSettingPageReference(null, PAGE_REFERENCE, SiteKey.portal("dw")));
+  }
+
   private PortalConfig allowSiteEdit(SiteKey siteKey, Identity identity) {
     PortalConfig site = mock(PortalConfig.class);
     when(layoutService.getPortalConfig(siteKey)).thenReturn(site);
