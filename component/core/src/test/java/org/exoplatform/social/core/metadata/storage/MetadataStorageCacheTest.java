@@ -122,6 +122,8 @@ public class MetadataStorageCacheTest {
     MetadataEntity recreated = newEntity(13L, NAME);
     when(metadataDAO.create(any())).thenReturn(recreated);
     assertNull(metadataStorage.getMetadataByKey(KEY));
+    // The key no longer points at the deleted id: its absence was read again
+    verify(metadataDAO, times(2)).findMetadata(TYPE.getId(), NAME, AUDIENCE);
 
     metadataStorage.createMetadata(newMetadata(0L, NAME));
     when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(recreated);
