@@ -39,8 +39,8 @@ const urls = [
 
 /**
  * @param {string} appId id of the element to mount the application in
- * @param {object} options {name, settings, spaces, connectors, canEdit, hidden,
- *          saveSettingsUrl, settingsUrl}, as the portlet's page gives them
+ * @param {object} options {name, settings, spaces, limitedToSpaces, otherSpaces,
+ *          connectors, canEdit, hidden, saveSettingsUrl, settingsUrl}, as the portlet's page gives them
  * @returns {void}
  */
 export function init(appId, options) {
@@ -57,18 +57,18 @@ export function init(appId, options) {
         loadTypeLabels() {
           return exoi18n.loadLanguageAsync(lang, getLabelUrls(this.connectors));
         },
-        getPlaceholder(settings, spaces) {
+        getPlaceholder(settings, spaces, limited) {
           return settings.placeholder?.[this.language]
             || settings.placeholder?.[this.defaultLanguage]
-            || getFiltersPlaceholder(getFilters(settings, spaces, this.connectors), {
+            || getFiltersPlaceholder(getFilters(settings, spaces, this.connectors, limited), {
               language: this.language,
               translate: (key, params) => this.$t(key, params),
               hasTranslation: key => this.$te(key),
             });
         },
-        getFiltersTitle(settings, spaces) {
+        getFiltersTitle(settings, spaces, limited) {
           return settings.showFilterIcon
-            && getFiltersTitle(getFilters(settings, spaces, this.connectors), (key, params) => this.$t(key, params))
+            && getFiltersTitle(getFilters(settings, spaces, this.connectors, limited), (key, params) => this.$t(key, params))
             || null;
         },
       },

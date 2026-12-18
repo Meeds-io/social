@@ -151,6 +151,7 @@ class SearchFieldPortletTest {
 
   @Test
   void shouldAnswerTheStoredPlaceholderWithItsEmoji() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     ByteArrayOutputStream answer = new ByteArrayOutputStream();
     when(resourceRequest.getPreferences()).thenReturn(preferences);
     when(resourceResponse.getPortletOutputStream()).thenReturn(answer);
@@ -160,6 +161,44 @@ class SearchFieldPortletTest {
 
     JSONObject settings = new JSONObject(answer.toString(StandardCharsets.UTF_8)).getJSONObject("settings");
     assertEquals("\u00e9t\u00e9 \uD83D\uDC4B", settings.getJSONObject("placeholder").getString("en"));
+    verify(resourceResponse).setProperty("Cache-Control", "private, no-store");
+  }
+
+  /** The settings are the editor's: anyone else is refused, and no answer is cached */
+  @Test
+  void shouldAnswerTheSettingsToAnEditorOnly() throws Exception {
+    when(resourceRequest.getPreferences()).thenReturn(preferences);
+
+    portlet.serveResource(resourceRequest, resourceResponse);
+
+    verify(resourceResponse).setProperty(ResourceResponse.HTTP_STATUS_CODE, "403");
+    verify(resourceResponse).setProperty("Cache-Control", "private, no-store");
+    verify(resourceResponse, never()).getPortletOutputStream();
+  }
+
+  @Test
+  void shouldKeepTheSelectedSpacesTheEditorCannotSee() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    when(preferences.getValue("settings", null)).thenReturn("{\"spaceIds\": [12, 13]}");
+    when(spaceService.getSpaceById(12)).thenReturn(space);
+    when(space.getId()).thenReturn("12");
+    when(spaceService.isMember(space, "mary")).thenReturn(true);
+    when(request.getParameter("settings")).thenReturn("{\"spaceIds\": [14]}");
+
+    portlet.processAction(request, response);
+
+    verify(preferences).setValue("settings", JsonUtils.toJsonString(SearchFieldSettings.parse("{\"spaceIds\": [14, 13]}")));
+  }
+
+  @Test
+  void shouldRemoveTheSelectedSpacesTheEditorCannotSeeWhenAsked() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    when(request.getParameter("settings")).thenReturn("{\"spaceIds\": [14]}");
+    when(request.getParameter("other_spaces")).thenReturn("remove");
+
+    portlet.processAction(request, response);
+
+    verify(preferences).setValue("settings", JsonUtils.toJsonString(SearchFieldSettings.parse("{\"spaceIds\": [14]}")));
   }
 
   @Test
@@ -230,19 +269,42 @@ class SearchFieldPortletTest {
     when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
     when(spaceService.getSpaceById(12)).thenReturn(space);
     when(spaceService.isMember(space, "mary")).thenReturn(true);
+    when(space.getId()).thenReturn("12");
     when(space.getDisplayName()).thenReturn("Legal");
 
-    assertTrue(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary").contains("Legal"));
-    assertFalse(SearchFieldPortlet.getSettingsJson(preferences, NAME, "john").contains("Legal"));
-    assertFalse(SearchFieldPortlet.getSettingsJson(preferences, NAME, null).contains("Legal"));
+    assertTrue(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary", false).contains("Legal"));
+    assertFalse(SearchFieldPortlet.getSettingsJson(preferences, NAME, "john", false).contains("Legal"));
+    assertFalse(SearchFieldPortlet.getSettingsJson(preferences, NAME, null, false).contains("Legal"));
+  }
+
+  /** The page never holds the id of a space its user isn't a member of; the editor is told how many there are */
+  @Test
+  void shouldSendTheSelectedSpacesOfTheUserAlone() {
+    when(preferences.getValue("settings", null)).thenReturn("{\"spaceIds\": [12, 13]}");
+    when(spaceService.getSpaceById(12)).thenReturn(space);
+    when(spaceService.isMember(space, "mary")).thenReturn(true);
+    when(space.getId()).thenReturn("12");
+
+    JSONObject member = new JSONObject(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary", true));
+    assertEquals("[12]", member.getJSONObject("settings").getJSONArray("spaceIds").toString());
+    assertTrue(member.getBoolean("limitedToSpaces"));
+    assertEquals(1, member.getInt("otherSpaces"));
+
+    JSONObject reader = new JSONObject(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary", false));
+    assertEquals(0, reader.getInt("otherSpaces"));
+
+    JSONObject visitor = new JSONObject(SearchFieldPortlet.getSettingsJson(preferences, NAME, null, false));
+    assertEquals(0, visitor.getJSONObject("settings").getJSONArray("spaceIds").length());
+    assertTrue(visitor.getBoolean("limitedToSpaces"));
   }
 
   @Test
   void shouldSearchEverywhereWhenTheStoredSettingsCannotBeRead() {
     when(preferences.getValue("settings", null)).thenReturn("{not json");
 
-    JSONObject json = new JSONObject(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary"));
+    JSONObject json = new JSONObject(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary", true));
     assertEquals(0, json.getJSONObject("settings").getJSONArray("spaceIds").length());
+    assertFalse(json.getBoolean("limitedToSpaces"));
     assertEquals(0, json.getJSONArray("spaces").length());
     assertEquals(NAME, json.getString("name"));
   }

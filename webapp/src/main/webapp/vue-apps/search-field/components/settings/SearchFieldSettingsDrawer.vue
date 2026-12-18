@@ -33,20 +33,20 @@
           class="d-flex align-center justify-center tinted-surface-background-color pa-4 mb-4"
           flat>
           <search-field-box
-            :placeholder="$root.getPlaceholder(settings, namedSpaces)"
-            :filters-title="$root.getFiltersTitle(settings, namedSpaces)"
+            :placeholder="$root.getPlaceholder(settings, namedSpaces, draft.inSpaces)"
+            :filters-title="$root.getFiltersTitle(settings, namedSpaces, draft.inSpaces)"
             preview />
         </v-card>
         <search-field-spaces-option
           :key="`spaces-${version}`"
           :selected.sync="draft.inSpaces"
           :spaces.sync="draft.spaces"
-          :hidden-count="draft.hiddenSpaceIds.length"
-          @remove-hidden="draft.hiddenSpaceIds = []" />
+          :hidden-count="draft.otherSpaces"
+          @remove-hidden="draft.otherSpaces = 0" />
         <search-field-types-option
           :selected.sync="draft.byTypes"
           :types.sync="draft.types"
-          :in-spaces="settings.spaceIds.length > 0" />
+          :in-spaces="draft.inSpaces" />
         <setting-radios
           :label="$t('searchField.settings.placeholder')"
           :value="draft.customPlaceholder ? 'custom' : 'default'"
@@ -112,10 +112,10 @@ export default {
       return this.draft.inSpaces ? this.draft.spaces.map(({spaceId, displayName}) => ({id: spaceId, displayName})) : [];
     },
     settings() {
-      const {inSpaces, spaces, hiddenSpaceIds, byTypes, types, customPlaceholder, placeholder} = this.draft;
+      const {inSpaces, spaces, byTypes, types, customPlaceholder, placeholder} = this.draft;
       const {showFilterIcon, allowHiding} = this.draft;
       return {
-        spaceIds: inSpaces ? [...spaces.map(({spaceId}) => Number(spaceId)), ...hiddenSpaceIds] : [],
+        spaceIds: inSpaces ? spaces.map(({spaceId}) => Number(spaceId)) : [],
         contentTypes: byTypes ? types : [],
         placeholder: customPlaceholder ? placeholder : null,
         showFilterIcon,
@@ -125,19 +125,18 @@ export default {
     // The text in the default language is the one shown when a translation is missing
     valid() {
       return !!this.draft
-        && (!this.draft.inSpaces || this.settings.spaceIds.length > 0)
+        && (!this.draft.inSpaces || this.settings.spaceIds.length > 0 || this.draft.otherSpaces > 0)
         && (!this.draft.byTypes || this.settings.contentTypes.length > 0)
         && (!this.draft.customPlaceholder || !!this.draft.placeholder?.[this.$root.defaultLanguage]?.trim());
     },
   },
   methods: {
     open() {
-      const {settings, spaces} = this.$root;
-      const spaceIds = new Set(spaces.map(({id}) => Number(id)));
+      const {settings, spaces, limitedToSpaces, otherSpaces} = this.$root;
       this.draft = {
-        inSpaces: settings.spaceIds.length > 0,
+        inSpaces: limitedToSpaces,
         spaces: spaces.map(this.toPickerSpace),
-        hiddenSpaceIds: settings.spaceIds.filter(id => !spaceIds.has(id)),
+        otherSpaces,
         byTypes: settings.contentTypes.length > 0,
         types: [...settings.contentTypes],
         customPlaceholder: !!settings.placeholder,
@@ -154,12 +153,16 @@ export default {
     },
     save() {
       const settings = structuredClone(this.settings);
+      // The page holds only the editor's spaces: the server keeps the others unless removed
+      const keepOthers = this.draft.inSpaces && this.draft.otherSpaces > 0;
       this.saving = true;
-      return saveSettings(this.$root.saveSettingsUrl, settings)
+      return saveSettings(this.$root.saveSettingsUrl, settings, keepOthers ? {} : {other_spaces: 'remove'})
         .then(() => getSettings(this.$root.settingsUrl))
         .then(stored => {
           this.$root.settings = stored.settings;
           this.$root.spaces = stored.spaces;
+          this.$root.limitedToSpaces = stored.limitedToSpaces;
+          this.$root.otherSpaces = stored.otherSpaces;
           // Users' choices to hide the search are kept by name: a new one has none
           if (stored.name !== this.$root.name) {
             this.$root.name = stored.name;

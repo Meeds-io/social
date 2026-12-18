@@ -11,10 +11,11 @@
 %>
 <%
   String appId = "searchField" + renderRequest.getWindowID();
+  boolean canEdit = Boolean.TRUE.equals(request.getAttribute("canEdit"));
   String settings = SearchFieldPortlet.getSettingsJson(renderRequest.getPreferences(),
                                                        (String) request.getAttribute("settingName"),
-                                                       request.getRemoteUser());
-  boolean canEdit = Boolean.TRUE.equals(request.getAttribute("canEdit"));
+                                                       request.getRemoteUser(),
+                                                       canEdit);
   boolean hidden = Boolean.TRUE.equals(request.getAttribute("hidden"));
 %>
 <div class="VuetifyApp">

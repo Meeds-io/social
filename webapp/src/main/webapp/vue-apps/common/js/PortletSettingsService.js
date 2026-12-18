@@ -38,16 +38,17 @@ export function getSettings(settingsUrl) {
  *
  * @param {string} saveSettingsUrl action URL of the portlet
  * @param {object} settings settings to store
+ * @param {object} params other parameters the portlet reads
  * @returns {Promise<void>} resolved once the request completed
  */
-export function saveSettings(saveSettingsUrl, settings) {
+export function saveSettings(saveSettingsUrl, settings, params) {
   return fetch(saveSettingsUrl.replaceAll('&amp;', '&'), {
     method: 'POST',
     credentials: 'include',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
     },
-    body: new URLSearchParams({settings: JSON.stringify(settings)}).toString(),
+    body: new URLSearchParams({...params, settings: JSON.stringify(settings)}).toString(),
   }).then(resp => {
     if (!resp?.ok) {
       throw new Error('Error while saving the settings of the application');
