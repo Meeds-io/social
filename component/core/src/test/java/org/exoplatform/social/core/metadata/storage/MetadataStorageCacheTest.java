@@ -1,0 +1,185 @@
+/**
+ * This file is part of the Meeds project (https://meeds.io/).
+ *
+ * Copyright (C) 2026 Meeds Association contact@meeds.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+ */
+package org.exoplatform.social.core.metadata.storage;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.Date;
+
+import org.junit.Before;
+import org.junit.Test;
+
+import org.exoplatform.services.cache.CacheService;
+import org.exoplatform.services.cache.concurrent.ConcurrentFIFOExoCache;
+import org.exoplatform.social.core.jpa.storage.dao.jpa.MetadataDAO;
+import org.exoplatform.social.core.jpa.storage.dao.jpa.MetadataItemDAO;
+import org.exoplatform.social.core.jpa.storage.entity.MetadataEntity;
+import org.exoplatform.social.metadata.model.Metadata;
+import org.exoplatform.social.metadata.model.MetadataKey;
+import org.exoplatform.social.metadata.model.MetadataType;
+
+@SuppressWarnings({ "rawtypes", "unchecked" })
+public class MetadataStorageCacheTest {
+
+  private static final MetadataType TYPE     = new MetadataType(5L, "testType");
+
+  private static final String       NAME     = "testName";
+
+  private static final long         AUDIENCE = 3L;
+
+  private static final MetadataKey  KEY      = new MetadataKey(TYPE.getName(), NAME, AUDIENCE);
+
+  private MetadataDAO               metadataDAO;
+
+  private MetadataStorage           metadataStorage;
+
+  @Before
+  public void setUp() {
+    metadataDAO = mock(MetadataDAO.class);
+    CacheService cacheService = mock(CacheService.class);
+    when(cacheService.getCacheInstance("social.metadata")).thenReturn(new ConcurrentFIFOExoCache<>(100));
+    when(cacheService.getCacheInstance("social.metadataKey")).thenReturn(new ConcurrentFIFOExoCache<>(100));
+    metadataStorage = new MetadataStorage(metadataDAO, mock(MetadataItemDAO.class), cacheService);
+    metadataStorage.addMetadataType(TYPE);
+  }
+
+  @Test
+  public void aMetadataThatDoesNotExistIsReadFromTheDatabaseOnce() {
+    assertNull(metadataStorage.getMetadataByKey(KEY));
+    assertNull(metadataStorage.getMetadataByKey(KEY));
+
+    verify(metadataDAO, times(1)).findMetadata(TYPE.getId(), NAME, AUDIENCE);
+  }
+
+  @Test
+  public void aMetadataCreatedAfterAReadOfItsAbsenceIsFoundByItsKey() {
+    assertNull(metadataStorage.getMetadataByKey(KEY));
+    MetadataEntity entity = newEntity(12L, NAME);
+    when(metadataDAO.create(any())).thenReturn(entity);
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(entity);
+    when(metadataDAO.find(12L)).thenReturn(entity);
+
+    metadataStorage.createMetadata(newMetadata(0L, NAME));
+
+    Metadata metadata = metadataStorage.getMetadataByKey(KEY);
+    assertNotNull(metadata);
+    assertEquals(12L, metadata.getId());
+  }
+
+  @Test
+  public void aFailedCreationLetsTheNextReadOfItsKeyReachTheDatabase() {
+    assertNull(metadataStorage.getMetadataByKey(KEY));
+    MetadataEntity entity = newEntity(12L, NAME);
+    // Another node or thread created it: the unique constraint refuses this one
+    when(metadataDAO.create(any())).thenThrow(new IllegalStateException("UC_SOC_METADATA_01"));
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(entity);
+    when(metadataDAO.find(12L)).thenReturn(entity);
+
+    Metadata metadataToCreate = newMetadata(0L, NAME);
+    assertThrows(IllegalStateException.class, () -> metadataStorage.createMetadata(metadataToCreate));
+
+    Metadata metadata = metadataStorage.getMetadataByKey(KEY);
+    assertNotNull(metadata);
+    assertEquals(12L, metadata.getId());
+  }
+
+  @Test
+  public void aDeletedMetadataIsNoLongerFoundByItsKey() {
+    MetadataEntity entity = newEntity(12L, NAME);
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(entity);
+    when(metadataDAO.find(12L)).thenReturn(entity);
+    assertNotNull(metadataStorage.getMetadataByKey(KEY));
+
+    metadataStorage.deleteMetadataById(12L);
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(null);
+    when(metadataDAO.find(12L)).thenReturn(null);
+    MetadataEntity recreated = newEntity(13L, NAME);
+    when(metadataDAO.create(any())).thenReturn(recreated);
+    assertNull(metadataStorage.getMetadataByKey(KEY));
+
+    metadataStorage.createMetadata(newMetadata(0L, NAME));
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(recreated);
+    when(metadataDAO.find(13L)).thenReturn(recreated);
+
+    assertEquals(13L, metadataStorage.getMetadataByKey(KEY).getId());
+  }
+
+  @Test
+  public void aRenamedMetadataIsFoundByItsNewKeyAndNoLongerByItsOldOne() {
+    String newName = "renamed";
+    MetadataKey newKey = new MetadataKey(TYPE.getName(), newName, AUDIENCE);
+    MetadataEntity entity = newEntity(12L, NAME);
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(entity);
+    when(metadataDAO.find(12L)).thenReturn(entity);
+    assertNotNull(metadataStorage.getMetadataByKey(KEY));
+    assertNull(metadataStorage.getMetadataByKey(newKey));
+
+    MetadataEntity renamed = newEntity(12L, newName);
+    when(metadataDAO.update(any())).thenReturn(renamed);
+    metadataStorage.updateMetadata(newMetadata(12L, newName));
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(null);
+    when(metadataDAO.findMetadata(TYPE.getId(), newName, AUDIENCE)).thenReturn(renamed);
+    when(metadataDAO.find(12L)).thenReturn(renamed);
+
+    assertNull(metadataStorage.getMetadataByKey(KEY));
+    assertEquals(newName, metadataStorage.getMetadataByKey(newKey).getName());
+  }
+
+  @Test
+  public void twoAbsentKeysAreCachedApart() {
+    MetadataKey otherKey = new MetadataKey(TYPE.getName(), "other", AUDIENCE);
+    when(metadataDAO.findMetadata(anyLong(), anyString(), anyLong())).thenReturn(null);
+
+    assertNull(metadataStorage.getMetadataByKey(KEY));
+    assertNull(metadataStorage.getMetadataByKey(otherKey));
+
+    verify(metadataDAO, times(1)).findMetadata(TYPE.getId(), NAME, AUDIENCE);
+    verify(metadataDAO, times(1)).findMetadata(TYPE.getId(), "other", AUDIENCE);
+  }
+
+  private Metadata newMetadata(long id, String name) {
+    Metadata metadata = new Metadata();
+    metadata.setId(id);
+    metadata.setType(TYPE);
+    metadata.setName(name);
+    metadata.setAudienceId(AUDIENCE);
+    return metadata;
+  }
+
+  private MetadataEntity newEntity(long id, String name) {
+    MetadataEntity entity = new MetadataEntity();
+    entity.setId(id);
+    entity.setType(TYPE.getId());
+    entity.setName(name);
+    entity.setAudienceId(AUDIENCE);
+    entity.setCreatedDate(new Date());
+    return entity;
+  }
+
+}

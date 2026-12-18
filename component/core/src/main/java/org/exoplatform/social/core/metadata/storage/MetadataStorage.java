@@ -50,6 +50,9 @@ import jakarta.persistence.Tuple;
 
 public class MetadataStorage {
 
+  /** Cached for a key that matches no metadata, so its absence is not read again from the database */
+  private static final Long                      NO_METADATA_ID = 0L;
+
   private static final Log                       LOG           = ExoLogger.getLogger(MetadataStorage.class);
 
   private MetadataDAO                            metadataDAO;
@@ -80,7 +83,7 @@ public class MetadataStorage {
       MetadataEntity metadataEntity = this.metadataDAO.findMetadata(metadataType.getId(),
                                                                     k.getName(),
                                                                     k.getAudienceId());
-      return metadataEntity == null ? null : metadataEntity.getId();
+      return metadataEntity == null ? NO_METADATA_ID : metadataEntity.getId();
     }, metadataKeyCache);
   }
 
@@ -94,30 +97,49 @@ public class MetadataStorage {
   }
 
   public Metadata createMetadata(Metadata metadata) {
-    MetadataEntity metadataEntity = toEntity(metadata);
-    metadataEntity = this.metadataDAO.create(metadataEntity);
-    return fromEntity(metadataEntity);
+    try {
+      MetadataEntity metadataEntity = toEntity(metadata);
+      metadataEntity = this.metadataDAO.create(metadataEntity);
+      return fromEntity(metadataEntity);
+    } finally {
+      // Removed on failure too: a caller that hits the unique constraint reads
+      // the key again and must reach the database
+      this.metadataKeyCache.remove(metadata.key());
+    }
   }
 
   public Metadata updateMetadata(Metadata metadata) {
+    // Read from the database, not the cache: a caller may update the cached
+    // instance itself, which then holds the new name already
+    Metadata previousMetadata = metadata.getId() > 0 ? fromEntity(this.metadataDAO.find(metadata.getId())) : null;
+    MetadataKey previousKey = previousMetadata == null ? null : previousMetadata.key();
     try {
       MetadataEntity metadataEntity = toEntity(metadata);
       metadataEntity = this.metadataDAO.update(metadataEntity);
       return fromEntity(metadataEntity);
     } finally {
       this.metadataCache.remove(metadata.getId());
+      this.metadataKeyCache.remove(metadata.key());
+      if (previousKey != null) {
+        this.metadataKeyCache.remove(previousKey);
+      }
     }
   }
 
   public Metadata deleteMetadataById(long id) {
+    Metadata deletedMetadata = null;
     try {
       MetadataEntity metadataEntity = this.metadataDAO.find(id);
       if (metadataEntity != null) {
         this.metadataDAO.delete(metadataEntity);
       }
-      return fromEntity(metadataEntity);
+      deletedMetadata = fromEntity(metadataEntity);
+      return deletedMetadata;
     } finally {
       this.metadataCache.remove(id);
+      if (deletedMetadata != null) {
+        this.metadataKeyCache.remove(deletedMetadata.key());
+      }
     }
   }
 

@@ -33,6 +33,12 @@ public class CachedCMSStorage extends CMSStorage {
 
   public static final String                                CACHE_NAME = "social.cmsSetting";
 
+  /**
+   * Cached for a setting that does not exist, so its absence is not read again
+   * from the database: a stored setting always has a type
+   */
+  private static final CMSSetting                           NO_SETTING = new CMSSetting();
+
   private ExoCache<CMSSettingKey, CMSSetting>               cache;
 
   private FutureExoCache<CMSSettingKey, CMSSetting, Object> futureCache;
@@ -44,7 +50,8 @@ public class CachedCMSStorage extends CMSStorage {
     Loader<CMSSettingKey, CMSSetting, Object> loader = new Loader<>() {
       @Override
       public CMSSetting retrieve(Object context, CMSSettingKey key) throws Exception {
-        return CachedCMSStorage.super.getSetting(key.getType(), key.getName());
+        CMSSetting cmsSetting = CachedCMSStorage.super.getSetting(key.getType(), key.getName());
+        return cmsSetting == null ? NO_SETTING : cmsSetting;
       }
     };
     this.futureCache = new FutureExoCache<>(loader, cache);
@@ -73,7 +80,7 @@ public class CachedCMSStorage extends CMSStorage {
   }
 
   private CMSSetting clone(CMSSetting cmsSetting) {
-    return cmsSetting == null ? null : cmsSetting.clone();
+    return cmsSetting == null || cmsSetting.getType() == null ? null : cmsSetting.clone();
   }
 
 }
