@@ -25,15 +25,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.MockedStatic;
 
 import org.exoplatform.services.cache.CacheService;
 import org.exoplatform.services.cache.concurrent.ConcurrentFIFOExoCache;
@@ -42,6 +46,7 @@ import org.exoplatform.social.metadata.model.Metadata;
 import org.exoplatform.social.metadata.model.MetadataItem;
 import org.exoplatform.social.metadata.model.MetadataObject;
 
+import io.meeds.common.TransactionCallbacks;
 import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.storage.CMSStorage;
 
@@ -58,14 +63,40 @@ public class CachedCMSStorageTest {
 
   private CachedCMSStorage    cmsStorage;
 
+  private List<Runnable>      afterCommit = new ArrayList<>();
+
+  private MockedStatic<TransactionCallbacks> transactionCallbacks;
+
   @Before
   public void setUp() {
+    transactionCallbacks = mockStatic(TransactionCallbacks.class);
+    transactionCallbacks.when(() -> TransactionCallbacks.afterCompletion(any())).thenAnswer(invocation -> {
+      afterCommit.add(invocation.getArgument(0));
+      return true;
+    });
     metadataService = mock(MetadataService.class);
     when(metadataService.getMetadataItemsByMetadataTypeAndObject(eq(CMSStorage.METADATA_TYPE),
                                                                  any(MetadataObject.class))).thenReturn(Collections.emptyList());
     CacheService cacheService = mock(CacheService.class);
     when(cacheService.getCacheInstance(CachedCMSStorage.CACHE_NAME)).thenReturn(new ConcurrentFIFOExoCache<>(100));
     cmsStorage = new CachedCMSStorage(cacheService, metadataService);
+  }
+
+  @After
+  public void tearDown() {
+    transactionCallbacks.close();
+  }
+
+  @Test
+  public void anAbsenceReadBeforeTheSaveCommitsIsEvictedOnceItCommits() throws Exception {
+    cmsStorage.saveSetting(TYPE, NAME, PAGE_REFERENCE, 2L, 1L);
+    // Another thread reads the setting before the save commits: no item yet
+    assertNull(cmsStorage.getSetting(TYPE, NAME));
+
+    stubSavedSetting();
+    afterCommit.forEach(Runnable::run);
+
+    assertNotNull(cmsStorage.getSetting(TYPE, NAME));
   }
 
   @Test
@@ -94,6 +125,15 @@ public class CachedCMSStorageTest {
     assertNull(cmsStorage.getSetting(TYPE, NAME));
 
     cmsStorage.saveSetting(TYPE, NAME, PAGE_REFERENCE, 2L, 1L);
+    stubSavedSetting();
+
+    CMSSetting setting = cmsStorage.getSetting(TYPE, NAME);
+    assertNotNull(setting);
+    assertEquals(PAGE_REFERENCE, setting.getPageReference());
+    assertEquals(2L, setting.getSpaceId());
+  }
+
+  private void stubSavedSetting() {
     Metadata metadata = new Metadata();
     metadata.setName(PAGE_REFERENCE);
     MetadataItem metadataItem = new MetadataItem();
@@ -101,11 +141,6 @@ public class CachedCMSStorageTest {
     metadataItem.setSpaceId(2L);
     when(metadataService.getMetadataItemsByMetadataTypeAndObject(eq(CMSStorage.METADATA_TYPE),
                                                                  argThat(object -> isSettingObject(object, NAME)))).thenReturn(List.of(metadataItem));
-
-    CMSSetting setting = cmsStorage.getSetting(TYPE, NAME);
-    assertNotNull(setting);
-    assertEquals(PAGE_REFERENCE, setting.getPageReference());
-    assertEquals(2L, setting.getSpaceId());
   }
 
   private boolean isSettingObject(MetadataObject object, String name) {

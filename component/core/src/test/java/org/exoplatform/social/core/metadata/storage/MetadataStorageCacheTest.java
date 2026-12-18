@@ -26,14 +26,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.MockedStatic;
 
 import org.exoplatform.services.cache.CacheService;
 import org.exoplatform.services.cache.concurrent.ConcurrentFIFOExoCache;
@@ -43,6 +48,8 @@ import org.exoplatform.social.core.jpa.storage.entity.MetadataEntity;
 import org.exoplatform.social.metadata.model.Metadata;
 import org.exoplatform.social.metadata.model.MetadataKey;
 import org.exoplatform.social.metadata.model.MetadataType;
+
+import io.meeds.common.TransactionCallbacks;
 
 @SuppressWarnings({ "rawtypes", "unchecked" })
 public class MetadataStorageCacheTest {
@@ -59,14 +66,43 @@ public class MetadataStorageCacheTest {
 
   private MetadataStorage           metadataStorage;
 
+  private List<Runnable>            afterCommit = new ArrayList<>();
+
+  private MockedStatic<TransactionCallbacks> transactionCallbacks;
+
   @Before
   public void setUp() {
+    transactionCallbacks = mockStatic(TransactionCallbacks.class);
+    transactionCallbacks.when(() -> TransactionCallbacks.afterCompletion(any())).thenAnswer(invocation -> {
+      afterCommit.add(invocation.getArgument(0));
+      return true;
+    });
     metadataDAO = mock(MetadataDAO.class);
     CacheService cacheService = mock(CacheService.class);
     when(cacheService.getCacheInstance("social.metadata")).thenReturn(new ConcurrentFIFOExoCache<>(100));
     when(cacheService.getCacheInstance("social.metadataKey")).thenReturn(new ConcurrentFIFOExoCache<>(100));
     metadataStorage = new MetadataStorage(metadataDAO, mock(MetadataItemDAO.class), cacheService);
     metadataStorage.addMetadataType(TYPE);
+  }
+
+  @After
+  public void tearDown() {
+    transactionCallbacks.close();
+  }
+
+  @Test
+  public void anAbsenceReadBeforeTheCreationCommitsIsEvictedOnceItCommits() {
+    MetadataEntity entity = newEntity(12L, NAME);
+    when(metadataDAO.create(any())).thenReturn(entity);
+    metadataStorage.createMetadata(newMetadata(0L, NAME));
+    // Another thread reads the key before the creation commits: no row yet
+    assertNull(metadataStorage.getMetadataByKey(KEY));
+
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(entity);
+    when(metadataDAO.find(12L)).thenReturn(entity);
+    afterCommit.forEach(Runnable::run);
+
+    assertEquals(12L, metadataStorage.getMetadataByKey(KEY).getId());
   }
 
   @Test

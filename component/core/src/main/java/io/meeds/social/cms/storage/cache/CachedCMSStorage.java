@@ -25,6 +25,7 @@ import org.exoplatform.services.cache.CacheService;
 import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.social.metadata.MetadataService;
 
+import io.meeds.common.TransactionCallbacks;
 import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.storage.CMSStorage;
 import io.meeds.social.cms.storage.model.CMSSettingKey;
@@ -75,8 +76,20 @@ public class CachedCMSStorage extends CMSStorage {
     return clone(futureCache.get(null, new CMSSettingKey(type, name)));
   }
 
+  /**
+   * Evicts the setting now and again once the current transaction completes:
+   * a read between the write and its commit finds no setting, and would keep
+   * that absence cached until its live time ends
+   */
   private void clearSetting(String type, String name) {
-    futureCache.remove(new CMSSettingKey(type, name));
+    CMSSettingKey key = new CMSSettingKey(type, name);
+    removeSetting(key);
+    TransactionCallbacks.afterCompletion(() -> removeSetting(key));
+  }
+
+  private void removeSetting(CMSSettingKey key) {
+    futureCache.removeFuture(key);
+    futureCache.remove(key);
   }
 
   private CMSSetting clone(CMSSetting cmsSetting) {
