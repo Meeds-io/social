@@ -265,6 +265,10 @@ public class HiddenApplicationServiceImplTest {
     assertEquals("First", first.getTitle());
     assertEquals("Overview", first.getPageTitle());
     assertEquals("Digital Workplace", first.getSiteLabel());
+    verify(settingService).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":removedWindow");
+    verify(settingService).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":deletedPage");
+    verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":notViewable");
+    verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":first");
   }
 
   @Test
