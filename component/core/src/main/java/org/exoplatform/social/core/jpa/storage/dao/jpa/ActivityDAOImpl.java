@@ -1154,6 +1154,14 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
     if (CollectionUtils.isNotEmpty(activityFilter.getExcludedCategoryIds())) {
       suffixes.add("ExcludedCategoryIds");
     }
+    buildPeriodAndTypePredicates(activityFilter, suffixes, predicates);
+  }
+
+  /**
+   * The posted period, the activity types and the posted order: each adds its
+   * own query-name suffix, count queries included
+   */
+  private void buildPeriodAndTypePredicates(ActivityFilter activityFilter, List<String> suffixes, List<String> predicates) {
     if (activityFilter.getPostedFrom() != null) {
       suffixes.add("PostedFrom");
       predicates.add("activity.posted >= :postedFrom");

@@ -582,6 +582,17 @@ public class MetadataServiceTest extends AbstractCoreTest {
   }
 
   /**
+   * Spins until the clock reads a later millisecond, so that items created on
+   * each side of it get different dates
+   */
+  private static void waitForNextMillisecond() {
+    long now = System.currentTimeMillis();
+    while (System.currentTimeMillis() == now) {
+      Thread.onSpinWait();
+    }
+  }
+
+  /**
    * The items created in a half-open period, newest first: one created at the
    * period's start is in it, one created at its end is not, and a page past
    * the first item holds the next one only
@@ -594,12 +605,12 @@ public class MetadataServiceTest extends AbstractCoreTest {
     properties.put("displayed", String.valueOf(true));
     List<MetadataItem> created = new java.util.ArrayList<>();
     for (int i = 0; i < 3; i++) {
-      Thread.sleep(5);
+      waitForNextMillisecond();
       created.add(metadataService.createMetadataItem(newMetadataObjectInstance("periodObjectType", "periodObject" + i, null),
                                                      new MetadataKey(type, name, creatorId),
                                                      properties,
                                                      creatorId));
-      Thread.sleep(5);
+      waitForNextMillisecond();
     }
     long second = created.get(1).getCreatedDate();
     long third = created.get(2).getCreatedDate();

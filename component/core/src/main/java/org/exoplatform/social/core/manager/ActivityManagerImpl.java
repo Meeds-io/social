@@ -1211,7 +1211,7 @@ public class ActivityManagerImpl implements ActivityManager {
                                           ExoSocialActivity.class,
                                           org.exoplatform.services.security.Identity.class)
                                .getDeclaringClass() != ActivityTypePlugin.class;
-    } catch (NoSuchMethodException e) {
+    } catch (NoSuchMethodException _) {
       return false;
     }
   }

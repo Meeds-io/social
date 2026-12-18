@@ -4162,31 +4162,40 @@ public class ActivityManagerTest extends AbstractCoreTest {
     return params;
   }
 
-  @SneakyThrows
   private ExoSocialActivity saveSpaceActivity(Identity spaceIdentity, String type, List<Long> categoryIds) {
-    Thread.sleep(5);
+    waitForNextMillisecond();
     ExoSocialActivity activity = new ExoSocialActivityImpl();
     activity.setTitle("activity of type " + type);
     activity.setUserId(johnIdentity.getId());
     activity.setType(type);
     activity.setCategoryIds(categoryIds);
     activityManager.saveActivityNoReturn(spaceIdentity, activity);
-    Thread.sleep(5);
+    waitForNextMillisecond();
     return activity;
   }
 
-  @SneakyThrows
   private ExoSocialActivity saveSpaceActivity(Identity spaceIdentity, String type) {
     // Posted dates a millisecond apart at least: the bounds and orders the
     // tests assert are on that date
-    Thread.sleep(5);
+    waitForNextMillisecond();
     ExoSocialActivity activity = new ExoSocialActivityImpl();
     activity.setTitle("activity of type " + type);
     activity.setUserId(johnIdentity.getId());
     activity.setType(type);
     activityManager.saveActivityNoReturn(spaceIdentity, activity);
-    Thread.sleep(5);
+    waitForNextMillisecond();
     return activity;
+  }
+
+  /**
+   * Spins until the clock reads a later millisecond, so that saves on each side
+   * of it get different dates
+   */
+  private static void waitForNextMillisecond() {
+    long now = System.currentTimeMillis();
+    while (System.currentTimeMillis() == now) {
+      Thread.onSpinWait();
+    }
   }
 
   private ActivityFilter spacesStreamFilter(Identity spaceIdentity) {
