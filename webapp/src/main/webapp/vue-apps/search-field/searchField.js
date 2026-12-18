@@ -22,11 +22,13 @@ const MAX_NAMES = 3;
  * @param {object} settings {spaceIds, contentTypes}
  * @param {Array} spaces {id, displayName} of the selected spaces the user can see
  * @param {Array} connectors search connectors the user can search with
+ * @param {boolean} limited whether the search is limited to spaces the user
+ *          may see none of
  * @returns {object} {inSpaces, spaces, types}: whether the search is limited to
  *          spaces, the ones to name, and the connectors searched, none for all
  */
-export function getFilters(settings, spaces, connectors) {
-  const inSpaces = settings.spaceIds.length > 0;
+export function getFilters(settings, spaces, connectors, limited) {
+  const inSpaces = !!limited || settings.spaceIds.length > 0;
   const types = connectors.filter(({name}) => settings.contentTypes.includes(name));
   // The search drawer leaves the other types out as soon as a space is selected
   const searchedTypes = types.filter(({spaceFilterEnabled}) => !inSpaces || spaceFilterEnabled);

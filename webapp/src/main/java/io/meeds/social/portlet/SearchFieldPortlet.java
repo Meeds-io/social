@@ -19,6 +19,9 @@
 package io.meeds.social.portlet;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.List;
 
 import javax.portlet.ActionRequest;
@@ -53,21 +56,31 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
 
   public static final String SETTINGS_PREFERENCE = "settings";
 
+  /** Posted with {@link #REMOVE} to drop the selected spaces the editor can't see */
+  public static final String OTHER_SPACES        = "other_spaces";
+
+  public static final String REMOVE              = "remove";
+
   private static final Log   LOG                 = ExoLogger.getLogger(SearchFieldPortlet.class);
 
   /**
    * @param preferences window preferences
    * @param name setting name of the window
    * @param username current user, null for a visitor
-   * @return JSON of the name and of the settings, with the selected spaces the
-   *         user can see
+   * @param canEdit whether the user can edit the settings, who alone is told
+   *          how many selected spaces they can't see
+   * @return JSON of the name and of the settings, holding only the selected
+   *         spaces the user is a member of
    */
-  public static String getSettingsJson(PortletPreferences preferences, String name, String username) {
+  public static String getSettingsJson(PortletPreferences preferences, String name, String username, boolean canEdit) {
     SearchFieldSettings settings = getSettings(preferences);
     List<SearchFieldSpace> spaces = SearchFieldSpace.getMemberSpaces(settings.getSpaceIds(),
                                                                      CommonsUtils.getService(SpaceService.class),
                                                                      username);
-    return JsonUtils.toJsonString(new SearchFieldStoredSettings(name, settings, spaces));
+    boolean limitedToSpaces = !settings.getSpaceIds().isEmpty();
+    int otherSpaces = canEdit ? settings.getSpaceIds().size() - spaces.size() : 0;
+    settings.setSpaceIds(spaces.stream().map(space -> Long.valueOf(space.id())).toList());
+    return JsonUtils.toJsonString(new SearchFieldStoredSettings(name, settings, spaces, limitedToSpaces, otherSpaces));
   }
 
   /**
@@ -103,6 +116,9 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
     } catch (IllegalArgumentException e) {
       throw new PortletException("Settings refused", e);
     }
+    if (!REMOVE.equals(request.getParameter(OTHER_SPACES))) {
+      keepOtherSpaces(settings, getSettings(preferences).getSpaceIds(), identity.getUserId());
+    }
     preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(settings));
     preferences.store();
   }
@@ -114,8 +130,16 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
    */
   @Override
   public void serveResource(ResourceRequest request, ResourceResponse response) throws PortletException, IOException {
+    response.setProperty("Cache-Control", "private, no-store");
     PortletPreferences preferences = request.getPreferences();
-    writeJson(response, getSettingsJson(preferences, preferences.getValue(NAME, null), request.getRemoteUser()));
+    String name = preferences.getValue(NAME, null);
+    ConversationState conversationState = ConversationState.getCurrent();
+    Identity identity = conversationState == null ? null : conversationState.getIdentity();
+    if (StringUtils.isBlank(name) || identity == null || !canEdit(name, identity)) {
+      response.setProperty(ResourceResponse.HTTP_STATUS_CODE, "403");
+      return;
+    }
+    writeJson(response, getSettingsJson(preferences, name, request.getRemoteUser(), true));
   }
 
   @Override
@@ -123,6 +147,29 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
     super.setViewRequestAttributes(name, request, response);
     request.setAttribute("connectors",
                          JsonUtils.toJsonString(CommonsUtils.getService(SearchService.class).getEnabledConnectors(request.getRemoteUser())));
+  }
+
+  /**
+   * The editor sees only the selected spaces they are a member of: the others
+   * stay selected unless the editor removed them
+   */
+  private static void keepOtherSpaces(SearchFieldSettings settings,
+                                      List<Long> storedSpaceIds,
+                                      String username) throws PortletException {
+    Set<Long> memberSpaceIds = SearchFieldSpace.getMemberSpaces(storedSpaceIds,
+                                                                CommonsUtils.getService(SpaceService.class),
+                                                                username)
+                                               .stream()
+                                               .map(space -> Long.valueOf(space.id()))
+                                               .collect(Collectors.toSet());
+    List<Long> spaceIds = new ArrayList<>(settings.getSpaceIds());
+    storedSpaceIds.stream()
+                  .filter(id -> !memberSpaceIds.contains(id) && !spaceIds.contains(id))
+                  .forEach(spaceIds::add);
+    if (spaceIds.size() > SearchFieldSettings.MAX_FILTER_VALUES) {
+      throw new PortletException("Settings refused: too many spaces");
+    }
+    settings.setSpaceIds(spaceIds);
   }
 
   @Override

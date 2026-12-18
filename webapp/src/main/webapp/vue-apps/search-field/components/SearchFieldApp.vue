@@ -27,8 +27,8 @@
       max-width="100%"
       flat>
       <search-field-box
-        :placeholder="$root.getPlaceholder($root.settings, $root.spaces)"
-        :filters-title="$root.getFiltersTitle($root.settings, $root.spaces)"
+        :placeholder="$root.getPlaceholder($root.settings, $root.spaces, $root.limitedToSpaces)"
+        :filters-title="$root.getFiltersTitle($root.settings, $root.spaces, $root.limitedToSpaces)"
         :loading="opening"
         @search="openSearch" />
       <div
@@ -77,9 +77,13 @@ export default {
       const count = [this.$root.canEdit, this.canHide].filter(Boolean).length;
       return count && (count > 1 ? 'pe-16' : 'pe-10');
     },
+    // Limited to spaces the user is a member of none of: searching would find everything or nothing
+    noAccessibleSpace() {
+      return this.$root.limitedToSpaces && !this.$root.spaces.length;
+    },
     // A visitor may have no content type to search with
     canSearch() {
-      return this.$root.canEdit || this.$root.connectors.length > 0;
+      return this.$root.canEdit || (this.$root.connectors.length > 0 && !this.noAccessibleSpace);
     },
     canView() {
       return this.inLayoutEditor || (this.canSearch && !(this.$root.settings.allowHiding && this.$root.hidden));
@@ -99,12 +103,14 @@ export default {
       if (this.opening) {
         return;
       }
-      const {spaceIds, contentTypes} = this.$root.settings;
+      if (this.noAccessibleSpace) {
+        this.$root.$emit('alert-message', this.$t('searchField.noAccessibleSpace'), 'info');
+        return;
+      }
       const request = {
         term,
-        types: contentTypes,
-        // Without any space to name, the selected ones still limit the search: it finds nothing
-        spaceIds: this.$root.spaces.length ? this.$root.spaces.map(({id}) => id) : spaceIds.map(String),
+        types: this.$root.settings.contentTypes,
+        spaceIds: this.$root.spaces.map(({id}) => id),
       };
       this.opening = true;
       window.require(['PORTLET/social/Search'],
