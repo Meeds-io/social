@@ -164,6 +164,30 @@ public class MetadataStorage {
     return metadataItemEntities.stream().map(this::fromEntity).toList();
   }
 
+  public List<MetadataItem> getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(String metadataName, // NOSONAR
+                                                                                                  String metadataTypeName,
+                                                                                                  String objectType,
+                                                                                                  String propertyKey,
+                                                                                                  String propertyValue,
+                                                                                                  long createdFrom,
+                                                                                                  long createdTo,
+                                                                                                  long offset,
+                                                                                                  long limit) {
+    MetadataType metadataType = getMetadataTypeWithCheck(metadataTypeName);
+    return metadataItemDAO.getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(metadataName,
+                                                                                                  metadataType.getId(),
+                                                                                                  objectType,
+                                                                                                  propertyKey,
+                                                                                                  propertyValue,
+                                                                                                  createdFrom,
+                                                                                                  createdTo,
+                                                                                                  offset,
+                                                                                                  limit)
+                          .stream()
+                          .map(this::fromEntity)
+                          .toList();
+  }
+
   public List<MetadataItem> getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(String metadataName,
                                                                                                   String metadataTypeName,
                                                                                                   String objectType,

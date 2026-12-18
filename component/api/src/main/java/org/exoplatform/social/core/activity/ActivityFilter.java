@@ -57,4 +57,39 @@ public class ActivityFilter implements Serializable {
    */
   private List<String>       contentWriterSpaceIdentityIds;
 
+  /**
+   * Identity ids of the spaces whose streams {@link ActivityStreamType#SPACES_STREAM}
+   * lists; no other stream type reads them
+   */
+  private List<Long>         spaceIdentityIds;
+
+  /**
+   * When not null, only the activities posted at or after this time, in
+   * milliseconds since the epoch
+   */
+  private Long               postedFrom;
+
+  /**
+   * When not null, only the activities posted before this time, in
+   * milliseconds since the epoch: with {@link #postedFrom}, a half-open period
+   */
+  private Long               postedTo;
+
+  /**
+   * When not empty, only the activities of these types
+   */
+  private List<String>       activityTypes;
+
+  /**
+   * When not empty, only the activities of none of these types, an activity
+   * with no type included
+   */
+  private List<String>       excludedActivityTypes;
+
+  /**
+   * Orders the activities by their posted date, newest first, instead of by
+   * their stream's last update; ignored by the scheduled stream
+   */
+  private boolean            orderByPosted;
+
 }
