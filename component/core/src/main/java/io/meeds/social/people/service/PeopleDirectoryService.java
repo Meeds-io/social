@@ -23,7 +23,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -481,11 +480,14 @@ public class PeopleDirectoryService {
 
   /**
    * The groups an editor can select for a People Directory window's group
-   * filter: any group for a platform administrator, the groups the editor
-   * manages otherwise, each matched on its label or its id, ignoring case; at
-   * most
-   * {@link #MAX_GROUPS_SUGGESTED}, the groups the drawer already holds left
-   * out before the bound applies.
+   * filter, at most {@link #MAX_GROUPS_SUGGESTED}, the groups the drawer
+   * already holds left out before the bound applies. A platform
+   * administrator's are a bounded page of the store's searches: the groups
+   * whose name or stored label contains the text, and the groups of the
+   * spaces whose display name contains it (see {@link #searchGroups}). A
+   * manager's are the groups the manager manages. Both are then filtered by
+   * {@link #matchesGroupQuery}, so both roles find a group by its own name or
+   * its label, never by its parent group's name.
    *
    * @param pageKey the page resolved from the portal context, may be null
    * @param siteKey the rendering site, may be null
@@ -513,20 +515,17 @@ public class PeopleDirectoryService {
                                                                       .filter(StringUtils::isNotBlank)
                                                                       .limit(MAX_GROUPS)
                                                                       .collect(Collectors.toSet());
-    boolean administrator = isAdministrator(username);
-    Collection<Group> candidates = administrator ? getAllGroups()
-                                                 : getManagedGroupIds(username).stream()
-                                                                               .map(this::findGroup)
-                                                                               .filter(Objects::nonNull)
-                                                                               .toList();
+    Collection<Group> candidates;
     Set<String> spaceGroupIdsByName;
-    if (text.isEmpty()) {
-      spaceGroupIdsByName = Collections.emptySet();
-    } else if (administrator) {
-      spaceGroupIdsByName = new HashSet<>(spaceService.getSpaceGroupIdsByDisplayName(text,
-                                                                                    MAX_GROUPS + MAX_GROUPS_SUGGESTED));
+    if (isAdministrator(username)) {
+      spaceGroupIdsByName = text.isEmpty() ? Collections.emptySet()
+                                           : new LinkedHashSet<>(spaceService.getSpaceGroupIdsByDisplayName(text,
+                                                                                                      MAX_GROUPS
+                                                                                                          + MAX_GROUPS_SUGGESTED));
+      candidates = searchGroups(text, spaceGroupIdsByName);
     } else {
-      spaceGroupIdsByName = getSpaceGroupIdsByDisplayName(candidates, text);
+      candidates = getManagedGroupIds(username).stream().map(this::findGroup).filter(Objects::nonNull).toList();
+      spaceGroupIdsByName = text.isEmpty() ? Collections.emptySet() : getSpaceGroupIdsByDisplayName(candidates, text);
     }
     return candidates.stream()
                      .filter(Objects::nonNull)
@@ -555,8 +554,9 @@ public class PeopleDirectoryService {
   }
 
   /**
-   * Whether the label {@link #toDirectoryGroup} gives a group, or its id,
-   * contains the text, ignoring case, without reading the space of every space
+   * Whether the label {@link #toDirectoryGroup} gives a group, or its own name
+   * (the last segment of its id, its parent groups left out), contains the
+   * text, ignoring case, without reading the space of every space
    * group: a space group is read only when its own label matches and it is not
    * among the groups of the spaces found by name, to tell a space renamed
    * since from a group no space holds, and from a space the bounded,
@@ -572,7 +572,7 @@ public class PeopleDirectoryService {
    */
   private boolean matchesGroupQuery(Group group, String text, Set<String> spaceGroupIds) {
     String groupId = group.getId();
-    if (StringUtils.containsIgnoreCase(groupId, text)) {
+    if (StringUtils.containsIgnoreCase(StringUtils.substringAfterLast(groupId, "/"), text)) {
       return true;
     }
     boolean groupLabelMatches = StringUtils.containsIgnoreCase(StringUtils.firstNonBlank(group.getLabel(),
@@ -1085,17 +1085,51 @@ public class PeopleDirectoryService {
   }
 
   /**
-   * Every group, for an administrator's search on labels: the store's own
-   * search matches a group's name only.
+   * An administrator's candidate groups: at most
+   * {@code MAX_GROUPS + MAX_GROUPS_SUGGESTED} of the groups the store's
+   * search returns, in no set order, then the groups of the spaces whose
+   * display name contains the text that these left out. The store matches a
+   * group whose name or stored label contains the text, ignoring case unless
+   * {@code exo.idm.search.notCaseSensitive} is {@code false}. To size the page
+   * it reads every group the text matches, without converting them, so an
+   * empty text, which the drawer sends when its field gets the focus, reads
+   * them all; it converts the page only. Its filter escapes nothing: a
+   * {@code _}, a {@code %} or a {@code *} in the text is a wildcard, so a
+   * short text holding one may fill the page with groups
+   * {@link #matchesGroupQuery} drops, and miss a group that holds it beyond
+   * the page. The bound leaves room for the groups the drawer holds and for
+   * the ones {@link #matchesGroupQuery} drops. Unlike a manager's search,
+   * this one does not find a space template's group by the template's current
+   * name when the template was renamed after its group was created: the store
+   * matches the stored label, while the list shows the template's name.
+   *
+   * @param text the trimmed query, may be empty
+   * @param spaceGroupIds groups of spaces whose display name contains the text
    */
-  private Collection<Group> getAllGroups() {
+  private Collection<Group> searchGroups(String text, Set<String> spaceGroupIds) {
+    Map<String, Group> groups = new LinkedHashMap<>();
     try {
-      Collection<Group> groups = organizationService.getGroupHandler().getAllGroups();
-      return groups == null ? Collections.emptyList() : groups;
+      ListAccess<Group> found = organizationService.getGroupHandler().findGroupsByKeyword(text);
+      int size = found == null ? 0 : found.getSize();
+      if (size > 0) {
+        for (Group group : found.load(0, Math.min(size, MAX_GROUPS + MAX_GROUPS_SUGGESTED))) {
+          if (group != null) {
+            groups.putIfAbsent(group.getId(), group);
+          }
+        }
+      }
     } catch (Exception e) {
-      LOG.warn("Error while reading the groups", e);
-      return Collections.emptyList();
+      LOG.warn("Error while searching the groups by the keyword {}", text, e);
     }
+    for (String groupId : spaceGroupIds) {
+      if (!groups.containsKey(groupId)) {
+        Group group = findGroup(groupId);
+        if (group != null) {
+          groups.put(groupId, group);
+        }
+      }
+    }
+    return groups.values();
   }
 
   private PeopleDirectoryGroup toDirectoryGroup(Group group) {
