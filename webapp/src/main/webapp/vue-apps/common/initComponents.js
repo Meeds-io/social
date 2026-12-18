@@ -56,8 +56,6 @@ import SettingRadios from './components/SettingRadios.vue';
 import SettingChoice from './components/SettingChoice.vue';
 import SettingGroup from './components/SettingGroup.vue';
 import LayoutChoice from './components/LayoutChoice.vue';
-import CornersInput from './components/CornersInput.vue';
-import SuggestedColorInput from './components/SuggestedColorInput.vue';
 import ItemLookOptions from './components/ItemLookOptions.vue';
 import NumberFormat from './components/NumberFormat.vue';
 import PublicWidgetHiddenWarning from './components/PublicWidgetHiddenWarning.vue';
@@ -120,8 +118,6 @@ const components = {
   'setting-choice': SettingChoice,
   'setting-group': SettingGroup,
   'layout-choice': LayoutChoice,
-  'corners-input': CornersInput,
-  'suggested-color-input': SuggestedColorInput,
   'item-look-options': ItemLookOptions,
   'number-format': NumberFormat,
   'public-widget-hidden-warning': PublicWidgetHiddenWarning,

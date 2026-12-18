@@ -27,7 +27,7 @@
           :options="toOptions('style', styles)"
           :disabled="disabled"
           class="item-look-style"
-          @input="updateStyle({style: $event})" />
+          @input="update({style: $event})" />
       </setting-option>
       <setting-option
         v-if="cards && look.style === 'FILLED'"
@@ -46,12 +46,12 @@
             class="item-look-corners"
             @input="updateCorners" />
         </setting-option>
-        <corners-input
-          v-if="corners === 'CUSTOM'"
+        <item-look-corners-input
+          v-if="corners === 'CUSTOM' && customCornersValue"
           :key="`corners-${version}`"
-          :value="look.radius"
-          :disabled="disabled"
-          @input="update({radius: $event})" />
+          :value="customCornersValue"
+          class="mb-4"
+          @refresh="updateCustomCorners" />
       </template>
       <setting-option :label="$t('itemLook.colors')">
         <setting-choice
@@ -60,14 +60,14 @@
           :options="[{value: 'OWN', label: ownColorsLabel}, {value: 'ONE', label: $t('itemLook.colors.one')}]"
           :disabled="disabled"
           class="item-look-colors"
-          @input="updateStyle({ownColors: $event === 'OWN'})" />
+          @input="update({ownColors: $event === 'OWN'})" />
         <color-picker
           :value="pickerColor"
           :placeholder="colorPlaceholder"
           :disabled="disabled"
           :aria-label="$t('itemLook.colors.swatch')"
           resettable
-          @input="updateStyle({color: $event || null})">
+          @input="update({color: $event || null})">
           <template #activator="{on, attrs, color}">
             <v-btn
               :color="color || 'transparent'"
@@ -157,10 +157,18 @@
   </div>
 </template>
 <script>
-import {CORNERS, HOVER_EFFECTS, ICON_SIZES, MAX_ICON_SIZE, MIN_ICON_SIZE, STYLES, getItemColor, getSkinIconColor, isCircle, isNameBelow, withAlpha} from '../js/ItemLook.js';
+import {CORNERS, HOVER_EFFECTS, ICON_SIZES, MAX_ICON_SIZE, MAX_RADIUS, MIN_ICON_SIZE, STYLES, getCorners, getItemColor, getSkinIconColor, isCircle, isNameBelow, withAlpha} from '../js/ItemLook.js';
+
+// The radius input of the styling inputs, which only editors need: its module loads when custom corners are picked
+const stylingRadiusInput = () => new Promise((resolve, reject) => window.require(['SHARED/stylingInputs'], () => {
+  window.stylingInputsI18n.finally(() => resolve(Vue.options.components['styling-border-radius-input']));
+}, reject));
 
 // The choices of a look, as ItemLook.js defines it: emits update with the values to change
 export default {
+  components: {
+    'item-look-corners-input': stylingRadiusInput,
+  },
   props: {
     look: {
       type: Object,
@@ -196,6 +204,8 @@ export default {
     // Picked with the value of another choice, which it starts from
     customCorners: false,
     customIconSize: false,
+    // The corners as the radius input edits them
+    customCornersValue: null,
   }),
   computed: {
     cards() {
@@ -236,7 +246,7 @@ export default {
     pickerColor() {
       return withAlpha(this.look.color);
     },
-    // The color of the items without any: none in a list made before the looks, whose items keep the page's
+    // The color of the items without any
     colorPlaceholder() {
       return withAlpha(getItemColor({defaultColor: getSkinIconColor(this.$root.$el), ...this.look, color: null, ownColors: false}));
     },
@@ -262,6 +272,14 @@ export default {
     version() {
       this.customCorners = false;
       this.customIconSize = false;
+      this.customCornersValue = null;
+      this.setCustomCornersValue();
+    },
+    corners: {
+      immediate: true,
+      handler() {
+        this.setCustomCornersValue();
+      },
     },
   },
   methods: {
@@ -274,13 +292,24 @@ export default {
         this.$emit('update', values);
       }
     },
-    // A row or a column made before the looks takes the new colors with its first style or color: its cards keep their size
-    updateStyle(values) {
-      this.update(this.cards ? values : {...values, compact: true});
-    },
     updateCorners(corners) {
       this.customCorners = corners === 'CUSTOM';
       this.update({radius: CORNERS[corners] || this.look.radius});
+    },
+    setCustomCornersValue() {
+      if (this.corners !== 'CUSTOM') {
+        this.customCornersValue = null;
+      } else if (!this.customCornersValue) {
+        const [radiusTopLeft, radiusTopRight, radiusBottomRight, radiusBottomLeft] = getCorners(this.look.radius);
+        this.customCornersValue = {radiusTopLeft, radiusTopRight, radiusBottomRight, radiusBottomLeft};
+      }
+    },
+    // Top left first then clockwise, one value when the four are the same
+    updateCustomCorners() {
+      const value = this.customCornersValue;
+      const corners = [value.radiusTopLeft, value.radiusTopRight, value.radiusBottomRight, value.radiusBottomLeft]
+        .map(corner => Math.min(MAX_RADIUS, Math.max(0, Math.round(Number(corner) || 0))));
+      this.update({radius: corners.every(corner => corner === corners[0]) ? String(corners[0]) : corners.join('-')});
     },
     updateIconSize(size) {
       this.customIconSize = size === 'CUSTOM';
