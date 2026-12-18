@@ -28,11 +28,11 @@
       :options="choices"
       class="mb-2"
       @input="$emit('update:selected', $event === 'selected')" />
-    <div
+    <fieldset
       v-if="selected"
       ref="types"
       :aria-label="$t('searchField.settings.types')"
-      role="group">
+      class="no-border ma-0 pa-0">
       <v-checkbox
         v-for="type in options"
         :key="type.name"
@@ -45,7 +45,7 @@
           <span class="text-body">{{ type.label }}</span>
         </template>
       </v-checkbox>
-    </div>
+    </fieldset>
     <div v-if="ignoredTypes" class="text-subtitle text-start mt-2">
       {{ $t('searchField.settings.types.ignored', {0: ignoredTypes}) }}
     </div>

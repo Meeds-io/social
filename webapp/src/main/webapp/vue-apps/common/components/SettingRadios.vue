@@ -21,10 +21,9 @@
 
 <!-- A choice of a settings drawer, as radio buttons under its label -->
 <template>
-  <div
+  <fieldset
     :aria-label="label"
-    class="mb-4"
-    role="group">
+    class="no-border mb-4 mx-0 mt-0 pa-0">
     <div class="text-body text-start mb-2">{{ label }}</div>
     <v-radio-group
       :value="value"
@@ -41,7 +40,7 @@
         </template>
       </v-radio>
     </v-radio-group>
-  </div>
+  </fieldset>
 </template>
 <script>
 export default {

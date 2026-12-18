@@ -18,10 +18,9 @@
 
 -->
 <template>
-  <div
+  <fieldset
     :aria-label="label"
-    class="d-flex flex-wrap align-center text-start"
-    role="group">
+    class="no-border d-flex flex-wrap align-center text-start ma-0 pa-0">
     <v-btn
       :title="$t('itemLook.color.none')"
       :aria-label="$t('itemLook.color.none')"
@@ -61,7 +60,7 @@
       class="text-start mt-2"
       swatch-size="30px"
       @input="$emit('input', $event)" />
-  </div>
+  </fieldset>
 </template>
 <script>
 import {SUGGESTED_COLORS, withAlpha} from '../js/ItemLook.js';

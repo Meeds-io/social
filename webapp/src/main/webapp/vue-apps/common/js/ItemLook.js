@@ -132,7 +132,7 @@ export function pickLayout(look, layout, visited = {}, defaults = {}) {
  */
 export function getCorners(radius) {
   const corners = String(radius || CORNERS.SQUARE).split('-').map(Number);
-  return corners.length === 4 ? corners : Array(4).fill(corners[0]);
+  return corners.length === 4 ? corners : new Array(4).fill(corners[0]);
 }
 
 /**
@@ -293,7 +293,7 @@ function readColor(setColor, container = document.body) {
   const probe = document.createElement('span');
   setColor(probe);
   container.appendChild(probe);
-  const channels = window.getComputedStyle(probe).color.match(/^rgba?\((\d+), (\d+), (\d+)/);
+  const channels = /^rgba?\((\d+), (\d+), (\d+)/.exec(window.getComputedStyle(probe).color);
   probe.remove();
   return channels
     ? `#${channels.slice(1, 4).map(channel => Number(channel).toString(16).padStart(2, '0')).join('').toUpperCase()}`
@@ -326,7 +326,7 @@ function getLuminance(color) {
 // The channels of a #RRGGBB or #RRGGBBAA color, null for another
 function parseColor(color) {
   const channels = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$/i.exec(color || '');
-  return channels && [1, 2, 3].map(index => parseInt(channels[index], 16)).concat(channels[4] ? parseInt(channels[4], 16) / 255 : 1);
+  return channels && [1, 2, 3].map(index => Number.parseInt(channels[index], 16)).concat(channels[4] ? Number.parseInt(channels[4], 16) / 255 : 1);
 }
 
 // Shaded away from the icon's color only: the icon contrasts with every part at least as much as with the color itself.

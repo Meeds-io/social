@@ -74,7 +74,7 @@ export default {
     },
     // Keeps the field clear of the buttons shown over the card
     buttonsSpacing() {
-      const count = [this.$root.canEdit, this.canHide].filter(shown => shown).length;
+      const count = [this.$root.canEdit, this.canHide].filter(Boolean).length;
       return count && (count > 1 ? 'pe-16' : 'pe-10');
     },
     // A visitor may have no content type to search with

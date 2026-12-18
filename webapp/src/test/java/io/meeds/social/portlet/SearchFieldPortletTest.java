@@ -179,7 +179,7 @@ class SearchFieldPortletTest {
     when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
     when(request.getParameter("settings")).thenReturn("{\"allowHiding\": true}");
 
-    try (MockedStatic<Utils> utils = mockStatic(Utils.class); MockedStatic<UIPortlet> uiPortlet = mockStatic(UIPortlet.class)) {
+    try (MockedStatic<Utils> utils = mockStatic(Utils.class); MockedStatic<UIPortlet> _ = mockStatic(UIPortlet.class)) {
       utils.when(Utils::getViewerIdentityId).thenReturn("1");
       portlet.processAction(request, response);
     }

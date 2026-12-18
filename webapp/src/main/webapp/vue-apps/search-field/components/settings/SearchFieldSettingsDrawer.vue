@@ -133,11 +133,11 @@ export default {
   methods: {
     open() {
       const {settings, spaces} = this.$root;
-      const spaceIds = spaces.map(({id}) => Number(id));
+      const spaceIds = new Set(spaces.map(({id}) => Number(id)));
       this.draft = {
         inSpaces: settings.spaceIds.length > 0,
         spaces: spaces.map(this.toPickerSpace),
-        hiddenSpaceIds: settings.spaceIds.filter(id => !spaceIds.includes(id)),
+        hiddenSpaceIds: settings.spaceIds.filter(id => !spaceIds.has(id)),
         byTypes: settings.contentTypes.length > 0,
         types: [...settings.contentTypes],
         customPlaceholder: !!settings.placeholder,
@@ -153,7 +153,7 @@ export default {
       this.$refs.drawer.close();
     },
     save() {
-      const settings = JSON.parse(JSON.stringify(this.settings));
+      const settings = structuredClone(this.settings);
       this.saving = true;
       return saveSettings(this.$root.saveSettingsUrl, settings)
         .then(() => getSettings(this.$root.settingsUrl))

@@ -45,7 +45,7 @@ public class SearchFieldSettings {
 
   private static final String CONTENT_TYPE_PATTERN   = "[\\w.-]{1,100}";
 
-  private static final String LANGUAGE_PATTERN       = "[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*";
+  private static final String LANGUAGE_PATTERN       = "[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*+";
 
   /** Spaces to search in, empty for all */
   private List<Long>          spaceIds;

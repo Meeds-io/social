@@ -18,10 +18,9 @@
 
 -->
 <template>
-  <div
+  <fieldset
     :aria-label="$t('itemLook.corners')"
-    class="mt-n2 mb-4"
-    role="group">
+    class="no-border mt-n2 mb-4 mx-0 pa-0">
     <v-radio-group
       :value="different"
       :disabled="disabled"
@@ -59,7 +58,7 @@
           @input="setCorner(index, $event)" />
       </div>
     </template>
-  </div>
+  </fieldset>
 </template>
 <script>
 import {MAX_RADIUS, getCorners} from '../js/ItemLook.js';

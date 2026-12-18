@@ -71,7 +71,7 @@ function serialize(value) {
   }
   return Object.keys(value)
     .filter(key => value[key] !== null && !(typeof value[key] === 'string' && !value[key].trim()))
-    .sort()
+    .sort((a, b) => a.localeCompare(b))
     .map(key => `${key}:{${serialize(value[key])}}`)
     .join(',');
 }

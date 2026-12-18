@@ -18,10 +18,9 @@
 
 -->
 <template>
-  <div
+  <fieldset
     :aria-label="$t('itemLook.layout')"
-    class="d-flex"
-    role="group">
+    class="no-border d-flex ma-0 pa-0">
     <v-btn
       v-for="(layout, index) in layouts"
       :key="layout"
@@ -45,7 +44,7 @@
         {{ $t(`itemLook.layout.${layout}`) }}
       </span>
     </v-btn>
-  </div>
+  </fieldset>
 </template>
 <script>
 import {LAYOUTS} from '../js/ItemLook.js';
