@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
+import javax.portlet.PortletException;
 import javax.portlet.PortletPreferences;
 import javax.portlet.ReadOnlyException;
 import javax.portlet.RenderRequest;
@@ -49,6 +50,12 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
   protected abstract boolean isHidingAllowed(PortletPreferences preferences);
 
   @Override
+  public void doView(RenderRequest request, RenderResponse response) throws PortletException, IOException {
+    checkSettingName(request.getPreferences());
+    super.doView(request, response);
+  }
+
+  @Override
   protected void setViewRequestAttributes(String name, RenderRequest request, RenderResponse response) {
     HiddenApplicationService hiddenApplicationService = getHiddenApplicationService();
     boolean hidden = hiddenApplicationService.isHideAllowed(contentType, name)
@@ -58,11 +65,13 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
 
   /**
    * The right of the window's kind: the page-content right on a page, the site
-   * edit right in a site layout, administrators in the shared layout
+   * edit right in a site layout, administrators in the shared layout; none
+   * on a draft site, whose windows are edited with the layout tools
    */
   @Override
   protected boolean canEdit(String name, Identity userAclIdentity) {
-    return getWindowKindService().canEditSettings(contentType, name, userAclIdentity == null ? null : userAclIdentity.getUserId());
+    return !isDraftSite()
+           && getWindowKindService().canEditSettings(contentType, name, userAclIdentity == null ? null : userAclIdentity.getUserId());
   }
 
   /** Names a new window for its kind, as a page window's name when it has no storage id */
