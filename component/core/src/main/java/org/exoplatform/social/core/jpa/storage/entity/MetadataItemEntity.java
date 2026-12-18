@@ -290,6 +290,23 @@ import jakarta.persistence.Table;
         + " ORDER BY sm.created_date DESC, sm.metadata_id DESC",
     resultClass = MetadataItemEntity.class
 )
+@NamedNativeQuery(
+    name = "SocMetadataItemEntity.getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemPropertyAndCreatedDate",
+    query = "SELECT DISTINCT sm.*  FROM SOC_METADATA_ITEMS sm"
+        + " INNER JOIN SOC_METADATAS sm_"
+        + " ON sm.metadata_id = sm_.metadata_id "
+        + " AND sm_.type = :metadataType "
+        + " AND sm_.name = :metadataName "
+        + " INNER JOIN SOC_METADATA_ITEMS_PROPERTIES sm_prop "
+        + " ON sm.metadata_item_id = sm_prop.metadata_item_id "
+        + " AND sm_prop.name = :propertyKey "
+        + " AND sm_prop.value =  :propertyValue "
+        + " WHERE sm.object_type = :objectType "
+        + " AND sm.created_date >= :createdFrom "
+        + " AND sm.created_date < :createdTo "
+        + " ORDER BY sm.created_date DESC, sm.metadata_item_id DESC",
+    resultClass = MetadataItemEntity.class
+)
 public class MetadataItemEntity implements Serializable {
 
   private static final long   serialVersionUID = 5011906982712067379L;
