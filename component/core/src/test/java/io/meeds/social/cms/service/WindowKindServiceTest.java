@@ -91,6 +91,9 @@ public class WindowKindServiceTest {
   @Mock
   private LayoutService            layoutService;
 
+  @Mock
+  private PortalConfig             portalConfig;
+
   @InjectMocks
   private WindowKindServiceImpl    windowKindService;
 
@@ -154,11 +157,6 @@ public class WindowKindServiceTest {
     assertTrue(windowKindService.canEditSettings(SETTING_TYPE, PAGE_NAME, USERNAME));
   }
 
-  /**
-   * A CMS portlet#generateRandomId marks the name of a shared-layout
-   * window that has a storage id with -shared- (spec mechanism M2), which a
-   * configured shared layout never gives: this pins that name's right.
-   */
   /**
    * A window of a configured shared layout has no storage id, so no generated
    * name: fails the mutant telling a shared-layout window by its name only,
@@ -252,7 +250,7 @@ public class WindowKindServiceTest {
   public void canEditSettingsOfSiteLayoutWindowWithUnparsablePageIsRefused() {
     mockUser(true);
     when(cmsService.getSetting(SETTING_TYPE, SITE_NAME)).thenReturn(setting(SITE_NAME, "not-a-page", 0));
-    lenient().when(layoutService.getPortalConfig(any(SiteKey.class))).thenReturn(mock(PortalConfig.class));
+    lenient().when(layoutService.getPortalConfig(any(SiteKey.class))).thenReturn(portalConfig);
 
     assertFalse(windowKindService.canEditSettings(SETTING_TYPE, SITE_NAME, USERNAME));
   }
@@ -441,7 +439,7 @@ public class WindowKindServiceTest {
     PortalConfig publicSite = mock(PortalConfig.class);
     when(publicSite.getProperty(SpaceUtils.PUBLIC_SITE_SPACE_ID)).thenReturn("10");
     when(layoutService.getPortalConfig(SiteKey.portal("deletedpublic"))).thenReturn(publicSite);
-    when(layoutService.getPortalConfig(SiteKey.portal("meeds"))).thenReturn(mock(PortalConfig.class));
+    when(layoutService.getPortalConfig(SiteKey.portal("meeds"))).thenReturn(portalConfig);
 
     assertTrue(windowKindService.isContextDeleted(PAGE_NAME, "group::/spaces/deleted::home"));
     assertTrue(windowKindService.isContextDeleted(SITE_NAME, "portal::deletedpublic::home"));
@@ -453,13 +451,6 @@ public class WindowKindServiceTest {
     assertFalse(windowKindService.isContextDeleted(SHARED_NAME, "group::/spaces/deleted::home"));
   }
 
-  /**
-   * The layout editor previews a space template page as a space of the
-   * editor's choice, which the request then carries, while a site or space
-   * template belongs to no space: fails the mutant resolving a template site
-   * as a space site or a public site, where the template's apps would take
-   * that space's audience and be deleted with it
-   */
   /**
    * The shared-layout reference is never read as a site: fails the mutants
    * telling a shared-layout window by its name only, where the applications of
@@ -793,7 +784,7 @@ public class WindowKindServiceTest {
   @Test
   public void canEditSiteLayoutWindowSettingsRefusesAnUnknownUser() {
     SiteKey siteKey = SiteKey.portal("classic");
-    lenient().when(layoutService.getPortalConfig(siteKey)).thenReturn(mock(PortalConfig.class));
+    lenient().when(layoutService.getPortalConfig(siteKey)).thenReturn(portalConfig);
 
     assertFalse(windowKindService.canEditSiteLayoutWindowSettings(siteKey, USERNAME));
   }

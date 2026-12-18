@@ -55,7 +55,7 @@ public class SearchFieldHiddenApplicationPlugin extends CMSHiddenApplicationPlug
   protected boolean isHidingAllowed(String settings) {
     try {
       return SearchFieldSettings.parse(settings).getAllowHiding();
-    } catch (IllegalArgumentException e) {
+    } catch (IllegalArgumentException _) {
       return false;
     }
   }

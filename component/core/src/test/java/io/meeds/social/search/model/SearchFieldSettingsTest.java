@@ -121,7 +121,9 @@ public class SearchFieldSettingsTest {
 
     SearchFieldSettings full = SearchFieldSettings.parseSubmitted("{\"spaceIds\": ["
         + IntStream.rangeClosed(1, 100).mapToObj(String::valueOf).collect(Collectors.joining(",")) + "]}");
-    assertThrows(IllegalArgumentException.class, () -> full.keepOtherSpaces(List.of(101L), List.of(), List.of(101L)));
+    List<Long> stored = List.of(101L);
+    List<Long> member = List.of();
+    assertThrows(IllegalArgumentException.class, () -> full.keepOtherSpaces(stored, member, stored));
   }
 
   @Test

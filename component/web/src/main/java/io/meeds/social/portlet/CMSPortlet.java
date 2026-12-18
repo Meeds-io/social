@@ -217,18 +217,16 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
    *         setting holds yet
    */
   protected String generateKindSettingName(UIPortlet uiPortlet) {
-    WindowKindService windowKindService = getWindowKindService();
+    WindowKindService kindService = getWindowKindService();
     WindowKind windowKind = getWindowKind(uiPortlet);
-    long sectionTemplateId = windowKind == WindowKind.SECTION_TEMPLATE_DRAFT ?
-                                                                             windowKindService.getSectionTemplateId(uiPortlet.getAncestorOfType(UIPage.class)
-                                                                                                                             .getPageId()) :
-                                                                             0;
+    String draftPageId = windowKind == WindowKind.SECTION_TEMPLATE_DRAFT ? getPageId(uiPortlet) : null;
+    long sectionTemplateId = draftPageId == null ? 0 : kindService.getSectionTemplateId(draftPageId);
     String name;
     do {
       name = sectionTemplateId > 0 ?
-                                   windowKindService.generateSectionTemplateDraftSettingName(uiPortlet.getStorageId(),
-                                                                                             sectionTemplateId) :
-                                   windowKindService.generateSettingName(uiPortlet.getStorageId(), windowKind);
+                                   kindService.generateSectionTemplateDraftSettingName(uiPortlet.getStorageId(),
+                                                                                       sectionTemplateId) :
+                                   kindService.generateSettingName(uiPortlet.getStorageId(), windowKind);
     } while (isSettingNameExists(name));
     return name;
   }
@@ -248,13 +246,17 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
     WindowKind windowKind = uiPortlet == null ? null : getWindowKind(uiPortlet);
     if (windowKind == WindowKind.SHARED_LAYOUT) {
       return WindowKindService.SHARED_LAYOUT_REFERENCE;
-    } else if (windowKind == WindowKind.SECTION_TEMPLATE_DRAFT) {
-      // The draft page itself, which CMSPortlet would cut at _draft_ into
-      // global::section: its name tells the template and the administrator
-      return uiPortlet.getAncestorOfType(UIPage.class).getPageId();
-    } else {
-      return getWindowKindService().getSettingPageReference(name, pageReference, getLayoutSiteKey());
     }
+    // The draft page itself, which CMSPortlet would cut at _draft_ into
+    // global::section: its name tells the template and the administrator
+    String draftPageId = windowKind == WindowKind.SECTION_TEMPLATE_DRAFT ? getPageId(uiPortlet) : null;
+    return draftPageId == null ? getWindowKindService().getSettingPageReference(name, pageReference, getLayoutSiteKey()) :
+                               draftPageId;
+  }
+
+  private static String getPageId(UIPortlet uiPortlet) {
+    UIPage uiPage = uiPortlet.getAncestorOfType(UIPage.class);
+    return uiPage == null ? null : uiPage.getPageId();
   }
 
   /**
@@ -292,7 +294,7 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
     try {
       SiteType siteType = SiteType.valueOf(draftName.substring(0, typeEnd).toUpperCase());
       return siteType == SiteType.DRAFT ? siteKey : new SiteKey(siteType, draftName.substring(typeEnd + 1, nameEnd));
-    } catch (IllegalArgumentException e) {
+    } catch (IllegalArgumentException _) {
       return siteKey;
     }
   }
