@@ -55,7 +55,7 @@ public class WelcomeMessageHiddenApplicationPlugin extends CMSHiddenApplicationP
   protected boolean isHidingAllowed(String settings) {
     try {
       return WelcomeMessageSettings.parse(settings).getAllowHiding();
-    } catch (IllegalArgumentException e) {
+    } catch (IllegalArgumentException _) {
       return false;
     }
   }
