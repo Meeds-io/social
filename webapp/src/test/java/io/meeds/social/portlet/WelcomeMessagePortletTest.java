@@ -1,0 +1,210 @@
+/**
+ * This file is part of the Meeds project (https://meeds.io/).
+ *
+ * Copyright (C) 2020 - 2026 Meeds Association contact@meeds.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+ */
+package io.meeds.social.portlet;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+
+import javax.portlet.ActionRequest;
+import javax.portlet.ActionResponse;
+import javax.portlet.PortletConfig;
+import javax.portlet.PortletException;
+import javax.portlet.PortletPreferences;
+import javax.portlet.ResourceRequest;
+import javax.portlet.ResourceResponse;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import org.exoplatform.commons.utils.CommonsUtils;
+import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.portal.webui.application.UIPortlet;
+import org.exoplatform.services.security.ConversationState;
+import org.exoplatform.services.security.Identity;
+import org.exoplatform.social.webui.Utils;
+
+import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.cms.service.WindowKindService;
+import io.meeds.social.hidden.service.HiddenApplicationService;
+import io.meeds.social.util.JsonUtils;
+import io.meeds.social.welcome.model.WelcomeMessageSettings;
+
+@ExtendWith(MockitoExtension.class)
+class WelcomeMessagePortletTest {
+
+  private static final String               TYPE     = "welcomeMessage";
+
+
+  private static final String               NAME     = "window";
+
+  private static final String               SETTINGS = "{\"allowHiding\": true}";
+
+  private final Identity                    identity = new Identity("mary");
+
+  private final WelcomeMessagePortlet       portlet  = new WelcomeMessagePortlet();
+
+  @Mock
+  private CMSService                        cmsService;
+
+  @Mock
+  private WindowKindService                 windowKindService;
+
+  @Mock
+  private HiddenApplicationService          hiddenApplicationService;
+
+  @Mock
+  private PortletConfig                     config;
+
+  @Mock
+  private ActionRequest                     request;
+
+  @Mock
+  private ActionResponse                    response;
+
+  @Mock
+  private PortletPreferences                preferences;
+
+  @Mock
+  private ResourceRequest                   resourceRequest;
+
+  @Mock
+  private ResourceResponse                  resourceResponse;
+
+  private MockedStatic<Utils>               utils;
+
+  private MockedStatic<UIPortlet>           uiPortlet;
+
+  private MockedStatic<CommonsUtils>        commonsUtils;
+
+  private MockedStatic<ExoContainerContext> containerContext;
+
+  @BeforeEach
+  void setUp() throws PortletException {
+    commonsUtils = mockStatic(CommonsUtils.class);
+    commonsUtils.when(() -> CommonsUtils.getService(HiddenApplicationService.class)).thenReturn(hiddenApplicationService);
+    containerContext = mockStatic(ExoContainerContext.class);
+    containerContext.when(() -> ExoContainerContext.getService(CMSService.class)).thenReturn(cmsService);
+    containerContext.when(() -> ExoContainerContext.getService(WindowKindService.class)).thenReturn(windowKindService);
+    utils = mockStatic(Utils.class);
+    utils.when(Utils::getViewerIdentityId).thenReturn("1");
+    uiPortlet = mockStatic(UIPortlet.class);
+    ConversationState.setCurrent(new ConversationState(identity));
+    lenient().when(request.getPreferences()).thenReturn(preferences);
+    lenient().when(preferences.getValue("name", null)).thenReturn(NAME);
+    when(config.getInitParameter("portlet-view-dispatched-file-path")).thenReturn("/view.jsp");
+    portlet.init(config);
+  }
+
+  @AfterEach
+  void tearDown() {
+    ConversationState.setCurrent(null);
+    uiPortlet.close();
+    utils.close();
+    containerContext.close();
+    commonsUtils.close();
+  }
+
+  @Test
+  void shouldSaveTheSettingsAndKeepTheName() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    when(request.getParameter("settings")).thenReturn(SETTINGS);
+
+    portlet.processAction(request, response);
+
+    verify(preferences).setValue("settings", JsonUtils.toJsonString(WelcomeMessageSettings.parse(SETTINGS)));
+    verify(preferences, never()).setValue(eq("name"), any());
+    verify(preferences).store();
+    verifyNoInteractions(hiddenApplicationService);
+  }
+
+  /** Allow hiding lives in the settings preference alone: the window keeps its name, and its users' choices */
+  @Test
+  void shouldChangeTheHidingInTheSettingsAlone() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    when(request.getParameter("settings")).thenReturn("{\"allowHiding\": false}");
+
+    portlet.processAction(request, response);
+
+    verify(preferences, never()).setValue(eq("name"), any());
+    verify(preferences).setValue("settings", JsonUtils.toJsonString(WelcomeMessageSettings.parse("{\"allowHiding\": false}")));
+    verify(preferences).store();
+    verifyNoInteractions(hiddenApplicationService);
+  }
+
+  @Test
+  void shouldAnswerTheNameWithTheStoredSettings() throws Exception {
+    String settings = "{\"desktop\": {\"subtitle\": {\"en\": \"\u00e9t\u00e9 \uD83D\uDC4B\"}}}";
+    ByteArrayOutputStream answer = new ByteArrayOutputStream();
+    when(resourceRequest.getPreferences()).thenReturn(preferences);
+    when(resourceResponse.getPortletOutputStream()).thenReturn(answer);
+    when(preferences.getValue("settings", null)).thenReturn(settings);
+
+    portlet.serveResource(resourceRequest, resourceResponse);
+
+    assertEquals("{\"name\":\"window\",\"settings\":" + JsonUtils.toJsonString(WelcomeMessageSettings.parse(settings)) + "}",
+                 answer.toString(StandardCharsets.UTF_8));
+    assertTrue(answer.toString(StandardCharsets.UTF_8).contains("\u00e9t\u00e9 \uD83D\uDC4B"));
+  }
+
+  @Test
+  void shouldRefuseAUserWhoCannotEditTheWindow() throws Exception {
+    lenient().when(request.getParameter("settings")).thenReturn(SETTINGS);
+
+    assertThrows(PortletException.class, () -> portlet.processAction(request, response));
+    ConversationState.setCurrent(null);
+    assertThrows(PortletException.class, () -> portlet.processAction(request, response));
+    verify(preferences, never()).store();
+    verifyNoInteractions(hiddenApplicationService);
+  }
+
+  @Test
+  void shouldRefuseSettingsThatCannotBeRead() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    when(request.getParameter("settings")).thenReturn(null, "{not json");
+
+    assertThrows(PortletException.class, () -> portlet.processAction(request, response));
+    assertThrows(PortletException.class, () -> portlet.processAction(request, response));
+    verify(preferences, never()).store();
+    verifyNoInteractions(hiddenApplicationService);
+  }
+
+  @Test
+  void shouldShowTheDefaultMessageWhenTheStoredSettingsCannotBeRead() {
+    when(preferences.getValue("settings", null)).thenReturn("{not json");
+    assertEquals(WelcomeMessageSettings.parse(null), WelcomeMessagePortlet.getSettings(preferences));
+  }
+
+}

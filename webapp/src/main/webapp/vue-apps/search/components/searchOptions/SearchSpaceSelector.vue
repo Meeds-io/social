@@ -95,7 +95,12 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
           @delete-selected-space="deleteSpace" />
       </v-card>
     </v-menu>
-    <div v-if="this.selectedSpaces.length" class="selectedSpaces">
+    <div v-if="hiddenSpaces" class="selectedSpaces">
+      <search-selected-space-item
+        :space="{displayName: $t('search.space.filter.hidden')}"
+        @delete-selected-space="removeHiddenSpaces" />
+    </div>
+    <div v-else-if="this.selectedSpaces.length" class="selectedSpaces">
       <search-selected-space-item
         v-for="space in selectedSpaceItems"
         :key="space.id"
@@ -107,6 +112,13 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 <script>
 
 export default {
+  props: {
+    // Whether the space of the page is left out when no space is selected
+    ignoreCurrentSpace: {
+      type: Boolean,
+      default: false,
+    },
+  },
   data() {
     return {
       menu: false,
@@ -114,6 +126,8 @@ export default {
       choice: 'any',
       space: [],
       selectedSpaces: [],
+      // Whether the search is limited to spaces that can't be shown to the user only
+      hiddenSpaces: false,
       initialized: false,
       pressInPanel: false,
     };
@@ -155,12 +169,13 @@ export default {
       this.space = null;
     },
     selectedSpaces() {
+      this.hiddenSpaces = false;
       const selectedSpaceIds = this.selectedSpaces.map(item => item.spaceId);
       this.$root.$emit('spaces-changed', selectedSpaceIds);
     },
     menu() {
       this.endPressInPanel();
-      if (this.menu && this.selectedSpaces.length) {
+      if (this.menu && (this.hiddenSpaces || this.selectedSpaces.length)) {
         this.choice = 'space';
       }
       if (this.menu) {
@@ -174,25 +189,34 @@ export default {
     const search = window.location.search?.substring(1);
     const parameters = new URLSearchParams(search);
     const spaceIds = parameters?.getAll('spaceId') || [];
-    if (!spaceIds.length && spaceId) {
+    const filtered = spaceIds.length > 0;
+    if (!filtered && spaceId && !this.ignoreCurrentSpace) {
       spaceIds.push(spaceId);
     }
     try {
-      await Promise.all(spaceIds.map(id => this.addSpaceIfMember(id)));
+      const spaces = (await Promise.all(spaceIds.map(id => this.getSpaceIfMember(id)))).filter(Boolean);
+      // All at once: each change of the selection runs a search, and an empty one would drop the space filter
+      if (spaces.length) {
+        this.selectedSpaces.push(...spaces);
+      } else {
+        this.hiddenSpaces = filtered;
+      }
     } finally {
       this.initialized = true;
     }
   },
   methods: {
-    async addSpaceIfMember(spaceId) {
-      const space = await this.$spaceService.getSpaceById(spaceId);
-      if (space?.isMember) {
-        this.selectedSpaces.push({ ...space, spaceId: space.id });
-      }
+    getSpaceIfMember(spaceId) {
+      return this.$spaceService.getSpaceById(spaceId)
+        .then(space => space?.isMember && { ...space, spaceId: space.id })
+        .catch(() => null);
     },
     deleteSpace(space) {
       const index = this.selectedSpaces.findIndex( item => space.spaceId === item.spaceId);
       this.selectedSpaces.splice(index, 1);
+    },
+    removeHiddenSpaces() {
+      this.selectedSpaces = [];
     },
     closeMenu() {
       this.menu = false;

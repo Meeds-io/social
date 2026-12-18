@@ -26,6 +26,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.Container;
 import org.exoplatform.portal.config.model.ModelObject;
+import org.exoplatform.portal.config.model.TransientApplicationState;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.services.log.ExoLogger;
@@ -98,20 +99,43 @@ public class PageContentBlockUtils {
    * @return whether a widget currently present on the page carries that setting name
    */
   public static boolean hasWidgetWithSettingName(LayoutService layoutService, ModelObject node, String settingName) {
+    return findWidgetPreferences(layoutService, node, settingName) != null;
+  }
+
+  /**
+   * @param  layoutService used to load each widget's portlet preferences
+   * @param  node          the layout (or any container within it) to walk
+   * @param  settingName   the {@link io.meeds.social.cms.model.CMSSetting} name to look for
+   * @return the preferences of the first widget carrying that setting name,
+   *         null when none does
+   */
+  public static Portlet findWidgetPreferences(LayoutService layoutService, ModelObject node, String settingName) {
     if (node instanceof Application application) {
-      return StringUtils.equals(readWidgetSettingName(layoutService, application), settingName);
+      Portlet preferences = readWidgetPreferences(layoutService, application);
+      return preferences != null && StringUtils.equals(preferences.getValue(WIDGET_SETTING_NAME_PREFERENCE), settingName) ? preferences : null;
     } else if (node instanceof Container container && container.getChildren() != null) {
-      return container.getChildren()
-                      .stream()
-                      .anyMatch(child -> hasWidgetWithSettingName(layoutService, child, settingName));
+      for (ModelObject child : container.getChildren()) {
+        Portlet preferences = findWidgetPreferences(layoutService, child, settingName);
+        if (preferences != null) {
+          return preferences;
+        }
+      }
     }
-    return false;
+    return null;
   }
 
   private static String readWidgetSettingName(LayoutService layoutService, Application application) {
+    Portlet preferences = readWidgetPreferences(layoutService, application);
+    return preferences == null ? null : preferences.getValue(WIDGET_SETTING_NAME_PREFERENCE);
+  }
+
+  private static Portlet readWidgetPreferences(LayoutService layoutService, Application application) {
     try {
-      Portlet preferences = layoutService.load(application.getState());
-      return preferences == null ? null : preferences.getValue(WIDGET_SETTING_NAME_PREFERENCE);
+      // A configured layout, a shared layout's for instance, holds its preferences in the window itself
+      if (application.getState() instanceof TransientApplicationState state) {
+        return state.getContentState() instanceof Portlet preferences ? preferences : null;
+      }
+      return layoutService.load(application.getState());
     } catch (Exception e) {
       LOG.debug("Cannot load preferences of application {}", application.getStorageId(), e);
       return null;

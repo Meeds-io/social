@@ -36,6 +36,44 @@
         "Everyone"
       ],
       "system":true
+    },
+    {
+      "nameId":"WelcomeMessage",
+      "categoryNameId":"tools",
+      "portletName":"WelcomeMessage",
+      "names":{
+        "en":"layout.portletInstance.WelcomeMessage.name"
+      },
+      "descriptions":{
+        "en":"layout.portletInstance.WelcomeMessage.description"
+      },
+      "illustrationPath":"war:/../images/welcomeMessage.webp",
+      "preferences":[
+      ],
+      "permissions":[
+        "*:/platform/administrators",
+        "*:/platform/web-contributors"
+      ],
+      "system":true
+    },
+    {
+      "nameId":"SearchField",
+      "categoryNameId":"tools",
+      "portletName":"SearchField",
+      "names":{
+        "en":"layout.portletInstance.SearchField.name"
+      },
+      "descriptions":{
+        "en":"layout.portletInstance.SearchField.description"
+      },
+      "illustrationPath":"war:/../images/searchField.webp",
+      "preferences":[
+      ],
+      "permissions":[
+        "*:/platform/administrators",
+        "*:/platform/web-contributors"
+      ],
+      "system":true
     }
   ]
 }
