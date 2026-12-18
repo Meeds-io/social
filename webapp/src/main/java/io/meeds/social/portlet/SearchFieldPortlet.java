@@ -71,11 +71,11 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
    */
   public static String getSettingsJson(PortletPreferences preferences, String name, String username, boolean canEdit) {
     SearchFieldSettings settings = getSettings(preferences);
-    List<SearchFieldSpace> spaces = SearchFieldSpace.getMemberSpaces(settings.getSpaceIds(),
-                                                                     CommonsUtils.getService(SpaceService.class),
-                                                                     username);
-    boolean limitedToSpaces = !settings.getSpaceIds().isEmpty();
-    int otherSpaces = canEdit ? settings.getSpaceIds().size() - spaces.size() : 0;
+    SpaceService spaceService = CommonsUtils.getService(SpaceService.class);
+    List<SearchFieldSpace> spaces = SearchFieldSpace.getMemberSpaces(settings.getSpaceIds(), spaceService, username);
+    List<Long> otherSpaceIds = SearchFieldSpace.getOtherSpaceIds(settings.getSpaceIds(), spaceService, username);
+    boolean limitedToSpaces = !spaces.isEmpty() || !otherSpaceIds.isEmpty();
+    int otherSpaces = canEdit ? otherSpaceIds.size() : 0;
     settings.setSpaceIds(spaces.stream().map(space -> Long.valueOf(space.id())).toList());
     return JsonUtils.toJsonString(new SearchFieldStoredSettings(name, settings, spaces, limitedToSpaces, otherSpaces));
   }
@@ -115,11 +115,11 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
     }
     if (!REMOVE.equals(request.getParameter(OTHER_SPACES))) {
       List<Long> storedSpaceIds = getSettings(preferences).getSpaceIds();
+      SpaceService spaceService = CommonsUtils.getService(SpaceService.class);
       try {
         settings.keepOtherSpaces(storedSpaceIds,
-                                 SearchFieldSpace.getMemberSpaceIds(storedSpaceIds,
-                                                                    CommonsUtils.getService(SpaceService.class),
-                                                                    identity.getUserId()));
+                                 SearchFieldSpace.getMemberSpaceIds(storedSpaceIds, spaceService, identity.getUserId()),
+                                 SearchFieldSpace.getOtherSpaceIds(storedSpaceIds, spaceService, identity.getUserId()));
       } catch (IllegalArgumentException e) {
         throw new PortletException("Settings refused", e);
       }

@@ -60,6 +60,22 @@ public record SearchFieldSpace(String id, String prettyName, String displayName)
     return getMemberSpaces(spaceIds, spaceService, username).stream().map(space -> Long.valueOf(space.id())).toList();
   }
 
+  /**
+   * @param spaceIds spaces selected in the settings
+   * @param spaceService {@link SpaceService}
+   * @param username current user, blank for a visitor
+   * @return the ids of the selected spaces that still exist and the user is
+   *         not a member of, in their order: a deleted space is none of them
+   */
+  public static List<Long> getOtherSpaceIds(List<Long> spaceIds, SpaceService spaceService, String username) {
+    return spaceIds.stream()
+                   .filter(id -> {
+                     Space space = spaceService.getSpaceById(id);
+                     return space != null && (StringUtils.isBlank(username) || !spaceService.isMember(space, username));
+                   })
+                   .toList();
+  }
+
   private static SearchFieldSpace toSearchFieldSpace(Space space) {
     return new SearchFieldSpace(space.getId(), space.getPrettyName(), space.getDisplayName());
   }

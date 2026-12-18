@@ -233,8 +233,11 @@ public class HiddenApplicationServiceImpl implements HiddenApplicationService {
       return null;
     }
     HiddenApplication application = plugin.getApplication(name, language);
-    if (application == null
-        || !application.isAllowHide()
+    if (application == null) {
+      // The window is gone: the choice goes with it, and a window put back shows again
+      settingService.remove(Context.USER.id(identity.getUserId()), HIDDEN_APPLICATIONS_SCOPE, key);
+      return null;
+    } else if (!application.isAllowHide()
         || !plugin.canView(name, identity)) {
       return null;
     }

@@ -108,16 +108,20 @@ public class SearchFieldSettingsTest {
   @Test
   public void shouldKeepTheStoredSpacesTheEditorCannotSee() {
     SearchFieldSettings settings = SearchFieldSettings.parseSubmitted("{\"spaceIds\": [3, 2]}");
-    settings.keepOtherSpaces(List.of(1L, 2L, 4L), List.of(1L));
+    settings.keepOtherSpaces(List.of(1L, 2L, 4L), List.of(1L), List.of(2L, 4L));
     assertEquals(List.of(3L, 2L, 4L), settings.getSpaceIds());
 
     SearchFieldSettings unchanged = SearchFieldSettings.parseSubmitted("{\"spaceIds\": [2]}");
-    unchanged.keepOtherSpaces(List.of(1L, 2L), List.of(2L));
+    unchanged.keepOtherSpaces(List.of(1L, 2L), List.of(2L), List.of(1L));
     assertEquals(List.of(1L, 2L), unchanged.getSpaceIds());
+
+    SearchFieldSettings deleted = SearchFieldSettings.parseSubmitted("{\"spaceIds\": [2]}");
+    deleted.keepOtherSpaces(List.of(1L, 9L, 2L), List.of(2L), List.of(1L));
+    assertEquals("A space deleted since is dropped", List.of(1L, 2L), deleted.getSpaceIds());
 
     SearchFieldSettings full = SearchFieldSettings.parseSubmitted("{\"spaceIds\": ["
         + IntStream.rangeClosed(1, 100).mapToObj(String::valueOf).collect(Collectors.joining(",")) + "]}");
-    assertThrows(IllegalArgumentException.class, () -> full.keepOtherSpaces(List.of(101L), List.of()));
+    assertThrows(IllegalArgumentException.class, () -> full.keepOtherSpaces(List.of(101L), List.of(), List.of(101L)));
   }
 
   @Test

@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -179,8 +180,13 @@ class SearchFieldPortletTest {
   @Test
   void shouldKeepTheSelectedSpacesTheEditorCannotSee() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
-    when(preferences.getValue("settings", null)).thenReturn("{\"spaceIds\": [12, 13]}");
+    // 15 was deleted since
+    when(preferences.getValue("settings", null)).thenReturn("{\"spaceIds\": [12, 15, 13]}");
     when(spaceService.getSpaceById(12)).thenReturn(space);
+    Space other = mock(Space.class);
+    when(spaceService.getSpaceById(13)).thenReturn(other);
+    when(spaceService.isMember(other, "mary")).thenReturn(false);
+    when(spaceService.getSpaceById(15)).thenReturn(null);
     when(space.getId()).thenReturn("12");
     when(spaceService.isMember(space, "mary")).thenReturn(true);
     when(request.getParameter("settings")).thenReturn("{\"spaceIds\": [14]}");
@@ -280,8 +286,13 @@ class SearchFieldPortletTest {
   /** The page never holds the id of a space its user isn't a member of; the editor is told how many there are */
   @Test
   void shouldSendTheSelectedSpacesOfTheUserAlone() {
-    when(preferences.getValue("settings", null)).thenReturn("{\"spaceIds\": [12, 13]}");
+    // 15 was deleted since: it is no other space
+    when(preferences.getValue("settings", null)).thenReturn("{\"spaceIds\": [12, 13, 15]}");
     when(spaceService.getSpaceById(12)).thenReturn(space);
+    Space other = mock(Space.class);
+    when(spaceService.getSpaceById(13)).thenReturn(other);
+    when(spaceService.isMember(other, "mary")).thenReturn(false);
+    when(spaceService.getSpaceById(15)).thenReturn(null);
     when(spaceService.isMember(space, "mary")).thenReturn(true);
     when(space.getId()).thenReturn("12");
 
@@ -296,6 +307,16 @@ class SearchFieldPortletTest {
     JSONObject visitor = new JSONObject(SearchFieldPortlet.getSettingsJson(preferences, NAME, null, false));
     assertEquals(0, visitor.getJSONObject("settings").getJSONArray("spaceIds").length());
     assertTrue(visitor.getBoolean("limitedToSpaces"));
+  }
+
+  @Test
+  void shouldSearchEverywhereWhenEverySelectedSpaceWasDeleted() {
+    when(preferences.getValue("settings", null)).thenReturn("{\"spaceIds\": [15]}");
+    when(spaceService.getSpaceById(15)).thenReturn(null);
+
+    JSONObject json = new JSONObject(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary", true));
+    assertFalse(json.getBoolean("limitedToSpaces"));
+    assertEquals(0, json.getInt("otherSpaces"));
   }
 
   @Test

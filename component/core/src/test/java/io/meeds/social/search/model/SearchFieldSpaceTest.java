@@ -56,6 +56,16 @@ public class SearchFieldSpaceTest {
     assertEquals(List.of(), SearchFieldSpace.getMemberSpaces(List.of(12l), spaceService, null));
   }
 
+  @Test
+  public void shouldGiveTheOtherSpacesThatStillExist() {
+    Space legal = mockSpace(48, "legal", "Legal");
+    mockSpace(30, "secret", "Secret project");
+    when(spaceService.isMember(legal, USERNAME)).thenReturn(true);
+
+    assertEquals(List.of(30L), SearchFieldSpace.getOtherSpaceIds(List.of(48L, 30L, 999L), spaceService, USERNAME));
+    assertEquals(List.of(48L, 30L), SearchFieldSpace.getOtherSpaceIds(List.of(48L, 30L, 999L), spaceService, null));
+  }
+
   private Space mockSpace(long id, String prettyName, String displayName) {
     Space space = mock(Space.class);
     when(space.getId()).thenReturn(String.valueOf(id));

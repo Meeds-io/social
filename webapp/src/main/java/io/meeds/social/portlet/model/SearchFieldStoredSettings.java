@@ -26,11 +26,10 @@ import io.meeds.social.search.model.SearchFieldSpace;
 /**
  * The stored settings of a Search field window, with the name of its setting,
  * which a save can change, and the selected spaces the user can see
- */
-/**
+ *
  * @param limitedToSpaces whether the search is limited to some spaces, which
  *          the user may be a member of none of
- * @param otherSpaces number of selected spaces the editor isn't a member of, 0
+ * @param otherSpaces number of existing selected spaces the editor isn't a member of, 0
  *          for any other user
  */
 public record SearchFieldStoredSettings(String name,

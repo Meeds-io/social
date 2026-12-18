@@ -119,9 +119,9 @@ public class WelcomeMessageHiddenApplicationPluginTest {
 
       blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(preferences("{}"));
       assertFalse(plugin.getApplication(NAME, "en").isAllowHide());
-      // The window removed from its page allows nothing
+      // The window removed from its page is no longer one
       blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(null);
-      assertFalse(plugin.getApplication(NAME, "en").isAllowHide());
+      assertNull(plugin.getApplication(NAME, "en"));
     }
   }
 
