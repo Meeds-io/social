@@ -485,9 +485,9 @@ public class PeopleDirectoryService {
    * administrator's are a bounded page of the store's searches: the groups
    * whose name or stored label contains the text, and the groups of the
    * spaces whose display name contains it (see {@link #searchGroups}). A
-   * manager's are the groups the manager manages, matched on their label or
-   * their id, ignoring case. Both are then filtered by
-   * {@link #matchesGroupQuery}.
+   * manager's are the groups the manager manages. Both are then filtered by
+   * {@link #matchesGroupQuery}, so both roles find a group by its own name or
+   * its label, never by its parent group's name.
    *
    * @param pageKey the page resolved from the portal context, may be null
    * @param siteKey the rendering site, may be null
@@ -554,8 +554,9 @@ public class PeopleDirectoryService {
   }
 
   /**
-   * Whether the label {@link #toDirectoryGroup} gives a group, or its id,
-   * contains the text, ignoring case, without reading the space of every space
+   * Whether the label {@link #toDirectoryGroup} gives a group, or its own name
+   * (the last segment of its id, its parent groups left out), contains the
+   * text, ignoring case, without reading the space of every space
    * group: a space group is read only when its own label matches and it is not
    * among the groups of the spaces found by name, to tell a space renamed
    * since from a group no space holds, and from a space the bounded,
@@ -571,7 +572,7 @@ public class PeopleDirectoryService {
    */
   private boolean matchesGroupQuery(Group group, String text, Set<String> spaceGroupIds) {
     String groupId = group.getId();
-    if (StringUtils.containsIgnoreCase(groupId, text)) {
+    if (StringUtils.containsIgnoreCase(StringUtils.substringAfterLast(groupId, "/"), text)) {
       return true;
     }
     boolean groupLabelMatches = StringUtils.containsIgnoreCase(StringUtils.firstNonBlank(group.getLabel(),
@@ -1098,10 +1099,9 @@ public class PeopleDirectoryService {
    * {@link #matchesGroupQuery} drops, and miss a group that holds it beyond
    * the page. The bound leaves room for the groups the drawer holds and for
    * the ones {@link #matchesGroupQuery} drops. Unlike a manager's search,
-   * this one does not find a group by its parent group's id, nor a space
-   * template's group by the template's current name when the template was
-   * renamed after its group was created: the store matches the stored label,
-   * while the list shows the template's name.
+   * this one does not find a space template's group by the template's current
+   * name when the template was renamed after its group was created: the store
+   * matches the stored label, while the list shows the template's name.
    *
    * @param text the trimmed query, may be empty
    * @param spaceGroupIds groups of spaces whose display name contains the text

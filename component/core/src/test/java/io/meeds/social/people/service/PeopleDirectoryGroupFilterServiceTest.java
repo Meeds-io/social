@@ -518,6 +518,26 @@ public class PeopleDirectoryGroupFilterServiceTest {
                  peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "", List.of(PARIS), MANAGER));
   }
 
+  /**
+   * A manager's search, as an administrator's, matches a group's own name, the
+   * last segment of its id, never its parent groups' names (EXO-93257).
+   */
+  @Test
+  public void selectableGroupsOfAManagerAreNotFoundByTheirParentGroupName() throws Exception {
+    when(userAcl.hasEditPermission(page, identities.get(MANAGER))).thenReturn(true);
+    String organization = "/organization";
+    group(organization, "organization", "Organization");
+    when(userPermissionService.getPermissionTokens(MANAGER)).thenReturn(List.of(MANAGER_TYPE + ":" + organization,
+                                                                                 MANAGER_TYPE + ":" + HR));
+
+    // the parent's name finds the parent, never its sub-groups
+    assertEquals(List.of(new PeopleDirectoryGroup(organization, "Organization")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "organization", null, MANAGER));
+    // a sub-group is found by its own name
+    assertEquals(List.of(new PeopleDirectoryGroup(HR, "Human resources")),
+                 peopleDirectoryService.getSelectableGroups(PAGE_KEY, SITE_KEY, WINDOW_ID, "hr", null, MANAGER));
+  }
+
   @Test
   public void selectableGroupsOfAManagerMatchTheManagedSpacesOnTheirCurrentNameOnly() throws Exception {
     when(userAcl.hasEditPermission(page, identities.get(MANAGER))).thenReturn(true);
