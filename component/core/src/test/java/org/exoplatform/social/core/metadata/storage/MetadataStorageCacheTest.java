@@ -22,6 +22,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -34,6 +35,8 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.After;
 import org.junit.Before;
@@ -147,6 +150,61 @@ public class MetadataStorageCacheTest {
     assertNull(metadataStorage.getMetadataById(12L));
     // The key was read again after the commit, not left on the deleted id
     verify(metadataDAO, times(2)).findMetadata(TYPE.getId(), NAME, AUDIENCE);
+  }
+
+  @Test
+  public void anAbsenceLoadInFlightDuringTheCreationIsNotWrittenBack() throws Exception {
+    MetadataEntity entity = newEntity(12L, NAME);
+    CountDownLatch loaderBlocked = new CountDownLatch(1);
+    CountDownLatch releaseLoader = new CountDownLatch(1);
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenAnswer(invocation -> {
+      // The load reads the database before the creation commits
+      loaderBlocked.countDown();
+      releaseLoader.await(10, TimeUnit.SECONDS);
+      return null;
+    });
+    Thread loader = new Thread(() -> metadataStorage.getMetadataByKey(KEY), "blocked-loader");
+    loader.start();
+    assertTrue(loaderBlocked.await(10, TimeUnit.SECONDS));
+
+    when(metadataDAO.create(any())).thenReturn(entity);
+    metadataStorage.createMetadata(newMetadata(0L, NAME));
+    releaseLoader.countDown();
+    loader.join(TimeUnit.SECONDS.toMillis(10));
+
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(entity);
+    when(metadataDAO.find(12L)).thenReturn(entity);
+    // No after-commit callback runs here: the eviction of the load in flight
+    // alone keeps its absence out of the cache
+    assertNotNull(metadataStorage.getMetadataByKey(KEY));
+  }
+
+  @Test
+  public void aLoadByIdInFlightDuringTheUpdateIsNotWrittenBack() throws Exception {
+    String newName = "renamed";
+    CountDownLatch loaderBlocked = new CountDownLatch(1);
+    CountDownLatch releaseLoader = new CountDownLatch(1);
+    Thread loader = new Thread(() -> metadataStorage.getMetadataById(12L), "blocked-loader");
+    when(metadataDAO.find(12L)).thenAnswer(invocation -> {
+      if (Thread.currentThread() == loader) {
+        // The load reads the row before the update commits
+        loaderBlocked.countDown();
+        releaseLoader.await(10, TimeUnit.SECONDS);
+      }
+      return newEntity(12L, NAME);
+    });
+    loader.start();
+    assertTrue(loaderBlocked.await(10, TimeUnit.SECONDS));
+
+    when(metadataDAO.update(any())).thenReturn(newEntity(12L, newName));
+    metadataStorage.updateMetadata(newMetadata(12L, newName));
+    releaseLoader.countDown();
+    loader.join(TimeUnit.SECONDS.toMillis(10));
+
+    when(metadataDAO.find(12L)).thenReturn(newEntity(12L, newName));
+    // No after-commit callback runs here: the eviction of the load in flight
+    // alone keeps the old row out of the cache
+    assertEquals(newName, metadataStorage.getMetadataById(12L).getName());
   }
 
   @Test

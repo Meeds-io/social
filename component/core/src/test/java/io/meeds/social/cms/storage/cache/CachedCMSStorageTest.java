@@ -21,6 +21,7 @@ package io.meeds.social.cms.storage.cache;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -33,6 +34,8 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.After;
 import org.junit.Before;
@@ -96,6 +99,31 @@ public class CachedCMSStorageTest {
     stubSavedSetting();
     afterCommit.forEach(Runnable::run);
 
+    assertNotNull(cmsStorage.getSetting(TYPE, NAME));
+  }
+
+  @Test
+  public void anAbsenceLoadInFlightDuringTheSaveIsNotWrittenBack() throws Exception {
+    CountDownLatch loaderBlocked = new CountDownLatch(1);
+    CountDownLatch releaseLoader = new CountDownLatch(1);
+    when(metadataService.getMetadataItemsByMetadataTypeAndObject(eq(CMSStorage.METADATA_TYPE),
+                                                                 argThat(object -> isSettingObject(object, NAME)))).thenAnswer(invocation -> {
+                                                                   // The load reads the database before the save commits
+                                                                   loaderBlocked.countDown();
+                                                                   releaseLoader.await(10, TimeUnit.SECONDS);
+                                                                   return Collections.emptyList();
+                                                                 });
+    Thread loader = new Thread(() -> cmsStorage.getSetting(TYPE, NAME), "blocked-loader");
+    loader.start();
+    assertTrue(loaderBlocked.await(10, TimeUnit.SECONDS));
+
+    cmsStorage.saveSetting(TYPE, NAME, PAGE_REFERENCE, 2L, 1L);
+    releaseLoader.countDown();
+    loader.join(TimeUnit.SECONDS.toMillis(10));
+
+    stubSavedSetting();
+    // No after-commit callback runs here: the eviction of the load in flight
+    // alone keeps its absence out of the cache
     assertNotNull(cmsStorage.getSetting(TYPE, NAME));
   }
 
