@@ -109,9 +109,10 @@ public class MetadataStorageCacheTest {
   public void aReadBeforeTheRenameCommitsIsEvictedOnceItCommits() {
     String newName = "renamed";
     MetadataKey newKey = new MetadataKey(TYPE.getName(), newName, AUDIENCE);
-    MetadataEntity entity = newEntity(12L, NAME);
-    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(entity);
-    when(metadataDAO.find(12L)).thenReturn(entity);
+    when(metadataDAO.findMetadata(TYPE.getId(), NAME, AUDIENCE)).thenReturn(newEntity(12L, NAME));
+    // Each read gets its own row, as another thread's persistence context does:
+    // the update renames the row it loads, never the one another thread reads
+    when(metadataDAO.find(12L)).thenAnswer(invocation -> newEntity(12L, NAME));
     MetadataEntity renamed = newEntity(12L, newName);
     when(metadataDAO.update(any())).thenReturn(renamed);
     metadataStorage.updateMetadata(newMetadata(12L, newName));
@@ -144,6 +145,8 @@ public class MetadataStorageCacheTest {
 
     assertNull(metadataStorage.getMetadataByKey(KEY));
     assertNull(metadataStorage.getMetadataById(12L));
+    // The key was read again after the commit, not left on the deleted id
+    verify(metadataDAO, times(2)).findMetadata(TYPE.getId(), NAME, AUDIENCE);
   }
 
   @Test
