@@ -48,7 +48,12 @@ import org.exoplatform.social.metadata.model.MetadataType;
 
 import jakarta.persistence.Tuple;
 
+import io.meeds.common.TransactionCallbacks;
+
 public class MetadataStorage {
+
+  /** Cached for a key that matches no metadata, so its absence is not read again from the database */
+  private static final Long                      NO_METADATA_ID = 0L;
 
   private static final Log                       LOG           = ExoLogger.getLogger(MetadataStorage.class);
 
@@ -80,7 +85,7 @@ public class MetadataStorage {
       MetadataEntity metadataEntity = this.metadataDAO.findMetadata(metadataType.getId(),
                                                                     k.getName(),
                                                                     k.getAudienceId());
-      return metadataEntity == null ? null : metadataEntity.getId();
+      return metadataEntity == null ? NO_METADATA_ID : metadataEntity.getId();
     }, metadataKeyCache);
   }
 
@@ -94,30 +99,49 @@ public class MetadataStorage {
   }
 
   public Metadata createMetadata(Metadata metadata) {
-    MetadataEntity metadataEntity = toEntity(metadata);
-    metadataEntity = this.metadataDAO.create(metadataEntity);
-    return fromEntity(metadataEntity);
+    try {
+      MetadataEntity metadataEntity = toEntity(metadata);
+      metadataEntity = this.metadataDAO.create(metadataEntity);
+      return fromEntity(metadataEntity);
+    } finally {
+      // Removed on failure too: a caller that hits the unique constraint reads
+      // the key again and must reach the database
+      evictKey(metadata.key());
+    }
   }
 
   public Metadata updateMetadata(Metadata metadata) {
+    // Read from the database, not the cache: a caller may update the cached
+    // instance itself, which then holds the new name already
+    Metadata previousMetadata = metadata.getId() > 0 ? fromEntity(this.metadataDAO.find(metadata.getId())) : null;
+    MetadataKey previousKey = previousMetadata == null ? null : previousMetadata.key();
     try {
       MetadataEntity metadataEntity = toEntity(metadata);
       metadataEntity = this.metadataDAO.update(metadataEntity);
       return fromEntity(metadataEntity);
     } finally {
-      this.metadataCache.remove(metadata.getId());
+      evictId(metadata.getId());
+      evictKey(metadata.key());
+      if (previousKey != null) {
+        evictKey(previousKey);
+      }
     }
   }
 
   public Metadata deleteMetadataById(long id) {
+    Metadata deletedMetadata = null;
     try {
       MetadataEntity metadataEntity = this.metadataDAO.find(id);
       if (metadataEntity != null) {
         this.metadataDAO.delete(metadataEntity);
       }
-      return fromEntity(metadataEntity);
+      deletedMetadata = fromEntity(metadataEntity);
+      return deletedMetadata;
     } finally {
-      this.metadataCache.remove(id);
+      evictId(id);
+      if (deletedMetadata != null) {
+        evictKey(deletedMetadata.key());
+      }
     }
   }
 
@@ -594,6 +618,31 @@ public class MetadataStorage {
 
   public List<MetadataType> getMetadataTypes() {
     return Collections.unmodifiableList(metadataTypes);
+  }
+
+  /**
+   * Evicts a key now and again once the current transaction completes: a read
+   * of the key between the write and its commit finds no row, and would keep
+   * that absence cached until its live time ends
+   */
+  private void evictKey(MetadataKey metadataKey) {
+    removeKey(metadataKey);
+    TransactionCallbacks.afterCompletion(() -> removeKey(metadataKey));
+  }
+
+  private void evictId(long id) {
+    removeId(id);
+    TransactionCallbacks.afterCompletion(() -> removeId(id));
+  }
+
+  private void removeId(long id) {
+    this.metadataFutureCache.removeFuture(id);
+    this.metadataCache.remove(id);
+  }
+
+  private void removeKey(MetadataKey metadataKey) {
+    this.metadataKeyFutureCache.removeFuture(metadataKey);
+    this.metadataKeyCache.remove(metadataKey);
   }
 
   private MetadataType getMetadataTypeWithCheck(String metadataTypeName) {
