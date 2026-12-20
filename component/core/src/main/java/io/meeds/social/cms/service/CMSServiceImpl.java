@@ -25,6 +25,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.portal.config.model.Page;
+import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
@@ -88,6 +89,12 @@ public class CMSServiceImpl implements CMSService {
 
   @Override
   public boolean hasAccessPermission(Identity identity, String pageReference, long spaceId) {
+    PageKey claimedPage = getClaimedSitePage(pageReference);
+    if (claimedPage != null) {
+      // A plugin answers who views the site's pages: neither their
+      // expressions, nor the content managers, nor the space
+      return userACL.hasAccessPermission(toPage(claimedPage), identity);
+    }
     String[] accessPermissions = getAccessPermissions(pageReference);
     return (accessPermissions != null && accessPermissions.length > 0
             && StringUtils.equals(UserACL.EVERYONE, accessPermissions[0]))
@@ -99,13 +106,30 @@ public class CMSServiceImpl implements CMSService {
   public boolean hasEditPermission(Identity identity, String type, String name) {
     CMSSetting setting = getSetting(type, name);
     return setting == null ? isContentManager(identity) :
-                           hasEditPermission(identity, setting.getPageReference(), setting.getSpaceId());
+                           hasEditPermission(identity, setting.getPageReference(), setting.getSpaceId(), type, name);
+  }
+
+  @Override
+  public boolean hasEditPermission(Identity identity, String pageReference, long spaceId, String type, String name) {
+    PageKey claimedPage = getClaimedSitePage(pageReference);
+    if (claimedPage != null) {
+      // The plugin's content answer alone, administrators and content
+      // managers included
+      return !isAnonymous(identity) && userACL.hasContentEditPermission(claimedPage, type, name, identity);
+    }
+    return hasEditPermission(identity, pageReference, spaceId);
   }
 
   @Override
   public boolean hasEditPermission(Identity identity, String pageReference, long spaceId) {
-    if (identity == null || StringUtils.equals(identity.getUserId(), IdentityConstants.ANONIM)) {
+    if (isAnonymous(identity)) {
       return false;
+    }
+    PageKey claimedPage = getClaimedSitePage(pageReference);
+    if (claimedPage != null) {
+      // This form names no content: on a claimed site it follows the page's
+      // own write, which the plugin answers for administrators too
+      return userACL.hasWritePermission(toPage(claimedPage), identity);
     }
     String editPermission = getEditPermission(pageReference);
     boolean hasEditPermission = isContentManager(identity) || (editPermission != null && userACL.hasPermission(identity, editPermission));
@@ -138,6 +162,34 @@ public class CMSServiceImpl implements CMSService {
   @Override
   public boolean isSettingNameExists(String type, String name) {
     return getSetting(type, name) != null;
+  }
+
+  private boolean isAnonymous(Identity identity) {
+    return identity == null || StringUtils.equals(identity.getUserId(), IdentityConstants.ANONIM);
+  }
+
+  /**
+   * @return the page the reference names when a page-rights plugin answers
+   *         the page checks of its site, else null. It is read from the
+   *         reference alone: a claimed site's page takes none of its stored
+   *         permissions.
+   */
+  private PageKey getClaimedSitePage(String pageReference) {
+    if (StringUtils.isBlank(pageReference)) {
+      return null;
+    }
+    PageKey pageKey;
+    try {
+      pageKey = PageKey.parse(pageReference);
+    } catch (IllegalArgumentException e) {
+      // A reference naming no page (a shared layout's) is no claimed site's
+      return null;
+    }
+    return userACL.isClaimedSite(pageKey.getSite().getTypeName(), pageKey.getSite().getName()) ? pageKey : null;
+  }
+
+  private Page toPage(PageKey pageKey) {
+    return new Page(pageKey.getSite().getTypeName(), pageKey.getSite().getName(), pageKey.getName());
   }
 
   private boolean isContentManager(Identity identity) {
