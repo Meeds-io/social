@@ -50,7 +50,7 @@
       </template>
       <v-card
         v-if="menu"
-        :class="isTopBarElement && 'layout-top-bar' || ''"
+        :class="isTopBarElement && 'layout-drawer' || ''"
         elevation="2">
         <v-list class="pa-0 transparent">
           <v-list-item class="pt-3">
