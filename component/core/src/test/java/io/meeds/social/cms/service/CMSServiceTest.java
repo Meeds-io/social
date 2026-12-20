@@ -32,6 +32,7 @@ import java.util.Collections;
 import java.util.Random;
 
 import org.exoplatform.commons.ObjectAlreadyExistsException;
+import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.component.test.AbstractKernelTest;
 import org.exoplatform.component.test.ConfigurationUnit;
 import org.exoplatform.component.test.ConfiguredBy;
@@ -331,6 +332,43 @@ public class CMSServiceTest extends AbstractKernelTest { // NOSONAR
                 cmsService.hasEditPermission(user, "portal::global", 0, PLUGIN_TESTS_TYPE, settingName));
     verify(plugin, never()).hasAccessPermission(any(), nullable(Identity.class));
     verify(plugin, never()).hasContentEditPermission(any(), any(), any(), nullable(Identity.class));
+  }
+
+  /**
+   * A setting is deleted by one who may edit it, and by its type and name:
+   * a setting of the same name and another type, and another setting of its
+   * page, stay.
+   */
+  public void testDeleteSetting() throws Exception {
+    String settingName = "testDeleteSetting" + RANDOM.nextLong();
+    String otherName = "testDeleteSettingOther" + RANDOM.nextLong();
+    String otherType = "deleteSettingOtherType";
+    String pageReference = createPage("testDeleteSetting", UserACL.EVERYONE, ADMINISTRATORS_GROUP);
+    cmsService.saveSettingName(PLUGIN_TESTS_TYPE, settingName, pageReference, 0, USER_IDENTITY_ID);
+    cmsService.saveSettingName(PLUGIN_TESTS_TYPE, otherName, pageReference, 0, USER_IDENTITY_ID);
+    cmsService.saveSettingName(otherType, settingName, pageReference, 0, USER_IDENTITY_ID);
+    Identity user = registerInternalUser(USERNAME);
+    Identity administrator = registerAdministratorUser("cmsDeleteAdministrator");
+    assertNotNull(cmsService.getSetting(PLUGIN_TESTS_TYPE, settingName));
+
+    assertThrows(ObjectNotFoundException.class, () -> cmsService.deleteSetting(administrator, PLUGIN_TESTS_TYPE, "noSuchSetting"));
+    assertThrows(IllegalAccessException.class, () -> cmsService.deleteSetting(user, PLUGIN_TESTS_TYPE, settingName));
+    assertThrows(IllegalAccessException.class, () -> cmsService.deleteSetting(null, PLUGIN_TESTS_TYPE, settingName));
+    assertTrue(cmsService.isSettingNameExists(PLUGIN_TESTS_TYPE, settingName));
+
+    cmsService.deleteSetting(administrator, PLUGIN_TESTS_TYPE, settingName);
+
+    assertNull(cmsService.getSetting(PLUGIN_TESTS_TYPE, settingName));
+    assertFalse(cmsService.isSettingNameExists(PLUGIN_TESTS_TYPE, settingName));
+    assertTrue(cmsService.isSettingNameExists(PLUGIN_TESTS_TYPE, otherName));
+    assertTrue(cmsService.isSettingNameExists(otherType, settingName));
+    assertEquals(1, cmsService.getSettingsByTypeAndPageReference(PLUGIN_TESTS_TYPE, pageReference).size());
+    end();
+    begin();
+    assertNull("deleted in the store, not only in the cache", cmsService.getSetting(PLUGIN_TESTS_TYPE, settingName));
+
+    cmsService.saveSettingName(PLUGIN_TESTS_TYPE, settingName, pageReference, 0, USER_IDENTITY_ID);
+    assertTrue("a deleted name is free again", cmsService.isSettingNameExists(PLUGIN_TESTS_TYPE, settingName));
   }
 
   private PagePermissionPlugin claimSite() {
