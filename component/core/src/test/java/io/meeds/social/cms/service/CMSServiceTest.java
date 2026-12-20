@@ -19,6 +19,13 @@
 package io.meeds.social.cms.service;
 
 import static org.junit.Assert.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -35,8 +42,12 @@ import org.exoplatform.portal.mop.page.PageContext;
 import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.page.PageState;
 import org.exoplatform.portal.mop.service.LayoutService;
+import org.exoplatform.services.security.Identity;
+import org.exoplatform.services.security.IdentityConstants;
 import org.exoplatform.services.security.IdentityRegistry;
 import org.exoplatform.services.security.MembershipEntry;
+
+import io.meeds.portal.plugin.PagePermissionPlugin;
 
 @ConfiguredBy({
                 @ConfigurationUnit(scope = ContainerScope.ROOT,
@@ -69,6 +80,21 @@ public class CMSServiceTest extends AbstractKernelTest { // NOSONAR
   private static final long     SPACE_ID             = 3l;
 
   private static final long     USER_IDENTITY_ID     = 333l;
+
+  private static final String   CLAIMED_SITE         = "cmsClaimedSite";
+
+  /**
+   * The type of the settings the page-rights plugin tests save: the container
+   * keeps every setting, and another test counts those of
+   * {@link #CONTENT_TYPE}
+   */
+  private static final String   PLUGIN_TESTS_TYPE    = "pluginTestsContentType";
+
+  /**
+   * Registered once in the container's UserACL, which keeps its plugins: it
+   * claims {@link #CLAIMED_SITE} only, and each test stubs its answers
+   */
+  private static PagePermissionPlugin claimingPlugin;
 
   @Override
   protected void setUp() throws Exception {
@@ -188,9 +214,141 @@ public class CMSServiceTest extends AbstractKernelTest { // NOSONAR
     assertEquals(settingName2, cmsService.getSettingsByTypeAndPageReference(CONTENT_TYPE, pageReference2).get(0).getName());
   }
 
+  /**
+   * On a site a page-rights plugin claims, the read of a content is the
+   * page's view as the plugin answers it: an expression open to everyone
+   * admits nobody, and neither do the content managers' groups.
+   */
+  public void testAClaimedSitesContentIsReadByWhomThePluginAdmits() throws ObjectAlreadyExistsException {
+    PagePermissionPlugin plugin = claimSite();
+    String settingName = "testClaimedRead" + RANDOM.nextLong();
+    String pageReference = createPage(CLAIMED_SITE, "testClaimedRead", UserACL.EVERYONE, USERS_GROUP);
+    PageKey pageKey = PageKey.parse(pageReference);
+    cmsService.saveSettingName(PLUGIN_TESTS_TYPE, settingName, pageReference, SPACE_ID, USER_IDENTITY_ID);
+    Identity user = registerInternalUser(USERNAME);
+    Identity publisher = registerPublisher("cmsPublisher");
+    Identity administrator = registerPlatformAdministrator("cmsAdministrator");
+
+    assertFalse(cmsService.hasAccessPermission(user, PLUGIN_TESTS_TYPE, settingName));
+    assertFalse(cmsService.hasAccessPermission(user, pageReference, SPACE_ID));
+    assertFalse(cmsService.hasAccessPermission(publisher, PLUGIN_TESTS_TYPE, settingName));
+    assertFalse(cmsService.hasAccessPermission(null, PLUGIN_TESTS_TYPE, settingName));
+    assertTrue("UserACL admits an administrator before the plugin",
+               cmsService.hasAccessPermission(administrator, PLUGIN_TESTS_TYPE, settingName));
+
+    when(plugin.hasAccessPermission(pageKey, user)).thenReturn(true);
+
+    assertTrue(cmsService.hasAccessPermission(user, PLUGIN_TESTS_TYPE, settingName));
+    assertTrue(cmsService.hasAccessPermission(user, pageReference, SPACE_ID));
+    assertFalse(cmsService.hasAccessPermission(publisher, PLUGIN_TESTS_TYPE, settingName));
+  }
+
+  /**
+   * On a claimed site the write of a content is the plugin's content answer
+   * for that type and name, alone: an administrator, a platform publisher
+   * and a holder of the page's edit expression are refused what it refuses.
+   */
+  public void testAClaimedSitesContentIsWrittenByWhomThePluginsContentAnswerAdmits() throws ObjectAlreadyExistsException {
+    PagePermissionPlugin plugin = claimSite();
+    String settingName = "testClaimedWrite" + RANDOM.nextLong();
+    String pageReference = createPage(CLAIMED_SITE, "testClaimedWrite", UserACL.EVERYONE, USERS_GROUP);
+    PageKey pageKey = PageKey.parse(pageReference);
+    cmsService.saveSettingName(PLUGIN_TESTS_TYPE, settingName, pageReference, SPACE_ID, USER_IDENTITY_ID);
+    Identity user = registerInternalUser(USERNAME);
+    Identity publisher = registerPublisher("cmsPublisher");
+    Identity administrator = registerPlatformAdministrator("cmsAdministrator");
+    when(plugin.hasEditPermission(pageKey, user)).thenReturn(true);
+    when(plugin.hasWritePermission(any(), nullable(Identity.class))).thenReturn(true);
+
+    assertFalse(cmsService.hasEditPermission(user, PLUGIN_TESTS_TYPE, settingName));
+    assertFalse(cmsService.hasEditPermission(publisher, PLUGIN_TESTS_TYPE, settingName));
+    assertFalse(cmsService.hasEditPermission(administrator, PLUGIN_TESTS_TYPE, settingName));
+    assertFalse(cmsService.hasEditPermission(administrator, pageReference, SPACE_ID, PLUGIN_TESTS_TYPE, settingName));
+
+    when(plugin.hasContentEditPermission(pageKey, PLUGIN_TESTS_TYPE, settingName, user)).thenReturn(true);
+    when(plugin.hasContentEditPermission(pageKey, PLUGIN_TESTS_TYPE, settingName, administrator)).thenReturn(true);
+
+    assertTrue(cmsService.hasEditPermission(user, PLUGIN_TESTS_TYPE, settingName));
+    assertTrue(cmsService.hasEditPermission(user, pageReference, SPACE_ID, PLUGIN_TESTS_TYPE, settingName));
+    assertTrue(cmsService.hasEditPermission(administrator, PLUGIN_TESTS_TYPE, settingName));
+    assertFalse(cmsService.hasEditPermission(publisher, PLUGIN_TESTS_TYPE, settingName));
+    assertFalse("another content of the same page",
+                cmsService.hasEditPermission(user, pageReference, SPACE_ID, PLUGIN_TESTS_TYPE, settingName + "other"));
+
+    Identity visitor = new Identity(IdentityConstants.ANONIM);
+    assertFalse(cmsService.hasEditPermission(visitor, pageReference, SPACE_ID, PLUGIN_TESTS_TYPE, settingName));
+    assertFalse(cmsService.hasEditPermission(null, pageReference, SPACE_ID, PLUGIN_TESTS_TYPE, settingName));
+    verify(plugin, never()).hasContentEditPermission(pageKey, PLUGIN_TESTS_TYPE, settingName, visitor);
+    verify(plugin, never()).hasContentEditPermission(pageKey, PLUGIN_TESTS_TYPE, settingName, null);
+  }
+
+  /**
+   * The form naming a page and no content follows, on a claimed site, the
+   * page's own write: its edit permission and the plugin's write answer,
+   * which an administrator needs too.
+   */
+  public void testAClaimedSitesPageFormFollowsThePagesWrite() throws ObjectAlreadyExistsException {
+    PagePermissionPlugin plugin = claimSite();
+    String pageReference = createPage(CLAIMED_SITE, "testClaimedPageForm", UserACL.EVERYONE, USERS_GROUP);
+    PageKey pageKey = PageKey.parse(pageReference);
+    Identity user = registerInternalUser(USERNAME);
+    Identity publisher = registerPublisher("cmsPublisher");
+    Identity administrator = registerPlatformAdministrator("cmsAdministrator");
+    when(plugin.hasEditPermission(pageKey, user)).thenReturn(true);
+
+    assertFalse(cmsService.hasEditPermission(user, pageReference, SPACE_ID));
+    assertFalse(cmsService.hasEditPermission(administrator, pageReference, SPACE_ID));
+    assertFalse(cmsService.hasEditPermission(publisher, pageReference, SPACE_ID));
+
+    when(plugin.hasWritePermission(pageKey, user)).thenReturn(true);
+    when(plugin.hasWritePermission(pageKey, administrator)).thenReturn(true);
+    when(plugin.hasWritePermission(pageKey, publisher)).thenReturn(true);
+
+    assertTrue(cmsService.hasEditPermission(user, pageReference, SPACE_ID));
+    assertTrue(cmsService.hasEditPermission(administrator, pageReference, SPACE_ID));
+    assertFalse("the page's write needs its edit permission, which the plugin refuses the publisher",
+                cmsService.hasEditPermission(publisher, pageReference, SPACE_ID));
+  }
+
+  /**
+   * On a site no plugin claims, the form naming a content answers as the
+   * page form does, content managers included, and the plugin is not asked.
+   */
+  public void testAnUnclaimedSitesContentKeepsThePagesRights() throws ObjectAlreadyExistsException {
+    PagePermissionPlugin plugin = claimSite();
+    String settingName = "testUnclaimedWrite" + RANDOM.nextLong();
+    String pageReference = createPage("testUnclaimedWrite", UserACL.EVERYONE, ADMINISTRATORS_GROUP);
+    cmsService.saveSettingName(PLUGIN_TESTS_TYPE, settingName, pageReference, 0, USER_IDENTITY_ID);
+    Identity user = registerInternalUser(USERNAME);
+    Identity publisher = registerPublisher("cmsPublisher");
+
+    assertTrue(cmsService.hasAccessPermission(user, PLUGIN_TESTS_TYPE, settingName));
+    assertFalse(cmsService.hasEditPermission(user, pageReference, 0, PLUGIN_TESTS_TYPE, settingName));
+    assertFalse(cmsService.hasEditPermission(user, PLUGIN_TESTS_TYPE, settingName));
+    assertTrue(cmsService.hasEditPermission(publisher, pageReference, 0, PLUGIN_TESTS_TYPE, settingName));
+    assertTrue(cmsService.hasEditPermission(publisher, PLUGIN_TESTS_TYPE, settingName));
+    assertFalse("a reference naming no page is no claimed site's",
+                cmsService.hasEditPermission(user, "portal::global", 0, PLUGIN_TESTS_TYPE, settingName));
+    verify(plugin, never()).hasAccessPermission(any(), nullable(Identity.class));
+    verify(plugin, never()).hasContentEditPermission(any(), any(), any(), nullable(Identity.class));
+  }
+
+  private PagePermissionPlugin claimSite() {
+    if (claimingPlugin == null) {
+      claimingPlugin = mock(PagePermissionPlugin.class);
+      getContainer().getComponentInstanceOfType(UserACL.class).addPagePermissionPlugin(claimingPlugin);
+    }
+    reset(claimingPlugin);
+    when(claimingPlugin.isClaimed("portal", CLAIMED_SITE)).thenReturn(true);
+    return claimingPlugin;
+  }
+
   private String createPage(String pageName, String accessPermission, String editPermission) {
+    return createPage("test", pageName, accessPermission, editPermission);
+  }
+
+  private String createPage(String siteName, String pageName, String accessPermission, String editPermission) {
     String siteType = "portal";
-    String siteName = "test";
     if (layoutService.getPortalConfig(siteName) == null) {
       PortalConfig portal = new PortalConfig();
       portal.setType(siteType);
@@ -217,6 +375,21 @@ public class CMSServiceTest extends AbstractKernelTest { // NOSONAR
     org.exoplatform.services.security.Identity identity =
                                                         new org.exoplatform.services.security.Identity(user,
                                                                                                        Arrays.asList(new MembershipEntry("/platform/administrators")));
+    identityRegistry.register(identity);
+    return identity;
+  }
+
+  private Identity registerPlatformAdministrator(String user) {
+    UserACL userAcl = getContainer().getComponentInstanceOfType(UserACL.class);
+    Identity identity = new Identity(user, Arrays.asList(new MembershipEntry(userAcl.getAdminGroups(), userAcl.getAdminMSType())));
+    identityRegistry.register(identity);
+    return identity;
+  }
+
+  private Identity registerPublisher(String user) {
+    Identity identity = new Identity(user,
+                                     Arrays.asList(new MembershipEntry("/platform/users"),
+                                                   new MembershipEntry("/platform/web-contributors", "publisher")));
     identityRegistry.register(identity);
     return identity;
   }
