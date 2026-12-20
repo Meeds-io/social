@@ -82,4 +82,8 @@ public class CMSStorage {
                                        userCreatorId);
   }
 
+  public void deleteSetting(String type, String name) {
+    metadataService.deleteMetadataItemsByMetadataTypeAndObject(METADATA_TYPE, new CMSSettingMetadataObject(type, name));
+  }
+
 }
