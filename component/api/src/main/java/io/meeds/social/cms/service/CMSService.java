@@ -21,6 +21,7 @@ package io.meeds.social.cms.service;
 import java.util.List;
 
 import org.exoplatform.commons.ObjectAlreadyExistsException;
+import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.core.space.model.Space;
@@ -122,6 +123,20 @@ public interface CMSService {
                        String pageReference,
                        long spaceId,
                        long userCreatorId) throws ObjectAlreadyExistsException;
+
+  /**
+   * Deletes a setting: its record only. The application that keys a content
+   * on the setting deletes that content first, and the setting last.
+   * 
+   * @param identity {@link Identity} of the user deleting it
+   * @param settingType Setting content type
+   * @param settingName Setting content name
+   * @throws ObjectNotFoundException when no setting has that type and name
+   * @throws IllegalAccessException when the user may not edit the setting
+   */
+  void deleteSetting(Identity identity,
+                     String settingType,
+                     String settingName) throws ObjectNotFoundException, IllegalAccessException;
 
   /**
    * @param settingType Setting content type (notes, attachment, links...)
