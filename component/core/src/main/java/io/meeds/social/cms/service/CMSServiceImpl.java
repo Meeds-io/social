@@ -23,6 +23,8 @@ import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
 
+import org.exoplatform.commons.exception.ObjectNotFoundException;
+
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.mop.page.PageKey;
@@ -157,6 +159,16 @@ public class CMSServiceImpl implements CMSService {
       throw new IllegalArgumentException("name is mandatory");
     }
     cmsStorage.saveSetting(type, name, pageReference, spaceId, userCreatorId);
+  }
+
+  @Override
+  public void deleteSetting(Identity identity, String type, String name) throws ObjectNotFoundException, IllegalAccessException {
+    if (getSetting(type, name) == null) {
+      throw new ObjectNotFoundException(String.format("Setting %s of type %s doesn't exist", name, type));
+    } else if (identity == null || !hasEditPermission(identity, type, name)) {
+      throw new IllegalAccessException(String.format("Setting %s of type %s isn't editable by the user", name, type));
+    }
+    cmsStorage.deleteSetting(type, name);
   }
 
   @Override
