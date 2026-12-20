@@ -74,6 +74,24 @@ public interface CMSService {
   boolean hasEditPermission(Identity identity, String pageReference, long spaceId);
 
   /**
+   * Checks whether the user may edit one application content, named with the
+   * page reference and the space its setting records. On a site whose pages a
+   * page-rights plugin answers, the page does not tell one of its contents
+   * from another: the plugin's content answer for that type and name is the
+   * answer, alone. On every other site this is
+   * {@link #hasEditPermission(Identity, String, long)}.
+   * 
+   * @param identity {@link Identity} user ACL identity to check
+   * @param pageReference {@link PageKey#format()} the setting is recorded
+   *          under
+   * @param spaceId {@link Space#getId()} the setting is recorded with
+   * @param settingType Setting content type
+   * @param settingName Setting content name
+   * @return true if has edit access else false
+   */
+  boolean hasEditPermission(Identity identity, String pageReference, long spaceId, String settingType, String settingName);
+
+  /**
    * Checks whether the user has edit permission or not to an application
    * content referenced inside a page using {@link PageKey} and using
    * {@link Space} identifier. If the user has edit permission to the page
