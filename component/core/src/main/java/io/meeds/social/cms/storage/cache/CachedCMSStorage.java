@@ -64,6 +64,15 @@ public class CachedCMSStorage extends CMSStorage {
   }
 
   @Override
+  public void deleteSetting(String type, String name) {
+    try {
+      super.deleteSetting(type, name);
+    } finally {
+      clearSetting(type, name);
+    }
+  }
+
+  @Override
   public CMSSetting getSetting(String type, String name) {
     return clone(futureCache.get(null, new CMSSettingKey(type, name)));
   }
