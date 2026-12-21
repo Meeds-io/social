@@ -34,6 +34,9 @@ import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -56,9 +59,12 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.exoplatform.commons.utils.CommonsUtils;
+import org.exoplatform.services.resources.LocaleConfigService;
+import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
+import org.exoplatform.social.core.search.SearchConnector;
 import org.exoplatform.social.core.search.SearchService;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
@@ -82,6 +88,9 @@ class SearchFieldPortletTest {
   private final Identity                    identity = new Identity("mary");
 
   private final SearchFieldPortlet          portlet  = new SearchFieldPortlet();
+
+  @Mock
+  private LocaleConfigService               localeConfigService;
 
   @Mock
   private CMSService                        cmsService;
@@ -132,6 +141,11 @@ class SearchFieldPortletTest {
     commonsUtils.when(() -> CommonsUtils.getService(SpaceService.class)).thenReturn(spaceService);
     commonsUtils.when(() -> CommonsUtils.getService(SearchService.class)).thenReturn(searchService);
     commonsUtils.when(() -> CommonsUtils.getService(HiddenApplicationService.class)).thenReturn(hiddenApplicationService);
+    LocaleConfig english = mock(LocaleConfig.class);
+    lenient().when(english.getLocale()).thenReturn(Locale.ENGLISH);
+    lenient().when(localeConfigService.getLocalConfigs()).thenReturn(List.of(english));
+    lenient().when(localeConfigService.getDefaultLocaleConfig()).thenReturn(english);
+    commonsUtils.when(() -> CommonsUtils.getService(LocaleConfigService.class)).thenReturn(localeConfigService);
     containerContext = mockStatic(ExoContainerContext.class);
     containerContext.when(() -> ExoContainerContext.getService(CMSService.class)).thenReturn(cmsService);
     containerContext.when(() -> ExoContainerContext.getService(WindowKindService.class)).thenReturn(windowKindService);
@@ -225,10 +239,29 @@ class SearchFieldPortletTest {
     verify(preferences).setValue("settings", JsonUtils.toJsonString(SearchFieldSettings.parse("{\"spaceIds\": [14]}")));
   }
 
+  /**
+   * The drawer refuses what the layout tools refuse: social's one check per
+   * application, which layout's SearchFieldSettingsPlugin also calls
+   */
+  @Test
+  void shouldRefuseWhatTheLayoutToolsRefuse() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    enabledContentType("notes");
+    for (String settings : List.of("{\"contentTypes\": [\"news\"]}",
+                                   "{\"placeholder\": {\"en\": \"" + "a".repeat(256) + "\"}}",
+                                   "{\"placeholder\": {\"xx\": \"Find\", \"en\": \"Find\"}}",
+                                   "{\"placeholder\": {\"fr\": \"Chercher\"}}")) {
+      when(request.getParameter("settings")).thenReturn(settings);
+      assertThrows(PortletException.class, () -> portlet.processAction(request, response), settings);
+    }
+    verify(preferences, never()).store();
+  }
+
   @Test
   void shouldSaveTheSettings() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     memberSpace(12);
+    enabledContentType("notes");
     when(request.getParameter("settings")).thenReturn(SETTINGS);
 
     portlet.processAction(request, response);
@@ -326,6 +359,12 @@ class SearchFieldPortletTest {
     draftSitePortlet.init(config);
     draftSitePortlet.setViewRequestAttributes(NAME, renderRequest, null);
     verify(renderRequest).setAttribute("shown", true);
+  }
+
+  private void enabledContentType(String name) {
+    SearchConnector connector = mock(SearchConnector.class);
+    when(connector.getName()).thenReturn(name);
+    when(searchService.getEnabledConnectors("mary")).thenReturn(Set.of(connector));
   }
 
   private Space memberSpace(long id) {

@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -33,6 +34,8 @@ import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
 
 import javax.portlet.ActionRequest;
 import javax.portlet.ActionResponse;
@@ -51,6 +54,8 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.exoplatform.commons.utils.CommonsUtils;
+import org.exoplatform.services.resources.LocaleConfigService;
+import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.portal.webui.application.UIPortlet;
 import org.exoplatform.services.security.ConversationState;
@@ -76,6 +81,9 @@ class WelcomeMessagePortletTest {
   private final Identity                    identity = new Identity("mary");
 
   private final WelcomeMessagePortlet       portlet  = new WelcomeMessagePortlet();
+
+  @Mock
+  private LocaleConfigService               localeConfigService;
 
   @Mock
   private CMSService                        cmsService;
@@ -116,6 +124,11 @@ class WelcomeMessagePortletTest {
   void setUp() throws PortletException {
     commonsUtils = mockStatic(CommonsUtils.class);
     commonsUtils.when(() -> CommonsUtils.getService(HiddenApplicationService.class)).thenReturn(hiddenApplicationService);
+    LocaleConfig english = mock(LocaleConfig.class);
+    lenient().when(english.getLocale()).thenReturn(Locale.ENGLISH);
+    lenient().when(localeConfigService.getLocalConfigs()).thenReturn(List.of(english));
+    lenient().when(localeConfigService.getDefaultLocaleConfig()).thenReturn(english);
+    commonsUtils.when(() -> CommonsUtils.getService(LocaleConfigService.class)).thenReturn(localeConfigService);
     containerContext = mockStatic(ExoContainerContext.class);
     containerContext.when(() -> ExoContainerContext.getService(CMSService.class)).thenReturn(cmsService);
     containerContext.when(() -> ExoContainerContext.getService(WindowKindService.class)).thenReturn(windowKindService);
@@ -136,6 +149,23 @@ class WelcomeMessagePortletTest {
     utils.close();
     containerContext.close();
     commonsUtils.close();
+  }
+
+  /**
+   * The drawer refuses what the layout tools refuse: social's one check per
+   * application, which layout's WelcomeMessageSettingsPlugin also calls
+   */
+  @Test
+  void shouldRefuseWhatTheLayoutToolsRefuse() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    for (String settings : List.of("{\"mobile\": {\"avatarSize\": 72}}",
+                                   "{\"desktop\": {\"avatarSize\": 24}}",
+                                   "{\"desktop\": {\"subtitle\": {\"en\": \"" + "a".repeat(256) + "\"}}}",
+                                   "{\"desktop\": {\"text\": \"custom\", \"customText\": {\"fr\": \"Salut\"}}}")) {
+      when(request.getParameter("settings")).thenReturn(settings);
+      assertThrows(PortletException.class, () -> portlet.processAction(request, response), settings);
+    }
+    verify(preferences, never()).store();
   }
 
   @Test

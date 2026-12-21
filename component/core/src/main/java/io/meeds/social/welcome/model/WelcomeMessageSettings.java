@@ -18,6 +18,8 @@
  */
 package io.meeds.social.welcome.model;
 
+import java.util.Collection;
+
 import io.meeds.social.util.JsonUtils;
 
 import lombok.AllArgsConstructor;
@@ -35,6 +37,10 @@ public class WelcomeMessageSettings {
   public static final int              DEFAULT_DESKTOP_AVATAR_SIZE = 64;
 
   public static final int              DEFAULT_MOBILE_AVATAR_SIZE  = 40;
+
+  public static final String           DESKTOP                     = "desktop";
+
+  public static final String           MOBILE                      = "mobile";
 
   /** Whether each user can hide the message for themselves */
   private Boolean                      allowHiding;
@@ -59,18 +65,76 @@ public class WelcomeMessageSettings {
       settings = new WelcomeMessageSettings();
     }
     return new WelcomeMessageSettings(Boolean.TRUE.equals(settings.allowHiding),
-                                      WelcomeMessageDeviceSettings.normalize(settings.desktop,
-                                                                             DEFAULT_DESKTOP_AVATAR_SIZE,
-                                                                             WelcomeMessageDeviceSettings.MIN_AVATAR_SIZE,
-                                                                             WelcomeMessageDeviceSettings.MAX_AVATAR_SIZE,
-                                                                             WelcomeMessageDeviceSettings.AVATAR_ABOVE,
-                                                                             true),
-                                      WelcomeMessageDeviceSettings.normalize(settings.mobile,
-                                                                             DEFAULT_MOBILE_AVATAR_SIZE,
-                                                                             WelcomeMessageDeviceSettings.MIN_MOBILE_AVATAR_SIZE,
-                                                                             WelcomeMessageDeviceSettings.MAX_MOBILE_AVATAR_SIZE,
-                                                                             WelcomeMessageDeviceSettings.AVATAR_BEFORE,
-                                                                             false));
+                                      normalizeDesktop(settings.desktop),
+                                      normalizeMobile(settings.mobile));
+  }
+
+  /**
+   * @param json settings as posted by an editor
+   * @param stored the stored settings
+   * @param platformLanguages the platform's language tags
+   * @param defaultLanguage the platform's default language tag
+   * @return complete settings, holding only values the portlet can use
+   * @throws IllegalArgumentException when the settings can't be read, or hold
+   *           a value {@link #check} refuses
+   */
+  public static WelcomeMessageSettings parseSubmitted(String json,
+                                                      WelcomeMessageSettings stored,
+                                                      Collection<String> platformLanguages,
+                                                      String defaultLanguage) {
+    WelcomeMessageSettings settings = parse(json);
+    WelcomeMessageSettings submitted = JsonUtils.fromJsonString(json, WelcomeMessageSettings.class);
+    (submitted == null ? settings : submitted).check(stored, platformLanguages, defaultLanguage);
+    return settings;
+  }
+
+  /**
+   * The rules every writer applies, the drawer and the layout tools, device by
+   * device.
+   *
+   * @param stored the stored settings
+   * @param platformLanguages the platform's language tags
+   * @param defaultLanguage the platform's default language tag
+   * @throws IllegalArgumentException naming the refused setting, prefixed by
+   *           its device: {@code desktop.avatarSize}, {@code mobile.customText}
+   */
+  public void check(WelcomeMessageSettings stored, Collection<String> platformLanguages, String defaultLanguage) {
+    check(desktop, normalizeDesktop(desktop), stored.desktop, false, platformLanguages, defaultLanguage);
+    check(mobile, normalizeMobile(mobile), stored.mobile, true, platformLanguages, defaultLanguage);
+  }
+
+  private static void check(WelcomeMessageDeviceSettings written,
+                            WelcomeMessageDeviceSettings normalized,
+                            WelcomeMessageDeviceSettings stored,
+                            boolean mobile,
+                            Collection<String> platformLanguages,
+                            String defaultLanguage) {
+    if (written == null) {
+      return;
+    }
+    try {
+      written.check(stored, !normalized.equals(stored), mobile, platformLanguages, defaultLanguage);
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException((mobile ? MOBILE : DESKTOP) + "." + e.getMessage(), e);
+    }
+  }
+
+  private static WelcomeMessageDeviceSettings normalizeDesktop(WelcomeMessageDeviceSettings desktop) {
+    return WelcomeMessageDeviceSettings.normalize(desktop,
+                                                  DEFAULT_DESKTOP_AVATAR_SIZE,
+                                                  WelcomeMessageDeviceSettings.MIN_AVATAR_SIZE,
+                                                  WelcomeMessageDeviceSettings.MAX_AVATAR_SIZE,
+                                                  WelcomeMessageDeviceSettings.AVATAR_ABOVE,
+                                                  true);
+  }
+
+  private static WelcomeMessageDeviceSettings normalizeMobile(WelcomeMessageDeviceSettings mobile) {
+    return WelcomeMessageDeviceSettings.normalize(mobile,
+                                                  DEFAULT_MOBILE_AVATAR_SIZE,
+                                                  WelcomeMessageDeviceSettings.MIN_MOBILE_AVATAR_SIZE,
+                                                  WelcomeMessageDeviceSettings.MAX_MOBILE_AVATAR_SIZE,
+                                                  WelcomeMessageDeviceSettings.AVATAR_BEFORE,
+                                                  false);
   }
 
 }

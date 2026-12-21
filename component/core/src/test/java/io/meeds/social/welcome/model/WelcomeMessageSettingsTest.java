@@ -24,6 +24,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 import org.junit.Test;
@@ -31,6 +32,8 @@ import org.junit.Test;
 import io.meeds.social.util.JsonUtils;
 
 public class WelcomeMessageSettingsTest {
+
+  private static final Set<String> LANGUAGES = Set.of("en", "fr");
 
   @Test
   public void shouldGiveTheDefaultSettingsWhenNoneIsStored() {
@@ -99,6 +102,60 @@ public class WelcomeMessageSettingsTest {
   @Test
   public void shouldRefuseUnreadableSettings() {
     assertThrows(IllegalArgumentException.class, () -> WelcomeMessageSettings.parse("{not json"));
+  }
+
+
+  @Test
+  public void shouldAcceptOnlyTheAvatarSizesOfTheDevicePickerButAStoredOne() {
+    WelcomeMessageSettings stored = WelcomeMessageSettings.parse("{\"mobile\": {\"avatarSize\": 24}}");
+    // A phone size sent back as stored, the other settings changed
+    submit(stored, "{\"mobile\": {\"avatarSize\": 24, \"alignment\": \"left\"}}");
+    submit(stored, "{\"mobile\": {\"avatarSize\": 64}, \"desktop\": {\"avatarSize\": 160}}");
+    assertRefused(stored, "{\"mobile\": {\"avatarSize\": 72}}", "mobile.avatarSize");
+    assertRefused(stored, "{\"mobile\": {\"avatarSize\": 44}}", "mobile.avatarSize");
+    assertRefused(stored, "{\"desktop\": {\"avatarSize\": 24}}", "desktop.avatarSize");
+    assertRefused(stored, "{\"desktop\": {\"avatarSize\": 168}}", "desktop.avatarSize");
+
+    // A size stored off the picker's steps is sent back as it is
+    WelcomeMessageSettings offStep = WelcomeMessageSettings.parse("{\"desktop\": {\"avatarSize\": 44}}");
+    submit(offStep, "{\"desktop\": {\"avatarSize\": 44, \"alignment\": \"right\"}}");
+    assertRefused(offStep, "{\"desktop\": {\"avatarSize\": 52}}", "desktop.avatarSize");
+  }
+
+  @Test
+  public void shouldRefuseTheValuesTheDrawerDoesNotOffer() {
+    WelcomeMessageSettings stored = WelcomeMessageSettings.parse(null);
+    assertRefused(stored, "{\"desktop\": {\"avatarPosition\": \"below\"}}", "desktop.avatarPosition");
+    assertRefused(stored, "{\"desktop\": {\"text\": \"bye\"}}", "desktop.text");
+    assertRefused(stored, "{\"mobile\": {\"alignment\": \"justify\"}}", "mobile.alignment");
+  }
+
+  @Test
+  public void shouldRefuseAChangedTextTooLongOrInAnotherLanguage() {
+    WelcomeMessageSettings stored = WelcomeMessageSettings.parse("{\"desktop\": {\"subtitle\": {\"de\": \"Hallo\"}}}");
+    assertRefused(stored, "{\"desktop\": {\"subtitle\": {\"en\": \"%s\"}}}".formatted(StringUtils.repeat('a', 256)), "desktop.subtitle");
+    assertRefused(stored, "{\"desktop\": {\"subtitle\": {\"xx\": \"Hi\"}}}", "desktop.subtitle");
+    assertRefused(stored,
+                  "{\"mobile\": {\"text\": \"custom\", \"customText\": {\"en\": \"%s\"}}}".formatted(StringUtils.repeat('a', 256)),
+                  "mobile.customText");
+    // A language the platform lost stays, with the text stored in it
+    submit(stored, "{\"desktop\": {\"subtitle\": {\"de\": \"Hallo\", \"fr\": \"Salut\"}}}");
+  }
+
+  @Test
+  public void shouldRefuseAShownCustomTextWithoutTheDefaultLanguage() {
+    WelcomeMessageSettings stored = WelcomeMessageSettings.parse(null);
+    assertRefused(stored, "{\"desktop\": {\"text\": \"custom\", \"customText\": {\"fr\": \"Salut\"}}}", "desktop.customText");
+    submit(stored, "{\"desktop\": {\"text\": \"custom\", \"customText\": {\"en\": \"Hi\", \"fr\": \"Salut\"}}}");
+    submit(stored, "{\"desktop\": {\"showText\": false, \"text\": \"custom\", \"customText\": {\"fr\": \"Salut\"}}}");
+  }
+
+  private static WelcomeMessageSettings submit(WelcomeMessageSettings stored, String json) {
+    return WelcomeMessageSettings.parseSubmitted(json, stored, LANGUAGES, "en");
+  }
+
+  private static void assertRefused(WelcomeMessageSettings stored, String json, String setting) {
+    assertEquals(setting, assertThrows(IllegalArgumentException.class, () -> submit(stored, json)).getMessage());
   }
 
 }

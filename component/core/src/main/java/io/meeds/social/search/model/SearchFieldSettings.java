@@ -29,6 +29,7 @@ import java.util.TreeMap;
 import org.apache.commons.lang3.StringUtils;
 
 import io.meeds.social.util.JsonUtils;
+import io.meeds.social.util.SettingsTranslationUtils;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -45,6 +46,10 @@ public class SearchFieldSettings {
   public static final int     MAX_FILTER_VALUES      = 100;
 
   public static final int     MAX_PLACEHOLDER_LENGTH = 255;
+
+  public static final String  CONTENT_TYPES          = "contentTypes";
+
+  public static final String  PLACEHOLDER            = "placeholder";
 
   private static final String CONTENT_TYPE_PATTERN   = "[\\w.-]{1,100}";
 
@@ -78,16 +83,57 @@ public class SearchFieldSettings {
 
   /**
    * @param json settings as posted by an editor
+   * @param stored the stored settings
+   * @param enabledContentTypes the content types the editor can search
+   * @param platformLanguages the platform's language tags
+   * @param defaultLanguage the platform's default language tag
    * @return complete settings, holding only values the portlet can use
-   * @throws IllegalArgumentException when the settings can't be read or hold
-   *           more than {@link #MAX_FILTER_VALUES} spaces or content types
+   * @throws IllegalArgumentException when the settings can't be read, hold
+   *           more than {@link #MAX_FILTER_VALUES} spaces or content types,
+   *           or a value {@link #check} refuses
    */
-  public static SearchFieldSettings parseSubmitted(String json) {
+  public static SearchFieldSettings parseSubmitted(String json,
+                                                   SearchFieldSettings stored,
+                                                   Collection<String> enabledContentTypes,
+                                                   Collection<String> platformLanguages,
+                                                   String defaultLanguage) {
     SearchFieldSettings settings = read(json);
     if (settings.spaceIds.size() > MAX_FILTER_VALUES || settings.contentTypes.size() > MAX_FILTER_VALUES) {
       throw new IllegalArgumentException("searchField.settings.tooManyFilters");
     }
+    SearchFieldSettings submitted = JsonUtils.fromJsonString(json, SearchFieldSettings.class);
+    (submitted == null ? settings : submitted).check(stored, enabledContentTypes, platformLanguages, defaultLanguage);
     return settings;
+  }
+
+  /**
+   * The rules every writer applies, the drawer and the layout tools: a content
+   * type the editor can search or already stored, and a placeholder in the
+   * platform's or the stored languages, holding the default one once changed.
+   *
+   * @param stored the stored settings
+   * @param enabledContentTypes the content types the editor can search
+   * @param platformLanguages the platform's language tags
+   * @param defaultLanguage the platform's default language tag
+   * @throws IllegalArgumentException naming the refused setting,
+   *           {@link #CONTENT_TYPES} or {@link #PLACEHOLDER}
+   */
+  public void check(SearchFieldSettings stored,
+                    Collection<String> enabledContentTypes,
+                    Collection<String> platformLanguages,
+                    String defaultLanguage) {
+    List<String> types = contentTypes == null ? List.of() : contentTypes;
+    List<String> storedTypes = stored.getContentTypes() == null ? List.of() : stored.getContentTypes();
+    if (types.size() > MAX_FILTER_VALUES
+        || types.stream().anyMatch(type -> !enabledContentTypes.contains(type) && !storedTypes.contains(type))) {
+      throw new IllegalArgumentException(CONTENT_TYPES);
+    }
+    Map<String, String> written = normalizePlaceholder(placeholder);
+    if (!Objects.equals(written, stored.getPlaceholder())
+        && (!SettingsTranslationUtils.isValid(placeholder, stored.getPlaceholder(), MAX_PLACEHOLDER_LENGTH, platformLanguages)
+            || written != null && !written.containsKey(defaultLanguage))) {
+      throw new IllegalArgumentException(PLACEHOLDER);
+    }
   }
 
   /**

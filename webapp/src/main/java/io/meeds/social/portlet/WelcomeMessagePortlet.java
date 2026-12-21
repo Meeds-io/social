@@ -35,6 +35,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
+import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
@@ -42,6 +43,7 @@ import org.exoplatform.social.core.manager.IdentityManager;
 
 import io.meeds.social.portlet.model.WelcomeMessageStoredSettings;
 import io.meeds.social.util.JsonUtils;
+import io.meeds.social.util.SettingsTranslationUtils;
 import io.meeds.social.welcome.model.WelcomeMessageSettings;
 import io.meeds.social.welcome.plugin.WelcomeMessageHiddenApplicationPlugin;
 
@@ -105,7 +107,11 @@ public class WelcomeMessagePortlet extends HideableCMSPortlet {
     }
     WelcomeMessageSettings settings;
     try {
-      settings = WelcomeMessageSettings.parse(value);
+      LocaleConfigService localeConfigService = CommonsUtils.getService(LocaleConfigService.class);
+      settings = WelcomeMessageSettings.parseSubmitted(value,
+                                                       getSettings(preferences),
+                                                       SettingsTranslationUtils.getPlatformLanguages(localeConfigService),
+                                                       SettingsTranslationUtils.getDefaultLanguage(localeConfigService));
     } catch (IllegalArgumentException e) {
       throw new PortletException("Settings refused", e);
     }

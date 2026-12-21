@@ -20,6 +20,8 @@ package io.meeds.social.portlet;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import javax.portlet.ActionRequest;
 import javax.portlet.ActionResponse;
@@ -35,6 +37,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
+import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.core.search.SearchService;
@@ -45,6 +48,7 @@ import io.meeds.social.search.model.SearchFieldSettings;
 import io.meeds.social.search.plugin.SearchFieldHiddenApplicationPlugin;
 import io.meeds.social.search.model.SearchFieldSpace;
 import io.meeds.social.util.JsonUtils;
+import io.meeds.social.util.SettingsTranslationUtils;
 
 /**
  * A search field that opens the platform's search drawer, limited in advance
@@ -128,9 +132,15 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
     if (StringUtils.isBlank(value)) {
       throw new PortletException("Settings are mandatory");
     }
+    SearchFieldSettings stored = getSettings(preferences);
+    LocaleConfigService localeConfigService = CommonsUtils.getService(LocaleConfigService.class);
     SearchFieldSettings settings;
     try {
-      settings = SearchFieldSettings.parseSubmitted(value);
+      settings = SearchFieldSettings.parseSubmitted(value,
+                                                    stored,
+                                                    getEnabledContentTypes(identity.getUserId()),
+                                                    SettingsTranslationUtils.getPlatformLanguages(localeConfigService),
+                                                    SettingsTranslationUtils.getDefaultLanguage(localeConfigService));
     } catch (IllegalArgumentException e) {
       throw new PortletException("Settings refused", e);
     }
@@ -139,7 +149,6 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
                          .containsAll(settings.getSpaceIds())) {
       throw new PortletException("Settings refused: a chosen space doesn't exist or the editor isn't a member of it");
     }
-    SearchFieldSettings stored = getSettings(preferences);
     if (!REMOVE.equals(request.getParameter(OTHER_SPACES))) {
       List<Long> storedSpaceIds = stored.getSpaceIds();
       try {
@@ -178,6 +187,14 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
                                           Boolean.TRUE.equals(request.getAttribute("canEdit"))));
     request.setAttribute("connectors",
                          JsonUtils.toJsonString(CommonsUtils.getService(SearchService.class).getEnabledConnectors(request.getRemoteUser())));
+  }
+
+  private static Set<String> getEnabledContentTypes(String username) {
+    return CommonsUtils.getService(SearchService.class)
+                       .getEnabledConnectors(username)
+                       .stream()
+                       .map(connector -> connector.getName())
+                       .collect(Collectors.toSet());
   }
 
   @Override
