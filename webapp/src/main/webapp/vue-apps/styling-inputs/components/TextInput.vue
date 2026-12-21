@@ -47,7 +47,6 @@
           :background="contrastBackground" />
       </v-list-item-content>
       <v-list-item-action
-        v-if="textTitleStyle"
         class="me-0 my-auto ms-auto">
         <v-btn-toggle v-model="textTitleStyle" multiple>
           <v-btn value="bold" small>
@@ -454,10 +453,9 @@ export default {
     },
     textTitleStyle: {
       deep: true,
-      handler() {
+      handler(value, previous) {
         if (this.initialized) {
-          this.$set(this.container, 'textTitleFontWeight', this.textTitleStyle?.find?.(s => s === 'bold') && 'bold' || 'normal');
-          this.$set(this.container, 'textTitleFontStyle', this.textTitleStyle?.find?.(s => s === 'italic') && 'italic' || 'normal');
+          this.applyStyleToggles(value, previous, 'textTitleFontWeight', 'textTitleFontStyle');
           this.$emit('refresh');
         }
       },
@@ -476,10 +474,9 @@ export default {
     },
     textHeaderStyle: {
       deep: true,
-      handler() {
+      handler(value, previous) {
         if (this.initialized) {
-          this.$set(this.container, 'textHeaderFontWeight', this.textHeaderStyle?.find?.(s => s === 'bold') && 'bold' || 'normal');
-          this.$set(this.container, 'textHeaderFontStyle', this.textHeaderStyle?.find?.(s => s === 'italic') && 'italic' || 'normal');
+          this.applyStyleToggles(value, previous, 'textHeaderFontWeight', 'textHeaderFontStyle');
           this.$emit('refresh');
         }
       }
@@ -498,10 +495,9 @@ export default {
     },
     textStyle: {
       deep: true,
-      handler() {
+      handler(value, previous) {
         if (this.initialized) {
-          this.$set(this.container, 'textFontWeight', this.textStyle?.find?.(s => s === 'bold') && 'bold' || 'normal');
-          this.$set(this.container, 'textFontStyle', this.textStyle?.find?.(s => s === 'italic') && 'italic' || 'normal');
+          this.applyStyleToggles(value, previous, 'textFontWeight', 'textFontStyle');
           this.$emit('refresh');
         }
       }
@@ -520,10 +516,9 @@ export default {
     },
     textSubtitleStyle: {
       deep: true,
-      handler() {
+      handler(value, previous) {
         if (this.initialized) {
-          this.$set(this.container, 'textSubtitleFontWeight', this.textSubtitleStyle?.find?.(s => s === 'bold') && 'bold' || 'normal');
-          this.$set(this.container, 'textSubtitleFontStyle', this.textSubtitleStyle?.find?.(s => s === 'italic') && 'italic' || 'normal');
+          this.applyStyleToggles(value, previous, 'textSubtitleFontWeight', 'textSubtitleFontStyle');
           this.$emit('refresh');
         }
       }
@@ -616,12 +611,38 @@ export default {
     this.iconColor = this.container.iconColor || null;
 
     this.enabled = !!this.textTitleColor || !!this.textHeaderColor || !!this.textColor || !!this.textSubtitleColor || !!this.iconColor;
+    if (this.rowsShown) {
+      // A row storing no weight nor style shows its toggles unpressed and stores nothing until one is clicked
+      this.textTitleStyle = this.textTitleStyle || [];
+      this.textHeaderStyle = this.textHeaderStyle || [];
+      this.textStyle = this.textStyle || [];
+      this.textSubtitleStyle = this.textSubtitleStyle || [];
+    }
     this.$nextTick().then(() => this.initialized = true);
   },
   methods: {
     pickerColor(color) {
       const value = String(color || '').trim();
       return this.pickerColorPattern.test(value) ? value : null;
+    },
+    // The stored weight or style of a text row: none while the Text options are off (a null style), so the
+    // application's own default applies; else the toggled value, or 'normal' when the toggle is not pressed
+    styleValue(styles, style) {
+      if (!styles) {
+        return null;
+      }
+      return styles.includes?.(style) ? style : 'normal';
+    },
+    // Stores what a row's toggles changed: each toggle its own value, so pressing Italic leaves a weight that is
+    // not stored unstored; both when the row is switched on or off (a null style before or after)
+    applyStyleToggles(styles, previous, weightKey, styleKey) {
+      const replaced = !styles || !previous || styles === previous;
+      if (replaced || styles.includes('bold') !== previous.includes('bold')) {
+        this.$set(this.container, weightKey, this.styleValue(styles, 'bold'));
+      }
+      if (replaced || styles.includes('italic') !== previous.includes('italic')) {
+        this.$set(this.container, styleKey, this.styleValue(styles, 'italic'));
+      }
     },
   },
 };
