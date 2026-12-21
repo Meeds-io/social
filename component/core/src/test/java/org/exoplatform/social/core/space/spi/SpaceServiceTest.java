@@ -1015,6 +1015,41 @@ public class SpaceServiceTest extends AbstractCoreTest {
     assertTrue(hasJames && hasPaul);
   }
 
+  /**
+   * The pending requests a manager handles come in one fixed order, by space
+   * then by request, so a listing read page by page neither repeats nor
+   * skips a request (EXO-98003). The requests are made out of that order on
+   * purpose. Mutant: the ORDER BY removed from the named query.
+   */
+  public void testPendingSpaceRequestsToManageComeBySpaceThenByRequest() throws Exception {
+    Space first = createSpace("pendingorderfirst", ROOT_NAME, Space.VALIDATION);
+    Space second = createSpace("pendingordersecond", ROOT_NAME, Space.VALIDATION);
+    spaceService.addPendingUser(second, PAUL_NAME);
+    spaceService.addPendingUser(first, JAMES_NAME);
+    spaceService.addPendingUser(second, MARY_NAME);
+    spaceService.addPendingUser(first, PAUL_NAME);
+    List<String> expected = List.of(first.getId() + ":" + JAMES_NAME,
+                                    first.getId() + ":" + PAUL_NAME,
+                                    second.getId() + ":" + PAUL_NAME,
+                                    second.getId() + ":" + MARY_NAME);
+
+    ListAccess<Space> listAccess = spaceService.getPendingSpaceRequestsToManage(ROOT_NAME);
+    List<String> inOneLoad = Arrays.stream(listAccess.load(0, 100))
+                                   .map(space -> space.getId() + ":" + space.getPendingUsers()[0])
+                                   .filter(expected::contains)
+                                   .toList();
+    List<String> pageByPage = new ArrayList<>();
+    for (int offset = 0; offset < listAccess.getSize(); offset++) {
+      Arrays.stream(listAccess.load(offset, 1))
+            .map(space -> space.getId() + ":" + space.getPendingUsers()[0])
+            .filter(expected::contains)
+            .forEach(pageByPage::add);
+    }
+
+    assertEquals(expected, inOneLoad);
+    assertEquals(expected, pageByPage);
+  }
+
   public void testGetPendingSpacesWithListAccess() throws Exception {
     int count = 5;
     for (int i = 0; i < count; i++) {
