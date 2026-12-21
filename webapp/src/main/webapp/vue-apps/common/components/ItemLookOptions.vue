@@ -127,17 +127,17 @@
         class="item-look-description"
         @input="update({showDescription: $event})" />
     </setting-group>
-    <setting-group v-if="look.layout !== 'COLUMN'" :label="$t('itemLook.group.behavior')">
+    <setting-group v-if="!column || formerColumnHover" :label="$t('itemLook.group.behavior')">
       <setting-option :label="$t('itemLook.hover')">
         <setting-choice
           :label="$t('itemLook.hover')"
           :value="look.hoverEffect"
-          :options="toOptions('hover', hoverEffects)"
+          :options="toOptions('hover', column ? columnHoverEffects : hoverEffects)"
           :disabled="disabled"
           class="item-look-hover"
           @input="update({hoverEffect: $event})" />
       </setting-option>
-      <setting-option :label="$t('itemLook.alignment')">
+      <setting-option v-if="!column" :label="$t('itemLook.alignment')">
         <setting-choice
           :label="$t('itemLook.alignment.horizontal')"
           :value="look.hAlign"
@@ -199,6 +199,7 @@ export default {
     styles: STYLES,
     swatches: SUGGESTED_SWATCHES,
     hoverEffects: HOVER_EFFECTS,
+    columnHoverEffects: ['NONE', 'LIFT'],
     cornerChoices: [...Object.keys(CORNERS), 'CUSTOM'],
     iconSizeChoices: ['OFF', ...Object.keys(ICON_SIZES), 'CUSTOM'],
     minIconSize: MIN_ICON_SIZE,
@@ -212,6 +213,13 @@ export default {
   computed: {
     cards() {
       return this.look.layout === 'CARDS';
+    },
+    column() {
+      return this.look.layout === 'COLUMN';
+    },
+    // A column offers no hover, but a list saved before the looks keeps Lift until an editor removes it
+    formerColumnHover() {
+      return this.column && this.look.hoverEffect === 'LIFT';
     },
     corners() {
       return !this.customCorners && Object.keys(CORNERS).find(corners => CORNERS[corners] === this.look.radius) || 'CUSTOM';
