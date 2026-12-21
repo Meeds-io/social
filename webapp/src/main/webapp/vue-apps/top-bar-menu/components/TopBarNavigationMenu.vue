@@ -21,12 +21,28 @@
 -->
 <template>
   <v-app
-    :class="componentId"
+    :class="[componentId, displayClasses]"
     :role="navigations.length ? 'navigation' : null"
     :aria-label="navigations.length ? $t('topBar.navigation.label.menu') : null"
     class="topBarMenu">
+    <v-btn
+      v-if="$root.canEdit"
+      id="topBarMenuSettingsButton"
+      :title="$t('topBar.navigation.settings.open')"
+      :aria-label="$t('topBar.navigation.settings.open')"
+      class="topbar-menu-settings-button position-absolute z-index-two"
+      icon
+      @click="$root.$emit('top-bar-menu-settings')">
+      <v-icon>fa-cog</v-icon>
+    </v-btn>
+    <top-bar-navigation-menu-settings-drawer v-if="$root.canEdit" />
+    <navigation-mobile-menu-button
+      v-if="isMobile && settings.mobile === 'MENU_BUTTON' && navigations.length"
+      :navigations="navigations"
+      :base-site-uri-of="getNavigationBaseUri"
+      :selected-path="selectedPath" />
     <v-footer
-      v-if="isMobile && mobileNavigations.length"
+      v-else-if="isMobile && mobileNavigations.length"
       ref="mobileFooter"
       :class="isTopBarElement && 'layout-top-bar' || ''"
       class="pa-0 elevation-2"
@@ -108,6 +124,30 @@ export default {
     resizeObserver: null,
   }),
   computed: {
+    settings() {
+      return this.$root.settings || {};
+    },
+    // The display options as classes of the menu: none while no option is set, so the menu displays as before
+    displayClasses() {
+      if (!this.settings.configured) {
+        return '';
+      }
+      return [
+        'topbar-menu-configured',
+        `topbar-menu-align-${this.settings.alignment.toLowerCase()}`,
+        `topbar-menu-selected-${this.settings.selectedItemStyle.toLowerCase()}`,
+        this.settings.showIconsInTopBar && 'topbar-menu-with-icons' || '',
+      ].join(' ');
+    },
+    selectedItemColor() {
+      return this.settings.selectedItemColor;
+    },
+    onScrollClass() {
+      return this.settings.onScroll && `topbar-menu-${this.settings.onScroll.toLowerCase().replaceAll('_', '-')}` || null;
+    },
+    atTopClass() {
+      return this.settings.atTop === 'TRANSPARENT' ? 'topbar-menu-transparent' : null;
+    },
     isMobile() {
       return this.$vuetify.breakpoint.name === 'sm' || this.$vuetify.breakpoint.name === 'xs' || this.$vuetify.breakpoint.name === 'md';
     },
@@ -199,6 +239,18 @@ export default {
     navigationsLength() {
       this.computeSiteBodyMargin();
     },
+    onScrollClass() {
+      this.applySectionClasses();
+    },
+    selectedItemColor() {
+      this.applySelectedItemColor();
+    },
+    atTopClass() {
+      this.applySectionClasses();
+    },
+    'settings.mobile': function() {
+      this.computeSiteBodyMargin();
+    },
     loadingFinished() {
       if (this.loadingFinished) {
         this.$root.$applicationLoaded();
@@ -220,6 +272,8 @@ export default {
   },
   mounted() {
     this.mounted = true;
+    this.applySectionClasses();
+    this.applySelectedItemColor();
     this.removeTablistRole();
     if (window.ResizeObserver) {
       this.resizeObserver = new ResizeObserver(this.handleResize);
@@ -334,7 +388,45 @@ export default {
       }
       return null;
     },
+    // The options of the bar on scroll and at the top of the page apply to the top banner section holding the menu.
+    // With none set, the section keeps the site branding's sticky choice and its own sticky option.
+    applySectionClasses() {
+      const section = this.$el?.closest?.('.layout-banner-top-section');
+      if (!section) {
+        return;
+      }
+      [...section.classList].forEach(className => {
+        if (className.startsWith('topbar-menu-')) {
+          section.classList.remove(className);
+        }
+      });
+      if (this.onScrollClass) {
+        section.classList.add(this.onScrollClass);
+      }
+      if (this.atTopClass) {
+        section.classList.add(this.atTopClass);
+      }
+      this.refreshSectionHeight();
+    },
+    // The menus open apart from the bar, at the end of the page: the color is set where both inherit it
+    applySelectedItemColor() {
+      if (this.selectedItemColor) {
+        document.body.style.setProperty('--topbarMenuSelectedColor', this.selectedItemColor);
+      } else {
+        document.body.style.removeProperty('--topbarMenuSelectedColor');
+      }
+    },
+    // A transparent bar lies over the first section: the section after it starts that much higher
+    refreshSectionHeight() {
+      const section = this.$el?.closest?.('.layout-banner-top-section');
+      if (section && this.atTopClass) {
+        section.style.setProperty('--topbarMenuSectionHeight', `${section.offsetHeight}px`);
+      } else if (section) {
+        section.style.removeProperty('--topbarMenuSectionHeight');
+      }
+    },
     handleResize() {
+      this.refreshSectionHeight();
       // A measure taken before the menu was laid out reads no width at all: measure again once it has one
       if (this.$el.clientWidth && this.navigations.length && !this.tabWidths.some(Boolean)) {
         void this.measureNavigations();
@@ -417,7 +509,7 @@ export default {
       this.computeSiteBodyMargin();
     },
     computeSiteBodyMargin() {
-      if (this.isMobile && this.navigationsLength > 0) {
+      if (this.isMobile && this.navigationsLength > 0 && this.settings.mobile !== 'MENU_BUTTON') {
         window.setTimeout(() => {
           // Exactly the height of the fixed menu, so no strip of page shows between the content and the menu
           const menuHeight = this.$refs.mobileFooter?.$el?.offsetHeight || 57;

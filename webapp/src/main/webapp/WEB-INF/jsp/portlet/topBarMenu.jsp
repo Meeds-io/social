@@ -6,6 +6,14 @@
 <%@page import="org.exoplatform.container.ExoContainerContext"%>
 <%@page import="org.exoplatform.portal.config.UserPortalConfigService"%>
 <%@page import="org.exoplatform.portal.mop.SiteKey"%>
+<%@page import="org.exoplatform.portal.mop.SiteType"%>
+<%@page import="org.exoplatform.portal.config.UserACL"%>
+<%@page import="org.exoplatform.portal.config.model.PortalConfig"%>
+<%@page import="org.exoplatform.portal.mop.service.LayoutService"%>
+<%@page import="org.exoplatform.services.security.ConversationState"%>
+<%@page import="javax.portlet.PortletPreferences"%>
+<%@taglib uri="http://java.sun.com/portlet_2_0" prefix="portlet" %>
+<portlet:defineObjects />
 <%
   PortalRequestContext rcontext = PortalRequestContext.getCurrentInstance();
   UserPortalConfigService portalConfigService = ExoContainerContext.getService(UserPortalConfigService.class);
@@ -19,18 +27,66 @@
     PortalHttpServletResponseWrapper responseWrapper = (PortalHttpServletResponseWrapper) rcontext.getResponse();
     responseWrapper.addHeader("Link", "</portal/rest/v1/navigations/" + siteKey.getType().name() + "?siteName=" + URLEncoder.encode(siteKey.getName()) + "&scope=ALL&visibility=displayed&visibility=temporal&nodeId=" + parentNodeId + "&expand=true&lang=" + URLEncoder.encode(lang) + ">; rel=preload; as=fetch; crossorigin=use-credentials", false);
   }
-  String cacheId = "topBarMenu-" + Objects.hash(siteKey, parentNodeId, lang);
+  // The display options set in the site layout editor: only names and values made of letters, digits, '_' and '#'
+  // reach the page, the menu checking each value against its options list
+  String[] settingNames = { "selectedItemStyle", "selectedItemColor", "submenus", "openSubmenusOn", "alignment",
+                            "showIconsInTopBar", "showIconsInSubmenus", "showDescriptionsInSubmenus", "onScroll", "atTop", "mobile" };
+  PortletPreferences preferences = renderRequest.getPreferences();
+  StringBuilder settings = new StringBuilder();
+  for (String settingName : settingNames) {
+    String value = preferences.getValue(settingName, null);
+    if (value != null && value.matches("^[A-Za-z0-9_#]{1,32}$")) {
+      settings.append(settings.length() == 0 ? "" : ",").append(settingName).append(":'").append(value).append("'");
+    }
+  }
+  String settingsObject = "{" + settings + "}";
+  // The settings are edited in the site layout editor only, which renders the menu in the user's draft of the site:
+  // a change reaches the site when the draft is published
+  boolean canEdit = false;
+  if (siteKey.getType() == SiteType.DRAFT && ConversationState.getCurrent() != null) {
+    PortalConfig portalConfig = ExoContainerContext.getService(LayoutService.class).getPortalConfig(siteKey);
+    canEdit = portalConfig != null
+        && ExoContainerContext.getService(UserACL.class).hasEditPermission(portalConfig, ConversationState.getCurrent().getIdentity());
+  }
+  String portletStorageId = (String) request.getAttribute("portletStorageId");
+  // A menu with no display option set keeps the cache id it had before the options existed
+  String cacheId = "topBarMenu-" + (settings.length() == 0 ? Objects.hash(siteKey, parentNodeId, lang) : Objects.hash(siteKey, parentNodeId, lang, settingsObject));
 %>
 <div class="VuetifyApp">
   <div data-app="true" class="v-application v-application--is-ltr theme--light grey" id="topBarMenu">
     <script type="text/javascript">
       if (!window.topBarMenuLoaded) {
         window.topBarMenuLoaded = true;
+        // The bar's options on scroll and at the top apply to its section before the page shows, as the menu applies them.
+        // No template literal in this script: the JSP engine would evaluate its placeholders as expressions
+        const topBarMenuSettings = <%=settingsObject%>;
+        const topBarMenuSection = document.querySelector('#topBarMenu')?.closest?.('.layout-banner-top-section');
+        if (topBarMenuSection && ['SCROLLS_AWAY', 'STAYS_AT_TOP', 'FLOATS'].includes(topBarMenuSettings.onScroll)) {
+          topBarMenuSection.classList.add('topbar-menu-' + topBarMenuSettings.onScroll.toLowerCase().replaceAll('_', '-'));
+        }
+        if (topBarMenuSection && topBarMenuSettings.atTop === 'TRANSPARENT') {
+          topBarMenuSection.classList.add('topbar-menu-transparent');
+        }
         window.topBarMenuHtml = sessionStorage.getItem('<%=cacheId%>');
         if (window.topBarMenuHtml) {
           document.querySelector('#topBarMenu').innerHTML = window.topBarMenuHtml;
         }
-        require(['PORTLET/social/TopBarMenu'], app => app.init('<%=cacheId%>', <%=parentNodeId%>, '<%=lang%>'));
+        // a transparent bar lies over the first section: the section after it starts that much higher, the height being
+        // measured again after each layout of the bar's section, before it is painted (the menu, the other applications
+        // of the section)
+        if (topBarMenuSection && topBarMenuSettings.atTop === 'TRANSPARENT') {
+          const refreshTopBarMenuSectionHeight = () => topBarMenuSection.style.setProperty('--topbarMenuSectionHeight', topBarMenuSection.offsetHeight + 'px');
+          refreshTopBarMenuSectionHeight();
+          if (window.ResizeObserver) {
+            new ResizeObserver(refreshTopBarMenuSectionHeight).observe(topBarMenuSection);
+          }
+        }
+        require(['PORTLET/social/TopBarMenu'], app => app.init('<%=cacheId%>', <%=parentNodeId%>, '<%=lang%>', <%=settingsObject%>, {
+          canEdit: <%=canEdit%>,
+          portletStorageId: '<%=canEdit && portletStorageId != null && portletStorageId.matches("^[0-9]+$") ? portletStorageId : ""%>',
+          siteType: '<%=canEdit ? siteKey.getTypeName() : ""%>',
+          siteName: decodeURIComponent('<%=canEdit ? URLEncoder.encode(siteKey.getName(), "UTF-8").replace("+", "%20") : ""%>'),
+        }));
       }
     </script>
   </div>
