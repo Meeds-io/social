@@ -17,3 +17,12 @@
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 import './initComponents.js';
+import * as imageFormatUtils from './js/ImageFormatUtils.js';
+
+// Stateless: the device formats' ratios and the frame helpers, for the views of
+// an image chosen with the image crop drawer (Image, Tabs, Slideshow)
+if (!Vue.prototype.$imageFormatUtils) {
+  window.Object.defineProperty(Vue.prototype, '$imageFormatUtils', {
+    value: imageFormatUtils,
+  });
+}

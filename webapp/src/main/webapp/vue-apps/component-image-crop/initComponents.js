@@ -17,9 +17,17 @@
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 import ImageCropDrawer from './components/ImageCropDrawer.vue';
+import ImageCropFormats from './components/ImageCropFormats.vue';
+import ImageFrameDrawer from './components/frame/ImageFrameDrawer.vue';
+import ImageFrameView from './components/frame/ImageFrameView.vue';
+import ImageDeviceFrame from './components/frame/ImageDeviceFrame.vue';
 
 const components = {
   'image-crop-drawer': ImageCropDrawer,
+  'image-crop-formats': ImageCropFormats,
+  'image-frame-drawer': ImageFrameDrawer,
+  'image-frame-view': ImageFrameView,
+  'image-device-frame': ImageDeviceFrame,
 };
 
 for (const key in components) {

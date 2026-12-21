@@ -17,260 +17,250 @@
  Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 -->
 <template>
-  <exo-drawer
-    ref="drawer"
-    v-model="drawer"
-    :go-back-button="backIcon"
-    :allow-expand="!noExpandIcon"
-    id="cropperDrawer"
-    right
-    disable-pull-to-refresh
-    @closed="resetCropper">
-    <template #title>
-      {{ $t(title) }}
-    </template>
-    <template v-if="drawer" #content>
-      <v-card
-        ref="imageCropperCanvasParent"
-        v-resize="onCanvasResize"
-        max-width="100%"
-        class="pa-4 content-box-sizing overflow-hidden"
-        flat>
-        <div class="overflow-hidden position-relative">
-          <div v-if="isImageGif" class="d-flex position-absolute full-width full-height mask-color z-index-one rounded">
-            <div class="d-flex flex-column align-center flex ma-auto">
-              <v-icon size="52" class="white--text mb-4">fa-ban</v-icon>
-              <div class="white--text text-wrap">{{ $t('imageCropDrawer.gitImage.label.option') }}</div>
-              <div class="white--text text-wrap">{{ $t('imageCropDrawer.gitImage.label.gif') }}</div>
-            </div>
-          </div>
-          <div :class="isImageGif && 'filter-blur-3' || ''">
-            <v-card
-              :height="height"
-              :width="width"
-              :max-height="height"
-              :max-width="maxWidth"
-              :class="circle && 'cropper-circle' || rounded && 'cropper-rounded'"
-              class="border-color mx-auto primary position-relative overflow-hidden"
-              flat>
-              <img
-                v-if="imageData && !isImageGif"
-                ref="imageCrop"
-                :src="imageData"
-                :width="format === 'custom' && 'auto' || `${width}px`"
-                :height="format === 'custom' && 'auto' || `${height}px`"
-                alt="Picture to crop">
-            </v-card>
-            <div class="d-flex mt-4">
-              <div :title="$t('imageCropDrawer.uploadImage')" class="d-flex align-center flex-grow-0">
-                <v-file-input
-                  v-if="displayUploadIcon"
-                  :title="$t('imageCropDrawer.uploadImage')"
-                  id="imageFileInput"
-                  ref="imageFileInput"
-                  accept="image/*"
-                  prepend-icon="fas fa-camera z-index-two rounded-circle primary-border-color white py-1 ms-3"
-                  class="file-selector pa-0 ma-0"
-                  rounded
-                  clearable
-                  dense
-                  @change="uploadFile" />
-                <v-btn
-                  :title="$t('imageCropDrawer.resetCropper')"
-                  id="cancelChanges"
-                  icon
-                  outlined
-                  @click="resetCropperData()">
-                  <v-icon size="18" class="fa-flip-horizontal">fas fa-ban</v-icon>
-                </v-btn>
-              </div>
-              <div class="d-flex flex-grow-1 d-flex align-center justify-end">
-                <v-btn
-                  :title="$t('imageCropDrawer.moveRight')"
-                  id="resetCropper"
-                  icon
-                  outlined
-                  @click="move(-10, 0)">
-                  <v-icon size="18" class="fa-flip-horizontal">fas fa-arrow-right</v-icon>
-                </v-btn>
-                <v-btn
-                  :title="$t('imageCropDrawer.moveLeft')"
-                  id="moveImageToLeft"
-                  icon
-                  outlined
-                  @click="move(10, 0)">
-                  <v-icon size="18" class="fa-flip-horizontal">fas fa-arrow-left</v-icon>
-                </v-btn>
-                <v-btn
-                  :title="$t('imageCropDrawer.moveUp')"
-                  id="moveImageToUp"
-                  icon
-                  outlined
-                  @click="move(0, -10)">
-                  <v-icon size="18" class="fa-flip-horizontal">fas fa-arrow-up</v-icon>
-                </v-btn>
-                <v-btn
-                  :title="$t('imageCropDrawer.moveDown')"
-                  id="moveImageToBottom"
-                  icon
-                  outlined
-                  @click="move(0, 10)">
-                  <v-icon size="18" class="fa-flip-horizontal">fas fa-arrow-down</v-icon>
-                </v-btn>
-                <v-btn
-                  :title="$t('imageCropDrawer.rotateRight')"
-                  id="rotateImageToRight"
-                  icon
-                  outlined
-                  @click="rotateRight">
-                  <v-icon size="18" class="fa-flip-horizontal">fas fa-undo</v-icon>
-                </v-btn>
-                <v-btn
-                  :title="$t('imageCropDrawer.rotateLeft')"
-                  id="rotateImageToLeft"
-                  icon
-                  outlined
-                  @click="rotateLeft">
-                  <v-icon size="18">fas fa-undo</v-icon>
-                </v-btn>
+  <div class="image-crop-drawer">
+    <exo-drawer
+      ref="drawer"
+      v-model="drawer"
+      :go-back-button="backIcon"
+      :allow-expand="!noExpandIcon"
+      id="cropperDrawer"
+      right
+      disable-pull-to-refresh
+      @closed="resetCropper">
+      <template #title>
+        {{ $t(title) }}
+      </template>
+      <template v-if="drawer" #content>
+        <v-card
+          ref="imageCropperCanvasParent"
+          v-resize="onCanvasResize"
+          max-width="100%"
+          class="pa-4 content-box-sizing overflow-hidden"
+          flat>
+          <div class="overflow-hidden position-relative">
+            <div v-if="isImageGif" class="d-flex position-absolute full-width full-height mask-color z-index-one rounded">
+              <div class="d-flex flex-column align-center flex ma-auto">
+                <v-icon size="52" class="white--text mb-4">fa-ban</v-icon>
+                <div class="white--text text-wrap">{{ $t('imageCropDrawer.gitImage.label.option') }}</div>
+                <div class="white--text text-wrap">{{ $t('imageCropDrawer.gitImage.label.gif') }}</div>
               </div>
             </div>
-            <div class="d-flex mt-4">
-              <div class="flex-grow-0 pt-1 pe-2">
-                {{ $t('imageCropDrawer.zoom') }}
-              </div>
-              <div class="flex-grow-1 d-flex">
-                <v-btn
-                  :title="$t('imageCropDrawer.zoomOut')"
-                  id="zoomImageOut"
-                  icon
-                  outlined
-                  @click="zoom -= stepZoom">
-                  <v-icon size="18">fas fa-minus</v-icon>
-                </v-btn>
-                <v-slider
-                  v-model="zoom"
-                  :step="stepZoom"
-                  :min="minZoom"
-                  :max="maxZoom"
-                  class="mx-n1" />
-                <v-btn
-                  :title="$t('imageCropDrawer.zoomIn')"
-                  id="zoomImageIn"
-                  icon
-                  outlined
-                  @click="zoom += stepZoom">
-                  <v-icon size="18">fas fa-search-plus</v-icon>
-                </v-btn>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div v-if="useFormat" class="d-flex flex-column mt-4">
-          <div class="flex-grow-0 pt-1 pe-2">
-            {{ $t('imageCropDrawer.format') }}
-          </div>
-          <v-card
-            class="flex-grow-1 d-flex flex-wrap justify-space-between mt-2 mx-n2 align-self-center"
-            width="1000"
-            max-width="100%"
-            flat>
-            <v-card
-              v-for="item in imageDisplayFormats"
-              :key="item.value"
-              :outlined="format !== item.value"
-              :class="format === item.value && 'primary-border-color'"
-              min-width="150"
-              width="calc(50% - 16px)"
-              max-width="200"
-              class="flex-grow-1 flex-shrink-1 border-box-sizing mx-2 mb-5"
-              flat
-              @click="selectFormat(item.value)">
-              <v-responsive :aspect-ratio="160 / 80" class="fill-height">
-                <div class="d-flex flex-column align-center justify-center fill-height">
-                  <div class="d-flex flex-column flex-grow-1 align-center justify-center ms-n3">
-                    <div class="mx-auto mt-auto ps-2 text-subtitle">{{ item.widthLabel }}</div>
-                    <div class="d-flex mb-auto">
-                      <div class="my-auto me-2 text-subtitle">{{ item.heightLabel }}</div>
-                      <v-card
-                        :width="item.width"
-                        :height="item.height"
-                        max-width="100%"
-                        color="grey lighten-2"
-                        flat />
-                    </div>
-                  </div>
-                  <div>{{ item.text }}</div>
+            <div :class="isImageGif && 'filter-blur-3' || ''">
+              <v-card
+                :height="height"
+                :width="width"
+                :max-height="height"
+                :max-width="maxWidth"
+                :class="circle && 'cropper-circle' || rounded && 'cropper-rounded'"
+                class="border-color mx-auto primary position-relative overflow-hidden"
+                flat>
+                <img
+                  v-if="imageData && !isImageGif"
+                  ref="imageCrop"
+                  :src="imageData"
+                  :width="format === 'custom' && 'auto' || `${width}px`"
+                  :height="format === 'custom' && 'auto' || `${height}px`"
+                  alt="Picture to crop">
+              </v-card>
+              <div class="d-flex mt-4">
+                <div :title="$t('imageCropDrawer.uploadImage')" class="d-flex align-center flex-grow-0">
+                  <v-file-input
+                    v-if="displayUploadIcon"
+                    :title="$t('imageCropDrawer.uploadImage')"
+                    id="imageFileInput"
+                    ref="imageFileInput"
+                    accept="image/*"
+                    prepend-icon="fas fa-camera z-index-two rounded-circle primary-border-color white py-1 ms-3"
+                    class="file-selector pa-0 ma-0"
+                    rounded
+                    clearable
+                    dense
+                    @change="uploadFile" />
+                  <v-btn
+                    :title="$t('imageCropDrawer.resetCropper')"
+                    id="cancelChanges"
+                    icon
+                    outlined
+                    @click="resetCropperData()">
+                    <v-icon size="18" class="fa-flip-horizontal">fas fa-ban</v-icon>
+                  </v-btn>
                 </div>
-              </v-responsive>
-            </v-card>
-          </v-card>
-        </div>
-        <div v-if="link" class="d-flex flex-column mt-4">
-          <label
-            for="linkUrlInput"
-            class="pt-1 pe-2 d-flex align-center mb-2 flex-grow-1 flex-shrink-1 text-truncate text-color">
-            {{ $t('imageCropDrawer.link.title') }}
-          </label>
-          <v-text-field
-            id="linkUrl"
-            name="linkUrl"
-            v-model="linkUrl"
-            :placeholder="$t('imageCropDrawer.link.placeholder')"
-            :rules="rules.url"
-            class="border-box-sizing width-auto pt-0"
-            type="text"
-            outlined
-            dense />
-          <div class="d-flex mb-2 mt-4">
-            <label for="OpenSameTab" class="d-flex align-center flex-grow-1 flex-shrink-1 text-truncate text-color">
-              {{ $t('imageCropDrawer.link.target') }}
+                <div class="d-flex flex-grow-1 d-flex align-center justify-end">
+                  <v-btn
+                    :title="$t('imageCropDrawer.moveRight')"
+                    id="resetCropper"
+                    icon
+                    outlined
+                    @click="move(-10, 0)">
+                    <v-icon size="18" class="fa-flip-horizontal">fas fa-arrow-right</v-icon>
+                  </v-btn>
+                  <v-btn
+                    :title="$t('imageCropDrawer.moveLeft')"
+                    id="moveImageToLeft"
+                    icon
+                    outlined
+                    @click="move(10, 0)">
+                    <v-icon size="18" class="fa-flip-horizontal">fas fa-arrow-left</v-icon>
+                  </v-btn>
+                  <v-btn
+                    :title="$t('imageCropDrawer.moveUp')"
+                    id="moveImageToUp"
+                    icon
+                    outlined
+                    @click="move(0, -10)">
+                    <v-icon size="18" class="fa-flip-horizontal">fas fa-arrow-up</v-icon>
+                  </v-btn>
+                  <v-btn
+                    :title="$t('imageCropDrawer.moveDown')"
+                    id="moveImageToBottom"
+                    icon
+                    outlined
+                    @click="move(0, 10)">
+                    <v-icon size="18" class="fa-flip-horizontal">fas fa-arrow-down</v-icon>
+                  </v-btn>
+                  <v-btn
+                    :title="$t('imageCropDrawer.rotateRight')"
+                    id="rotateImageToRight"
+                    icon
+                    outlined
+                    @click="rotateRight">
+                    <v-icon size="18" class="fa-flip-horizontal">fas fa-undo</v-icon>
+                  </v-btn>
+                  <v-btn
+                    :title="$t('imageCropDrawer.rotateLeft')"
+                    id="rotateImageToLeft"
+                    icon
+                    outlined
+                    @click="rotateLeft">
+                    <v-icon size="18">fas fa-undo</v-icon>
+                  </v-btn>
+                </div>
+              </div>
+              <div class="d-flex mt-4">
+                <div class="flex-grow-0 pt-1 pe-2">
+                  {{ $t('imageCropDrawer.zoom') }}
+                </div>
+                <div class="flex-grow-1 d-flex">
+                  <v-btn
+                    :title="$t('imageCropDrawer.zoomOut')"
+                    id="zoomImageOut"
+                    icon
+                    outlined
+                    @click="zoom -= stepZoom">
+                    <v-icon size="18">fas fa-minus</v-icon>
+                  </v-btn>
+                  <v-slider
+                    v-model="zoom"
+                    :step="stepZoom"
+                    :min="minZoom"
+                    :max="maxZoom"
+                    class="mx-n1" />
+                  <v-btn
+                    :title="$t('imageCropDrawer.zoomIn')"
+                    id="zoomImageIn"
+                    icon
+                    outlined
+                    @click="zoom += stepZoom">
+                    <v-icon size="18">fas fa-search-plus</v-icon>
+                  </v-btn>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div
+            v-if="devicePreviewShown"
+            id="imageCropDevicePreview"
+            class="d-flex justify-center mt-4">
+            <image-frame-view
+              :format="format"
+              :orientation="orientation"
+              :frame="devicePreviewFrame"
+              :style="{maxWidth: orientation === 'vertical' && '120px' || '240px'}">
+              <img
+                :src="devicePreview"
+                alt=""
+                class="d-block full-width fill-height"
+                style="object-fit: cover">
+            </image-frame-view>
+          </div>
+          <image-crop-formats
+            v-if="useFormat"
+            v-model="format"
+            :orientation="orientation"
+            :formats="imageDisplayFormats"
+            :use-frame="useFrame"
+            @orientation="orientation = $event"
+            @edit-frame="openFrameDrawer" />
+          <div v-if="link" class="d-flex flex-column mt-4">
+            <label
+              for="linkUrlInput"
+              class="pt-1 pe-2 d-flex align-center mb-2 flex-grow-1 flex-shrink-1 text-truncate text-color">
+              {{ $t('imageCropDrawer.link.title') }}
             </label>
-            <v-switch
-              v-model="linkTarget"
-              :true-value="''"
-              :false-value="'_blank'"
-              :aria-checked="linkTarget === '' ? 'true' : 'false'"
-              class="my-0 me-n3 pa-0"
-              dense
-              hide-details />
+            <v-text-field
+              id="linkUrl"
+              name="linkUrl"
+              v-model="linkUrl"
+              :placeholder="$t('imageCropDrawer.link.placeholder')"
+              :rules="rules.url"
+              class="border-box-sizing width-auto pt-0"
+              type="text"
+              outlined
+              dense />
+            <div class="d-flex mb-2 mt-4">
+              <label for="OpenSameTab" class="d-flex align-center flex-grow-1 flex-shrink-1 text-truncate text-color">
+                {{ $t('imageCropDrawer.link.target') }}
+              </label>
+              <v-switch
+                v-model="linkTarget"
+                :true-value="''"
+                :false-value="'_blank'"
+                :aria-checked="linkTarget === '' ? 'true' : 'false'"
+                class="my-0 me-n3 pa-0"
+                dense
+                hide-details />
+            </div>
           </div>
+          <div v-if="alt" class="d-flex flex-column mt-4">
+            <div class="flex-grow-0 pt-1 pe-2">
+              {{ $t('imageCropDrawer.altText.title') }}
+            </div>
+            <div class="flex-grow-1 d-flex">
+              <extended-textarea
+                v-model="alternativeText"
+                :max-length="altTextMaxLength"
+                :placeholder="$t('imageCropDrawer.altText.placeholder')"
+                extra-class="width-auto"
+                class="pt-0" />
+            </div>
+          </div>
+        </v-card>
+      </template>
+      <template #footer>
+        <div class="d-flex">
+          <v-spacer />
+          <v-btn
+            id="imageCropDrawerCancel"
+            class="btn me-2"
+            @click="close">
+            {{ $t('imageCropDrawer.cancel') }}
+          </v-btn>
+          <v-btn
+            :disabled="!imageData || !isValidLink"
+            :loading="sendingImage"
+            id="imageCropDrawerApply"
+            class="btn btn-primary"
+            @click="apply">
+            {{ $t('imageCropDrawer.apply') }}
+          </v-btn>
         </div>
-        <div v-if="alt" class="d-flex flex-column mt-4">
-          <div class="flex-grow-0 pt-1 pe-2">
-            {{ $t('imageCropDrawer.altText.title') }}
-          </div>
-          <div class="flex-grow-1 d-flex">
-            <extended-textarea
-              v-model="alternativeText"
-              :max-length="altTextMaxLength"
-              :placeholder="$t('imageCropDrawer.altText.placeholder')"
-              extra-class="width-auto"
-              class="pt-0" />
-          </div>
-        </div>
-      </v-card>
-    </template>
-    <template #footer>
-      <div class="d-flex">
-        <v-spacer />
-        <v-btn
-          id="imageCropDrawerCancel"
-          class="btn me-2"
-          @click="close">
-          {{ $t('imageCropDrawer.cancel') }}
-        </v-btn>
-        <v-btn
-          :disabled="!imageData || !isValidLink"
-          :loading="sendingImage"
-          id="imageCropDrawerApply"
-          class="btn btn-primary"
-          @click="apply">
-          {{ $t('imageCropDrawer.apply') }}
-        </v-btn>
-      </div>
-    </template>
-  </exo-drawer>
+      </template>
+    </exo-drawer>
+    <image-frame-drawer
+      v-if="useFrame"
+      ref="frameDrawer"
+      @apply="frame = $event" />
+  </div>
 </template>
 <script>
 export default {
@@ -296,6 +286,16 @@ export default {
       default: false,
     },
     customFormat: {
+      type: Boolean,
+      default: false,
+    },
+    // Adds the device formats and their orientation to the format cards: Image, Tabs and Slideshow only
+    deviceFormats: {
+      type: Boolean,
+      default: false,
+    },
+    // Adds the 'Edit frame' drawer, opened from the format title
+    useFrame: {
       type: Boolean,
       default: false,
     },
@@ -365,7 +365,11 @@ export default {
     checkFormat: false,
     imageAspectRatio: 0,
     linkUrl: null,
-    linkTarget: ''
+    linkTarget: '',
+    orientation: null,
+    frame: null,
+    devicePreview: null,
+    devicePreviewTimeout: null,
   }),
   computed: {
     aspectRatio() {
@@ -415,7 +419,32 @@ export default {
         widthLabel: '1',
         height: 35,
         heightLabel: '1',
-      }];
+      }, ...(this.deviceFormats && this.deviceDisplayFormats || [])];
+    },
+    deviceDisplayFormats() {
+      const horizontal = this.orientation !== 'vertical';
+      return [{
+        value: 'phone',
+        text: this.$t('imageCropDrawer.phone'),
+        icon: 'fas fa-mobile-alt',
+        rotate: horizontal,
+      }, {
+        value: 'tablet',
+        text: this.$t('imageCropDrawer.tablet'),
+        icon: 'fas fa-tablet-alt',
+        rotate: horizontal,
+      }, {
+        value: 'laptop',
+        text: this.$t('imageCropDrawer.laptop'),
+        icon: 'fas fa-laptop',
+      }, {
+        value: 'browser',
+        text: this.$t('imageCropDrawer.browserWindow'),
+        icon: 'far fa-window-maximize',
+      }].map(item => ({
+        ...item,
+        ratio: this.$imageFormatUtils.getDeviceScreenRatio(item.value, this.orientation),
+      }));
     },
     selectedFormat() {
       return this.useFormat && this.imageDisplayFormats.find(f => f.value === this.format);
@@ -425,7 +454,7 @@ export default {
       && this.selectedFormat !== 'custom'
       && {
         ...this.cropOptions,
-        aspectRatio: this.selectedFormat.width / this.selectedFormat.height,
+        aspectRatio: this.selectedFormat.ratio || this.selectedFormat.width / this.selectedFormat.height,
       }
       || this.cropOptions;
     },
@@ -449,9 +478,21 @@ export default {
     },
     title() {
       return this.drawerTitle || 'imageCropDrawer.defaultTitle';
-    }
+    },
+    // The crop, shown inside the device frame of the selected device format
+    devicePreviewShown() {
+      return this.useFormat && this.deviceFormats && !!this.devicePreview
+        && this.$imageFormatUtils.isDeviceFormat(this.format);
+    },
+    devicePreviewFrame() {
+      return {frameColor: this.frame?.frameColor};
+    },
   },
   watch: {
+    format() {
+      this.orientation = this.$imageFormatUtils.getOrientation(this.format, this.orientation);
+      this.refreshDevicePreview();
+    },
     imageData() {
       if (this.drawer) {
         this.resetCropper();
@@ -497,6 +538,8 @@ export default {
       this.linkUrl = imageItem?.linkUrl || null;
       this.linkTarget = imageItem?.linkTarget || '';
       this.format = imageItem?.format || ((this.useFormat || this.customFormat) && 'custom') || 'landscape';
+      this.orientation = this.$imageFormatUtils.getOrientation(this.format, imageItem?.orientation);
+      this.frame = imageItem?.frame || null;
       this.$nextTick().then(() => {
         this.$refs.drawer.open();
         window.setTimeout(() => {
@@ -534,6 +577,7 @@ export default {
                 this.cropper.onResize();
               }
               this.cropperReady = true;
+              this.refreshDevicePreview();
             } else {
               const cropperOptions = {
                 autoCropArea: 1,
@@ -542,7 +586,9 @@ export default {
                 ...this.formatCropOptions,
                 ready: () => {
                   this.cropperReady = true;
+                  this.refreshDevicePreview();
                 },
+                crop: () => this.refreshDevicePreview(),
               };
               if (this.format === 'custom') {
                 cropperOptions.minCropBoxWidth = null;
@@ -559,6 +605,7 @@ export default {
     },
     resetCropper() {
       this.cropperReady = false;
+      this.devicePreview = null;
       if (this.cropper) {
         this.cropper.destroy();
         this.cropper = null;
@@ -646,6 +693,8 @@ export default {
                       linkUrl: this.linkUrl || '',
                       linkTarget: this.linkTarget || '',
                       format: this.format || '',
+                      orientation: this.$imageFormatUtils.getOrientation(this.format, this.orientation) || '',
+                      frame: this.$imageFormatUtils.normalizeFrame(this.frame),
                       mimetype: this.mimetype || ''
                     });
                     self.$forceUpdate();
@@ -721,8 +770,21 @@ export default {
         reader.readAsDataURL(file);
       }
     },
-    selectFormat(format) {
-      this.format = format;
+    refreshDevicePreview() {
+      if (!this.useFormat || !this.deviceFormats || !this.$imageFormatUtils.isDeviceFormat(this.format)) {
+        this.devicePreview = null;
+        return;
+      }
+      window.clearTimeout(this.devicePreviewTimeout);
+      this.devicePreviewTimeout = window.setTimeout(() => {
+        this.devicePreview = this.cropperReady
+          && this.cropper?.getCroppedCanvas?.({maxWidth: 480, maxHeight: 480})?.toDataURL?.()
+          || null;
+      }, 150);
+    },
+    openFrameDrawer() {
+      const preview = this.cropperReady && this.cropper?.getCroppedCanvas?.({maxWidth: 800, maxHeight: 800})?.toDataURL?.();
+      this.$refs.frameDrawer.open(this.frame, preview || this.imageData, this.format, this.orientation);
     },
     getBase64Mimetype(dataUrl) {
       let mimetype = null;
