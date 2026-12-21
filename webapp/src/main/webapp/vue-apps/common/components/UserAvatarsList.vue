@@ -48,7 +48,7 @@
       v-if="showMoreAvatarsNumber"
       :height="iconSize"
       :width="iconSize"
-      :class="{ 'mt-n1 z-index-two': compact && showAnimation, 'ml-n4': compact }"
+      :class="[{ 'mt-n1 z-index-two': compact && showAnimation }, compact && (marginLeft || 'ml-n4')]"
       :aria-label="usersToDisplay[usersToDisplay.length -1]?.ariaLabel"
       fab
       depressed
