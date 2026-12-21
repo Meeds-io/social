@@ -65,6 +65,7 @@ import org.exoplatform.social.core.profileproperty.ProfilePropertyHoldersReindex
 import org.exoplatform.social.core.relationship.RelationshipTest;
 import org.exoplatform.social.core.service.GettingStartedServiceTest;
 import org.exoplatform.social.core.storage.StorageUtilsTest;
+import org.exoplatform.social.core.metadata.storage.MetadataStorageCacheTest;
 import org.exoplatform.social.core.storage.cache.CachedActivityStorageTest;
 
 import io.meeds.social.activity.plugin.ActivityAclPluginTest;
@@ -110,6 +111,7 @@ import io.meeds.social.navigation.service.UserHomePageServiceTest;
 import io.meeds.social.organizationalchart.service.OrganizationalChartSettingServiceTest;
 import io.meeds.social.usercard.service.UserCardSettingServiceTest;
 import org.exoplatform.social.core.plugin.OrganizationalChartHeaderTranslationPermissionTest;
+import io.meeds.social.cms.storage.cache.CachedCMSStorageTest;
 import io.meeds.social.translation.storage.cache.CachedTranslationStorageTest;
 import io.meeds.social.identity.permission.listener.UserPermissionGroupListenerTest;
 import io.meeds.social.identity.permission.listener.UserPermissionMembershipListenerTest;
@@ -147,6 +149,8 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     UserCardSettingServiceTest.class,
     CacheSelectorTest.class,
     CachedTranslationStorageTest.class,
+    CachedCMSStorageTest.class,
+    MetadataStorageCacheTest.class,
     ReactionServiceImplTest.class,
     ActivityReportServiceImplTest.class,
     HiddenApplicationServiceImplTest.class,
