@@ -162,16 +162,9 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
    */
   @Override
   public void serveResource(ResourceRequest request, ResourceResponse response) throws PortletException, IOException {
-    response.setProperty("Cache-Control", "private, no-store");
-    PortletPreferences preferences = request.getPreferences();
-    String name = preferences.getValue(NAME, null);
-    ConversationState conversationState = ConversationState.getCurrent();
-    Identity identity = conversationState == null ? null : conversationState.getIdentity();
-    if (StringUtils.isBlank(name) || identity == null || !canEdit(name, identity)) {
-      response.setProperty(ResourceResponse.HTTP_STATUS_CODE, "403");
-      return;
-    }
-    writeJson(response, getSettingsJson(preferences, name, request.getRemoteUser(), true));
+    serveSettingsToEditor(request,
+                          response,
+                          name -> getSettingsJson(request.getPreferences(), name, request.getRemoteUser(), true));
   }
 
   @Override

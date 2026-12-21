@@ -121,9 +121,10 @@ public class WelcomeMessagePortlet extends HideableCMSPortlet {
    */
   @Override
   public void serveResource(ResourceRequest request, ResourceResponse response) throws PortletException, IOException {
-    PortletPreferences preferences = request.getPreferences();
-    writeJson(response,
-              JsonUtils.toJsonString(new WelcomeMessageStoredSettings(preferences.getValue(NAME, null), getWindowSettings(preferences))));
+    serveSettingsToEditor(request,
+                          response,
+                          name -> JsonUtils.toJsonString(new WelcomeMessageStoredSettings(name,
+                                                                                          getWindowSettings(request.getPreferences()))));
   }
 
   @Override

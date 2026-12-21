@@ -190,6 +190,7 @@ class WelcomeMessagePortletTest {
   void shouldAnswerTheNameWithTheStoredSettings() throws Exception {
     String settings = "{\"desktop\": {\"subtitle\": {\"en\": \"\u00e9t\u00e9 \uD83D\uDC4B\"}}}";
     ByteArrayOutputStream answer = new ByteArrayOutputStream();
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     when(resourceRequest.getPreferences()).thenReturn(preferences);
     when(resourceResponse.getPortletOutputStream()).thenReturn(answer);
     when(preferences.getValue("settings", null)).thenReturn(settings);
@@ -199,6 +200,19 @@ class WelcomeMessagePortletTest {
     assertEquals("{\"name\":\"window\",\"settings\":" + JsonUtils.toJsonString(WelcomeMessageSettings.parse(settings)) + "}",
                  answer.toString(StandardCharsets.UTF_8));
     assertTrue(answer.toString(StandardCharsets.UTF_8).contains("\u00e9t\u00e9 \uD83D\uDC4B"));
+    verify(resourceResponse).setProperty("Cache-Control", "private, no-store");
+  }
+
+  /** The settings are the editor's: anyone else is refused, and no answer is cached */
+  @Test
+  void shouldAnswerTheSettingsToAnEditorOnly() throws Exception {
+    when(resourceRequest.getPreferences()).thenReturn(preferences);
+
+    portlet.serveResource(resourceRequest, resourceResponse);
+
+    verify(resourceResponse).setProperty(ResourceResponse.HTTP_STATUS_CODE, "403");
+    verify(resourceResponse).setProperty("Cache-Control", "private, no-store");
+    verify(resourceResponse, never()).getPortletOutputStream();
   }
 
   @Test

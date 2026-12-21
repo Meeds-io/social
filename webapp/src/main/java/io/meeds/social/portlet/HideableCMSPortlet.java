@@ -21,17 +21,20 @@ package io.meeds.social.portlet;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.function.Function;
 
 import javax.portlet.PortletException;
 import javax.portlet.PortletPreferences;
 import javax.portlet.RenderRequest;
 import javax.portlet.RenderResponse;
+import javax.portlet.ResourceRequest;
 import javax.portlet.ResourceResponse;
 
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.portal.webui.application.UIPortlet;
+import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
 
 import io.meeds.social.hidden.service.HiddenApplicationService;
@@ -132,6 +135,28 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
       String settingPageReference = getKindPageReference(name, pageReference, uiPortlet);
       super.saveSettingName(name, settingPageReference, getWindowKindService().getContextSpaceId(name, settingPageReference));
     }
+  }
+
+  /**
+   * Answers the window's settings to its editors only, never from a cache
+   *
+   * @param request resource request
+   * @param response response to answer
+   * @param json computes the settings to answer
+   * @throws IOException when the content can't be written
+   */
+  protected void serveSettingsToEditor(ResourceRequest request,
+                                       ResourceResponse response,
+                                       Function<String, String> json) throws IOException {
+    response.setProperty("Cache-Control", "private, no-store");
+    String name = request.getPreferences().getValue(NAME, null);
+    ConversationState conversationState = ConversationState.getCurrent();
+    Identity identity = conversationState == null ? null : conversationState.getIdentity();
+    if (StringUtils.isBlank(name) || identity == null || !canEdit(name, identity)) {
+      response.setProperty(ResourceResponse.HTTP_STATUS_CODE, "403");
+      return;
+    }
+    writeJson(response, json.apply(name));
   }
 
   /**
