@@ -22,6 +22,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -109,6 +110,26 @@ public class PageContentBlockUtilsTest {
     when(layoutService.getPage(PageKey.parse("portal::dw::home"))).thenReturn(page);
 
     PageContentBlockUtils.getListedPageReference(layoutService, "portal::dw::home", "global", "window");
+  }
+
+  /** A window that cannot be read hides neither a readable one placed after it, nor a removed one */
+  @Test
+  public void shouldFindAWindowPlacedAfterOneItCannotRead() {
+    PersistentApplicationState unreadable = new PersistentApplicationState("12");
+    when(layoutService.load(unreadable)).thenThrow(new IllegalArgumentException("unreadable"));
+    Portlet preferences = preferences("window");
+    Container layout = layout(window(unreadable), layout(window(new TransientApplicationState("content/Links", preferences))));
+    assertSame(preferences, PageContentBlockUtils.findWidgetPreferences(layoutService, layout, "window", true));
+
+    Page page = new Page();
+    page.setChildren(new ArrayList<>(List.of(window(unreadable),
+                                             window(new TransientApplicationState("content/Links", preferences("window"))))));
+    when(layoutService.getPage(PageKey.parse("portal::dw::home"))).thenReturn(page);
+    assertEquals("portal::dw::home", PageContentBlockUtils.getListedPageReference(layoutService, "portal::dw::home", "global", "window"));
+
+    // Not found elsewhere, the unreadable window may be the one searched
+    assertThrows(IllegalStateException.class,
+                 () -> PageContentBlockUtils.findWidgetPreferences(layoutService, layout, "missing", true));
   }
 
   private static Portlet preferences(String name) {

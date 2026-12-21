@@ -225,11 +225,20 @@ public class PageContentBlockUtils {
       Portlet preferences = readWidgetPreferences(layoutService, application, strict);
       return preferences != null && StringUtils.equals(preferences.getValue(WIDGET_SETTING_NAME_PREFERENCE), settingName) ? preferences : null;
     } else if (node instanceof Container container && container.getChildren() != null) {
+      IllegalStateException unreadable = null;
       for (ModelObject child : container.getChildren()) {
-        Portlet preferences = findWidgetPreferences(layoutService, child, settingName, strict);
-        if (preferences != null) {
-          return preferences;
+        try {
+          Portlet preferences = findWidgetPreferences(layoutService, child, settingName, strict);
+          if (preferences != null) {
+            return preferences;
+          }
+        } catch (IllegalStateException e) {
+          // The unreadable widget may be the one searched: fail only once no other one holds the name
+          unreadable = unreadable == null ? e : unreadable;
         }
+      }
+      if (unreadable != null) {
+        throw unreadable;
       }
     }
     return null;
