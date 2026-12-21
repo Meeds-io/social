@@ -54,11 +54,16 @@
 %>
 <div class="VuetifyApp">
   <div data-app="true" class="v-application v-application--is-ltr theme--light grey" id="topBarMenu">
+    <%-- The script below:
+      - applies the bar's options on scroll and at the top to its section before the page shows, as the menu applies them;
+      - for a transparent bar, which lies over the first section, sets the bar section's height for the section after it to
+        start that much higher, measured again after each layout of the bar's section, before it is painted.
+      It holds no template literal, whose placeholders the JSP engine would evaluate as expressions. The layout editors run
+      it again with its line breaks removed: it holds no line comment, which would then end the script, and every statement
+      ends with a semicolon --%>
     <script type="text/javascript">
       if (!window.topBarMenuLoaded) {
         window.topBarMenuLoaded = true;
-        // The bar's options on scroll and at the top apply to its section before the page shows, as the menu applies them.
-        // No template literal in this script: the JSP engine would evaluate its placeholders as expressions
         const topBarMenuSettings = <%=settingsObject%>;
         const topBarMenuSection = document.querySelector('#topBarMenu')?.closest?.('.layout-banner-top-section');
         if (topBarMenuSection && ['SCROLLS_AWAY', 'STAYS_AT_TOP', 'FLOATS'].includes(topBarMenuSettings.onScroll)) {
@@ -71,9 +76,6 @@
         if (window.topBarMenuHtml) {
           document.querySelector('#topBarMenu').innerHTML = window.topBarMenuHtml;
         }
-        // a transparent bar lies over the first section: the section after it starts that much higher, the height being
-        // measured again after each layout of the bar's section, before it is painted (the menu, the other applications
-        // of the section)
         if (topBarMenuSection && topBarMenuSettings.atTop === 'TRANSPARENT') {
           const refreshTopBarMenuSectionHeight = () => topBarMenuSection.style.setProperty('--topbarMenuSectionHeight', topBarMenuSection.offsetHeight + 'px');
           refreshTopBarMenuSectionHeight();
