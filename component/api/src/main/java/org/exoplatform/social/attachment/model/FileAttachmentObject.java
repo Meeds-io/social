@@ -39,9 +39,30 @@ public class FileAttachmentObject implements Cloneable {
 
   private String linkTarget;
 
+  /** {@code horizontal} or {@code vertical}, for a device format */
+  private String orientation;
+
+  private ImageFrame frame;
+
+  public FileAttachmentObject(String id,
+                              String uploadId,
+                              String altText,
+                              String format,
+                              String linkUrl,
+                              String linkTarget) {
+    this(id, uploadId, altText, format, linkUrl, linkTarget, null, null);
+  }
+
   @Override
   public FileAttachmentObject clone() { // NOSONAR
-    return new FileAttachmentObject(id, uploadId, altText, format, linkUrl, linkTarget);
+    return new FileAttachmentObject(id,
+                                    uploadId,
+                                    altText,
+                                    format,
+                                    linkUrl,
+                                    linkTarget,
+                                    orientation,
+                                    frame == null ? null : frame.clone());
   }
 
 }
