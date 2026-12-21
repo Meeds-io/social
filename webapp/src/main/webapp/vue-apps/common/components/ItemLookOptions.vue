@@ -180,6 +180,11 @@ export default {
       type: String,
       default: null,
     },
+    // Whether a column of items draws Lift, the hover a list saved before the looks keeps
+    columnLift: {
+      type: Boolean,
+      default: false,
+    },
     // Whether the items have a description
     descriptions: {
       type: Boolean,
@@ -219,7 +224,7 @@ export default {
     },
     // A column offers no hover, but a list saved before the looks keeps Lift until an editor removes it
     formerColumnHover() {
-      return this.column && this.look.hoverEffect === 'LIFT';
+      return this.columnLift && this.column && this.look.hoverEffect === 'LIFT';
     },
     corners() {
       return !this.customCorners && Object.keys(CORNERS).find(corners => CORNERS[corners] === this.look.radius) || 'CUSTOM';
