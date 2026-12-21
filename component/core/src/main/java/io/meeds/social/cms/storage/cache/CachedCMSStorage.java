@@ -25,6 +25,7 @@ import org.exoplatform.services.cache.CacheService;
 import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.social.metadata.MetadataService;
 
+import io.meeds.common.TransactionCallbacks;
 import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.storage.CMSStorage;
 import io.meeds.social.cms.storage.model.CMSSettingKey;
@@ -32,6 +33,12 @@ import io.meeds.social.cms.storage.model.CMSSettingKey;
 public class CachedCMSStorage extends CMSStorage {
 
   public static final String                                CACHE_NAME = "social.cmsSetting";
+
+  /**
+   * Cached for a setting that does not exist, so its absence is not read again
+   * from the database: a stored setting always has a type
+   */
+  private static final CMSSetting                           NO_SETTING = new CMSSetting();
 
   private ExoCache<CMSSettingKey, CMSSetting>               cache;
 
@@ -44,7 +51,8 @@ public class CachedCMSStorage extends CMSStorage {
     Loader<CMSSettingKey, CMSSetting, Object> loader = new Loader<>() {
       @Override
       public CMSSetting retrieve(Object context, CMSSettingKey key) throws Exception {
-        return CachedCMSStorage.super.getSetting(key.getType(), key.getName());
+        CMSSetting cmsSetting = CachedCMSStorage.super.getSetting(key.getType(), key.getName());
+        return cmsSetting == null ? NO_SETTING : cmsSetting;
       }
     };
     this.futureCache = new FutureExoCache<>(loader, cache);
@@ -68,12 +76,24 @@ public class CachedCMSStorage extends CMSStorage {
     return clone(futureCache.get(null, new CMSSettingKey(type, name)));
   }
 
+  /**
+   * Evicts the setting now and again once the current transaction completes:
+   * a read between the write and its commit finds no setting, and would keep
+   * that absence cached until its live time ends
+   */
   private void clearSetting(String type, String name) {
-    futureCache.remove(new CMSSettingKey(type, name));
+    CMSSettingKey key = new CMSSettingKey(type, name);
+    removeSetting(key);
+    TransactionCallbacks.afterCompletion(() -> removeSetting(key));
+  }
+
+  private void removeSetting(CMSSettingKey key) {
+    futureCache.removeFuture(key);
+    futureCache.remove(key);
   }
 
   private CMSSetting clone(CMSSetting cmsSetting) {
-    return cmsSetting == null ? null : cmsSetting.clone();
+    return cmsSetting == null || cmsSetting.getType() == null ? null : cmsSetting.clone();
   }
 
 }
