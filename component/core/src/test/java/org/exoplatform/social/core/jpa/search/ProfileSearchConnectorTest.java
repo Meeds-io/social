@@ -889,6 +889,19 @@ public class ProfileSearchConnectorTest {
                             getProfileSettingQueryStrings(profileSettings));
     }
 
+    /**
+     * A criterion's name resolves to its setting whatever its case, so both
+     * the one-word and the multi-word value search the field of the setting's
+     * property name, never the name the caller sent
+     */
+    @Test
+    public void testSearchWithAProfileSettingNameInAnotherCaseUsesThePropertyField() {
+        Assert.assertEquals(Collections.singletonList(" testProperty.whitespace:*a* AND  testProperty.whitespace:*b*"),
+                            getProfileSettingQueryStrings(Collections.singletonMap("TESTproperty", "a b")));
+        Assert.assertEquals(Collections.singletonList("testProperty.whitespace:*a*"),
+                            getProfileSettingQueryStrings(Collections.singletonMap("TESTproperty", "a")));
+    }
+
     @Test
     public void testExactSearchWithProfileSettingValueHoldingReservedChars() {
         Assert.assertEquals(Collections.singletonList("testProperty.whitespace:a\\\\b"),

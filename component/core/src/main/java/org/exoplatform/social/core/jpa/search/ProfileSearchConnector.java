@@ -650,7 +650,7 @@ public class ProfileSearchConnector {
               if (emailProperty) {
                 expression.append(buildEmailExpression(searchedText, filter));
               } else {
-                expression.append(escapeESFieldName(ProfileIndexingServiceConnector.getIndexedFieldName(key)))
+                expression.append(escapeESFieldName(ProfileIndexingServiceConnector.getIndexedFieldName(property.getPropertyName())))
                           .append(".whitespace:")
                           .append(searchedText);
               }
