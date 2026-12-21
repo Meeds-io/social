@@ -25,9 +25,11 @@
     inset
     content-class="topBar-navigation-drop-menu topBar-navigation-bottom-drop-menu"
     hide-overlay>
+    <!-- An open submenu of a configured navigation is always light: a white sheet, which the skin keeps in its default
+         colours in every display mode -->
     <v-sheet
       v-if="showChildren"
-      class="transparent"
+      :class="$root.settings.configured ? 'white' : 'transparent'"
       @keydown.native="onListKeydown">
       <div
         v-if="navigationObject.previous">
