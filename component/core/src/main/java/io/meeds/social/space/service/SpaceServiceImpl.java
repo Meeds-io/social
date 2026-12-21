@@ -211,6 +211,11 @@ public class SpaceServiceImpl implements SpaceService {
   }
 
   @Override
+  public List<String> getSpaceGroupIdsByDisplayName(String text, int limit) {
+    return spaceStorage.getSpaceGroupIdsByDisplayName(text, limit);
+  }
+
+  @Override
   public Space getSpaceById(long spaceId) {
     return spaceStorage.getSpaceById(spaceId);
   }

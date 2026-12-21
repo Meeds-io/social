@@ -768,10 +768,32 @@
 
   <portlet>
     <portlet-name>PeopleList</portlet-name>
-    <portlet-class>org.exoplatform.commons.api.portlet.GenericDispatchedViewPortlet</portlet-class>
+    <portlet-class>io.meeds.social.portlet.PeopleListPortlet</portlet-class>
     <init-param>
       <name>portlet-view-dispatched-file-path</name>
       <value>/WEB-INF/jsp/portlet/peopleList.jsp</value>
+    </init-param>
+    <!-- The app carries its own settings drawer, opened from a gear shown on
+         hover: the layout editor must leave its content interactive. -->
+    <init-param>
+      <name>layout-content-editable</name>
+      <value>true</value>
+    </init-param>
+    <!-- The filter options (the group filter, the guest restriction and the
+         attribute filter) are stored by the app only, under the rights
+         PeopleDirectoryService checks (the group right, and the filter options
+         an external editor may not change): the layout API neither writes nor
+         returns these preferences, but on a draft or a copy. A directory made
+         from a template gets the guest restriction ON, and the markers
+         groupsToSet and attributeFilterToSet, written by layout's preference
+         plugin, instead of its groups and its attribute filter: it lists nobody
+         until an editor allowed to set them applies its settings again. The
+         markers are not protected: a page editor who rewrites the window's
+         preferences through the layout API can drop them, as they can add an
+         unfiltered directory to the page anyway. Comma-separated names. -->
+    <init-param>
+      <name>layout-protected-preferences</name>
+      <value>groupIds,guestsSpaceMembersOnly,attributeFilter</value>
     </init-param>
     <supports>
       <mime-type>text/html</mime-type>
@@ -781,6 +803,28 @@
     <portlet-info>
       <title>People List</title>
     </portlet-info>
+    <portlet-preferences>
+      <preference>
+        <name>headerTranslations</name>
+        <value>{}</value>
+      </preference>
+      <preference>
+        <name>pageSize</name>
+        <value>12</value>
+      </preference>
+      <preference>
+        <name>guestsSpaceMembersOnly</name>
+        <value>true</value>
+      </preference>
+      <preference>
+        <name>attributeFilter</name>
+        <value>{}</value>
+      </preference>
+      <preference>
+        <name>groupIds</name>
+        <value>[]</value>
+      </preference>
+    </portlet-preferences>
   </portlet>
 
   <portlet>
@@ -1243,6 +1287,16 @@
     <init-param>
       <name>layout-content-editable</name>
       <value>true</value>
+    </init-param>
+    <!-- showHiddenSubspaces lets the widget list hidden sub-spaces to its
+         viewers, so it is stored by the app only, under the parent space
+         management right SubspacesListPortlet checks: the layout API neither
+         writes it nor returns it, but on a copy: a duplicated section or live
+         site keeps it, and a widget made from a template gets its default,
+         hidden sub-spaces not listed. Comma-separated names. -->
+    <init-param>
+      <name>layout-protected-preferences</name>
+      <value>showHiddenSubspaces</value>
     </init-param>
     <supports>
       <mime-type>text/html</mime-type>

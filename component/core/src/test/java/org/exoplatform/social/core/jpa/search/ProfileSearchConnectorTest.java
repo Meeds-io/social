@@ -64,6 +64,8 @@ import org.exoplatform.social.core.search.Sorting;
 public class ProfileSearchConnectorTest {
     private ProfileSearchConnector profileSearchConnector;
 
+    private final List<ProfilePropertySetting> registeredSettings = new ArrayList<>();
+
     @Mock
     private ProfilePropertyService profilePropertyService;
 
@@ -458,7 +460,7 @@ public class ProfileSearchConnectorTest {
         Sorting sorting = new Sorting(Sorting.SortBy.DATE, Sorting.OrderBy.DESC);
         ProfilePropertySetting profilePropertySetting = mock(ProfilePropertySetting.class);
         lenient().when(profilePropertySetting.getPropertyName()).thenReturn("testProperty");
-        when(profilePropertyService.getProfileSettingByName("testProperty")).thenReturn(profilePropertySetting);
+        registerSetting("testProperty", profilePropertySetting);
         Map <String,String> profileSettings = new HashMap<>();
         List<Identity> excludedIdentityList = new ArrayList<>();
         Identity identity1 = new Identity("test","test");
@@ -585,7 +587,7 @@ public class ProfileSearchConnectorTest {
         Sorting sorting = new Sorting(Sorting.SortBy.DATE, Sorting.OrderBy.DESC);
         ProfilePropertySetting profilePropertySetting = mock(ProfilePropertySetting.class);
         lenient().when(profilePropertySetting.getPropertyName()).thenReturn("testProperty");
-        when(profilePropertyService.getProfileSettingByName("testProperty")).thenReturn(profilePropertySetting);
+        registerSetting("testProperty", profilePropertySetting);
         Map <String,String> profileSettings = new HashMap<>();
         List<Identity> excludedIdentityList = new ArrayList<>();
         Identity identity1 = new Identity("test","test");
@@ -713,7 +715,7 @@ public class ProfileSearchConnectorTest {
         Sorting sorting = new Sorting(Sorting.SortBy.DATE, Sorting.OrderBy.DESC);
         ProfilePropertySetting profilePropertySetting = mock(ProfilePropertySetting.class);
         lenient().when(profilePropertySetting.getPropertyName()).thenReturn("testProperty");
-        when(profilePropertyService.getProfileSettingByName("testProperty")).thenReturn(profilePropertySetting);
+        registerSetting("testProperty", profilePropertySetting);
         Map <String,String> profileSettings = new HashMap<>();
         List<Identity> excludedIdentityList = new ArrayList<>();
         Identity identity1 = new Identity("test","test");
@@ -869,7 +871,7 @@ public class ProfileSearchConnectorTest {
         profileSettings.put("testProperty", "value");
         profileSettings.put("otherProperty", "  ");
         ProfilePropertySetting otherPropertySetting = mock(ProfilePropertySetting.class);
-        when(profilePropertyService.getProfileSettingByName("otherProperty")).thenReturn(otherPropertySetting);
+        registerSetting("otherProperty", otherPropertySetting);
 
         Assert.assertEquals("testProperty.whitespace:*value*", getProfileSettingQueryString(profileSettings));
     }
@@ -881,10 +883,23 @@ public class ProfileSearchConnectorTest {
         profileSettings.put("otherProperty", "b");
         ProfilePropertySetting otherPropertySetting = mock(ProfilePropertySetting.class);
         when(otherPropertySetting.getPropertyName()).thenReturn("otherProperty");
-        when(profilePropertyService.getProfileSettingByName("otherProperty")).thenReturn(otherPropertySetting);
+        registerSetting("otherProperty", otherPropertySetting);
 
         Assert.assertEquals(Arrays.asList("testProperty.whitespace:*a*", "otherProperty.whitespace:*b*"),
                             getProfileSettingQueryStrings(profileSettings));
+    }
+
+    /**
+     * A criterion's name resolves to its setting whatever its case, so both
+     * the one-word and the multi-word value search the field of the setting's
+     * property name, never the name the caller sent
+     */
+    @Test
+    public void testSearchWithAProfileSettingNameInAnotherCaseUsesThePropertyField() {
+        Assert.assertEquals(Collections.singletonList(" testProperty.whitespace:*a* AND  testProperty.whitespace:*b*"),
+                            getProfileSettingQueryStrings(Collections.singletonMap("TESTproperty", "a b")));
+        Assert.assertEquals(Collections.singletonList("testProperty.whitespace:*a*"),
+                            getProfileSettingQueryStrings(Collections.singletonMap("TESTproperty", "a")));
     }
 
     @Test
@@ -950,7 +965,7 @@ public class ProfileSearchConnectorTest {
         String propertyName = "my\"prop\\x";
         ProfilePropertySetting propertySetting = mock(ProfilePropertySetting.class);
         when(propertySetting.getPropertyName()).thenReturn(propertyName);
-        when(profilePropertyService.getProfileSettingByName(propertyName)).thenReturn(propertySetting);
+        registerSetting(propertyName, propertySetting);
 
         ProfileFilter filter = new ProfileFilter();
         filter.setProfileSettings(Collections.singletonMap(propertyName, "a"));
@@ -967,7 +982,7 @@ public class ProfileSearchConnectorTest {
         String propertyName = "my\tprop";
         ProfilePropertySetting propertySetting = mock(ProfilePropertySetting.class);
         when(propertySetting.getPropertyName()).thenReturn(propertyName);
-        when(profilePropertyService.getProfileSettingByName(propertyName)).thenReturn(propertySetting);
+        registerSetting(propertyName, propertySetting);
 
         ProfileFilter filter = new ProfileFilter();
         filter.setProfileSettings(Collections.singletonMap(propertyName, "a"));
@@ -989,7 +1004,7 @@ public class ProfileSearchConnectorTest {
         String propertyName = "phones.work";
         ProfilePropertySetting propertySetting = mock(ProfilePropertySetting.class);
         when(propertySetting.getPropertyName()).thenReturn(propertyName);
-        when(profilePropertyService.getProfileSettingByName(propertyName)).thenReturn(propertySetting);
+        registerSetting(propertyName, propertySetting);
 
         ProfileFilter filter = new ProfileFilter();
         filter.setProfileSettings(Collections.singletonMap(propertyName, "a"));
@@ -1067,6 +1082,7 @@ public class ProfileSearchConnectorTest {
         // it is not applied, like any other unknown property, and no e-mail
         // clause is sent for the name search
         when(profilePropertyService.getProfileSettingByName("email")).thenReturn(null);
+        registeredSettings.removeIf(setting -> "email".equals(setting.getPropertyName()));
         JsonNode request = searchAndParse(emailCriterion("email", "a", false));
         Assert.assertEquals(Collections.emptyList(), getQueryStrings(request));
         Assert.assertEquals(0, request.findValues("match_none").size());
@@ -1077,8 +1093,7 @@ public class ProfileSearchConnectorTest {
     public void testSearchWithEmailProfileSettingKeepsTheOtherProfileSettings() {
         mockEmailSetting(false);
         ProfilePropertySetting otherSetting = mock(ProfilePropertySetting.class);
-        when(otherSetting.getPropertyName()).thenReturn("otherProperty");
-        when(profilePropertyService.getProfileSettingByName("otherProperty")).thenReturn(otherSetting);
+        registerSetting("otherProperty", otherSetting);
 
         Map<String, String> profileSettings = new LinkedHashMap<>();
         profileSettings.put("email", "a");
@@ -1106,6 +1121,11 @@ public class ProfileSearchConnectorTest {
         lenient().when(emailSetting.isVisible()).thenReturn(visible);
         lenient().when(profilePropertyService.getProfileSettingByName("email")).thenReturn(emailSetting);
         lenient().when(profilePropertyService.getProfileSettingByName("Email")).thenReturn(emailSetting);
+        // the criteria of the advanced filter are looked up in the list of the
+        // settings
+        registeredSettings.removeIf(setting -> "email".equals(setting.getPropertyName()));
+        registeredSettings.add(emailSetting);
+        lenient().when(profilePropertyService.getPropertySettings()).thenReturn(registeredSettings);
     }
 
     private ProfileFilter emailCriterion(String key, String value, boolean administrator) {
@@ -1187,7 +1207,7 @@ public class ProfileSearchConnectorTest {
     private List<String> getProfileSettingQueryStrings(Map<String, String> profileSettings, boolean wildcardSearch) {
         ProfilePropertySetting profilePropertySetting = mock(ProfilePropertySetting.class);
         lenient().when(profilePropertySetting.getPropertyName()).thenReturn("testProperty");
-        when(profilePropertyService.getProfileSettingByName("testProperty")).thenReturn(profilePropertySetting);
+        registerSetting("testProperty", profilePropertySetting);
         ProfileFilter filter = new ProfileFilter();
         filter.setProfileSettings(profileSettings);
         filter.setWildcardSearch(wildcardSearch);
@@ -1451,6 +1471,17 @@ public class ProfileSearchConnectorTest {
       return (String) method.invoke(profileSearchConnector, filter);
     }
     
+    /**
+     * Registers a visible setting in the list the connector looks settings up
+     * in.
+     */
+    private void registerSetting(String propertyName, ProfilePropertySetting propertySetting) {
+        lenient().when(propertySetting.getPropertyName()).thenReturn(propertyName);
+        lenient().when(propertySetting.isVisible()).thenReturn(true);
+        registeredSettings.add(propertySetting);
+        lenient().when(profilePropertyService.getPropertySettings()).thenReturn(registeredSettings);
+    }
+
     private InitParams getInitParams() {
         InitParams params = new InitParams();
         PropertiesParam constructorParams = new PropertiesParam();

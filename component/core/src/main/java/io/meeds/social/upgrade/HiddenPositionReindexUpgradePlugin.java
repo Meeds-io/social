@@ -37,8 +37,8 @@ import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 
 /**
  * Reindexes the profile of every enabled user who hid their position, so that
- * the profile index holds the hidden marker in place of the position the
- * indexer wrote before it applied the user's choice to that field.
+ * the profile index no longer holds the position the indexer wrote before it
+ * applied the user's choice to that field.
  */
 public class HiddenPositionReindexUpgradePlugin extends UpgradeProductPlugin {
 
