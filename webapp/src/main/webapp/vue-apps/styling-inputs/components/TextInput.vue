@@ -559,6 +559,11 @@ export default {
           this.textSubtitleStyle = null;
           this.textSubtitleFontSize = null;
           this.iconColor = null;
+          if (this.textBackground) {
+            // The background inputs are hidden with the rows, so their own switch cannot clear them
+            this.clearTextBackground('Title');
+            this.clearTextBackground('Header');
+          }
         }
       }
     },
@@ -632,6 +637,10 @@ export default {
         return null;
       }
       return styles.includes?.(style) ? style : 'normal';
+    },
+    clearTextBackground(typePrefix) {
+      ['Color', 'Image', 'Effect', 'Position', 'Size', 'Repeat', 'Padding', 'Radius']
+        .forEach(property => this.$set(this.container, `text${typePrefix}Background${property}`, null));
     },
     // Stores what a row's toggles changed: each toggle its own value, so pressing Italic leaves a weight that is
     // not stored unstored; both when the row is switched on or off (a null style before or after)
