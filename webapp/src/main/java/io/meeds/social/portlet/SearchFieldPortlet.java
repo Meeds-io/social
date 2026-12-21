@@ -177,6 +177,12 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
   @Override
   protected void setViewRequestAttributes(String name, RenderRequest request, RenderResponse response) {
     super.setViewRequestAttributes(name, request, response);
+    // A draft site is opened by its editors alone, and its windows grant no settings right
+    request.setAttribute("shown",
+                         isDraftSite()
+                             || isShownTo(request.getPreferences(),
+                                          request.getRemoteUser(),
+                                          Boolean.TRUE.equals(request.getAttribute("canEdit"))));
     request.setAttribute("connectors",
                          JsonUtils.toJsonString(CommonsUtils.getService(SearchService.class).getEnabledConnectors(request.getRemoteUser())));
   }

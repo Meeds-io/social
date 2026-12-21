@@ -304,6 +304,30 @@ class SearchFieldPortletTest {
     assertTrue(SearchFieldPortlet.isShownTo(preferences, "mary", false));
   }
 
+  @Test
+  void shouldRenderNothingToAViewerOutsideItsSpacesButAllOnADraftSite() throws PortletException {
+    Space other = mock(Space.class);
+    when(renderRequest.getPreferences()).thenReturn(preferences);
+    when(renderRequest.getRemoteUser()).thenReturn("mary");
+    when(preferences.getValue("settings", null)).thenReturn("{\"spaceIds\": [13]}");
+    when(spaceService.getSpaceById(13)).thenReturn(other);
+    when(spaceService.isMember(other, "mary")).thenReturn(false);
+
+    portlet.setViewRequestAttributes(NAME, renderRequest, null);
+    verify(renderRequest).setAttribute("shown", false);
+
+    // Its editors work on a draft site, where no window grants them its settings right
+    SearchFieldPortlet draftSitePortlet = new SearchFieldPortlet() {
+      @Override
+      protected boolean isDraftSite() {
+        return true;
+      }
+    };
+    draftSitePortlet.init(config);
+    draftSitePortlet.setViewRequestAttributes(NAME, renderRequest, null);
+    verify(renderRequest).setAttribute("shown", true);
+  }
+
   private Space memberSpace(long id) {
     Space chosen = mock(Space.class);
     lenient().when(chosen.getId()).thenReturn(String.valueOf(id));
