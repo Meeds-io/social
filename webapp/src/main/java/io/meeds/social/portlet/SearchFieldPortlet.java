@@ -42,6 +42,7 @@ import org.exoplatform.social.core.space.spi.SpaceService;
 
 import io.meeds.social.portlet.model.SearchFieldStoredSettings;
 import io.meeds.social.search.model.SearchFieldSettings;
+import io.meeds.social.search.plugin.SearchFieldHiddenApplicationPlugin;
 import io.meeds.social.search.model.SearchFieldSpace;
 import io.meeds.social.util.JsonUtils;
 
@@ -71,6 +72,9 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
    */
   public static String getSettingsJson(PortletPreferences preferences, String name, String username, boolean canEdit) {
     SearchFieldSettings settings = getSettings(preferences);
+    if (StringUtils.isNotBlank(name)) {
+      settings.setAllowHiding(isHidingAllowed(SearchFieldHiddenApplicationPlugin.APPLICATION_TYPE, name));
+    }
     SpaceService spaceService = CommonsUtils.getService(SpaceService.class);
     List<SearchFieldSpace> spaces = SearchFieldSpace.getMemberSpaces(settings.getSpaceIds(), spaceService, username);
     List<Long> otherSpaceIds = SearchFieldSpace.getOtherSpaceIds(settings.getSpaceIds(), spaceService, username);
@@ -148,7 +152,7 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
     }
     preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(settings));
     preferences.store();
-    clearHiddenChoicesWhenTurnedOff(name, stored.getAllowHiding(), settings.getAllowHiding());
+    setHidingAllowed(name, settings.getAllowHiding());
   }
 
   /**
@@ -178,7 +182,7 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
   }
 
   @Override
-  protected boolean isHidingAllowed(PortletPreferences preferences) {
+  protected boolean isHidingAllowedInSettings(PortletPreferences preferences) {
     return getSettings(preferences).getAllowHiding();
   }
 

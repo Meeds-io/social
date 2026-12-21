@@ -47,6 +47,7 @@ import io.meeds.social.cms.service.CMSService;
 import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.cms.utils.PageContentBlockUtils;
 import io.meeds.social.hidden.model.HiddenApplication;
+import io.meeds.social.hidden.service.HiddenApplicationService;
 
 @RunWith(MockitoJUnitRunner.class)
 public class SearchFieldHiddenApplicationPluginTest {
@@ -80,11 +81,14 @@ public class SearchFieldHiddenApplicationPluginTest {
   @Mock
   private ResourceBundleService              resourceBundleService;
 
+  @Mock
+  private HiddenApplicationService           hiddenApplicationService;
+
   @InjectMocks
   private SearchFieldHiddenApplicationPlugin plugin;
 
   @Test
-  public void shouldDescribeTheWindowWithTheHidingItsSettingsAllow() {
+  public void shouldDescribeTheWindowWithTheHidingKeptByItsName() {
     when(cmsService.getSetting(TYPE, NAME)).thenReturn(new CMSSetting(TYPE, NAME, "portal::dw::home", 0));
     when(resourceBundleService.getResourceBundle("locale.portlet.SearchField", Locale.FRENCH)).thenReturn(BUNDLE);
     Page page = new Page();
@@ -93,13 +97,12 @@ public class SearchFieldHiddenApplicationPluginTest {
     try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
       blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(preferences);
 
-      preferences.setValue("settings", "{\"allowHiding\": true}");
+      // Read as the render reads it, by name, whatever the settings still carry
+      preferences.setValue("settings", "{\"allowHiding\": false}");
+      when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true, false);
       assertEquals(new HiddenApplication(TYPE, NAME, "Recherche", "portal::dw::home", true), plugin.getApplication(NAME, "fr"));
-      // Read as the render reads it: unreadable settings are the default ones, which don't allow hiding
-      for (String settings : new String[] { null, "{}", "{\"allowHiding\": false}", "{not json" }) {
-        preferences.setValue("settings", settings);
-        assertEquals(settings, false, plugin.getApplication(NAME, "fr").isAllowHide());
-      }
+      preferences.setValue("settings", "{\"allowHiding\": true}");
+      assertEquals(false, plugin.getApplication(NAME, "fr").isAllowHide());
     }
     assertNull(plugin.getApplication("other", "fr"));
   }

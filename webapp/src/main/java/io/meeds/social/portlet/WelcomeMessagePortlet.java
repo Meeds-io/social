@@ -71,6 +71,19 @@ public class WelcomeMessagePortlet extends HideableCMSPortlet {
     }
   }
 
+  /**
+   * @param preferences window preferences
+   * @return the stored settings, with the Allow hiding the window keeps by name
+   */
+  public static WelcomeMessageSettings getWindowSettings(PortletPreferences preferences) {
+    WelcomeMessageSettings settings = getSettings(preferences);
+    String name = preferences.getValue(NAME, null);
+    if (StringUtils.isNotBlank(name)) {
+      settings.setAllowHiding(isHidingAllowed(APPLICATION_TYPE, name));
+    }
+    return settings;
+  }
+
   @Override
   public void init(PortletConfig config) throws PortletException {
     super.init(config);
@@ -96,10 +109,9 @@ public class WelcomeMessagePortlet extends HideableCMSPortlet {
     } catch (IllegalArgumentException e) {
       throw new PortletException("Settings refused", e);
     }
-    boolean wasHidingAllowed = isHidingAllowed(preferences);
     preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(settings));
     preferences.store();
-    clearHiddenChoicesWhenTurnedOff(name, wasHidingAllowed, settings.getAllowHiding());
+    setHidingAllowed(name, settings.getAllowHiding());
   }
 
   /**
@@ -111,7 +123,7 @@ public class WelcomeMessagePortlet extends HideableCMSPortlet {
   public void serveResource(ResourceRequest request, ResourceResponse response) throws PortletException, IOException {
     PortletPreferences preferences = request.getPreferences();
     writeJson(response,
-              JsonUtils.toJsonString(new WelcomeMessageStoredSettings(preferences.getValue(NAME, null), getSettings(preferences))));
+              JsonUtils.toJsonString(new WelcomeMessageStoredSettings(preferences.getValue(NAME, null), getWindowSettings(preferences))));
   }
 
   @Override
@@ -127,7 +139,7 @@ public class WelcomeMessagePortlet extends HideableCMSPortlet {
   }
 
   @Override
-  protected boolean isHidingAllowed(PortletPreferences preferences) {
+  protected boolean isHidingAllowedInSettings(PortletPreferences preferences) {
     return getSettings(preferences).getAllowHiding();
   }
 

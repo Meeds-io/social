@@ -19,6 +19,7 @@
 package io.meeds.social.portlet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -147,36 +148,42 @@ class WelcomeMessagePortletTest {
     verify(preferences).setValue("settings", JsonUtils.toJsonString(WelcomeMessageSettings.parse(SETTINGS)));
     verify(preferences, never()).setValue(eq("name"), any());
     verify(preferences).store();
-    verifyNoInteractions(hiddenApplicationService);
+    // Kept by the name, which a draft shares with its live window: users get it at once
+    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
   }
 
-  /** Allow hiding lives in the settings preference alone: the window keeps its name */
+  /** Turned off, the service clears every user's choice, so the block is back for everyone */
   @Test
-  void shouldChangeTheHidingInTheSettingsAlone() throws Exception {
+  void shouldTurnTheHidingOffByTheWindowName() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
-    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": false}");
-    when(request.getParameter("settings")).thenReturn("{\"allowHiding\": true}");
-
-    portlet.processAction(request, response);
-
-    verify(preferences, never()).setValue(eq("name"), any());
-    verify(preferences).setValue("settings", JsonUtils.toJsonString(WelcomeMessageSettings.parse("{\"allowHiding\": true}")));
-    verify(preferences).store();
-    verifyNoInteractions(hiddenApplicationService);
-  }
-
-  @Test
-  void shouldShowTheWindowAgainToEveryoneWhenHidingIsTurnedOff() throws Exception {
-    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
-    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": true}", "{\"allowHiding\": false}");
     when(request.getParameter("settings")).thenReturn("{\"allowHiding\": false}");
 
     portlet.processAction(request, response);
-    verify(hiddenApplicationService).clearHiddenChoices(TYPE, NAME);
 
-    // Off already: nothing to clear
-    portlet.processAction(request, response);
-    verify(hiddenApplicationService).clearHiddenChoices(TYPE, NAME);
+    verify(preferences).setValue("settings", JsonUtils.toJsonString(WelcomeMessageSettings.parse("{\"allowHiding\": false}")));
+    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, false);
+  }
+
+  /** A new window, a copy or a shared-layout window takes the option its settings carry, at its first display */
+  @Test
+  void shouldTakeTheHidingOfItsSettingsAtItsFirstDisplay() {
+    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": false}", "{\"allowHiding\": true}");
+
+    portlet.postSettingInit(preferences, NAME);
+    verifyNoInteractions(hiddenApplicationService);
+
+    portlet.postSettingInit(preferences, NAME);
+    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+  }
+
+  /** The option kept by name wins over the one the settings still carry, as the drawer and the page show it */
+  @Test
+  void shouldShowTheHidingKeptByTheWindowName() {
+    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": true}", "{\"allowHiding\": false}");
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(false, true);
+
+    assertFalse(WelcomeMessagePortlet.getWindowSettings(preferences).getAllowHiding());
+    assertTrue(WelcomeMessagePortlet.getWindowSettings(preferences).getAllowHiding());
   }
 
   @Test

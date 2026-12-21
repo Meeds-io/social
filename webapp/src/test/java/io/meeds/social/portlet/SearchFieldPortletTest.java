@@ -238,33 +238,46 @@ class SearchFieldPortletTest {
     verify(preferences).store();
   }
 
-  /** Allow hiding lives in the settings preference alone: the window keeps its name, and its users' choices */
+  /**
+   * Allow hiding is kept by the window's name, which a draft shares with its
+   * live window, so that users get it at once; the window keeps its name and
+   * its users' choices, and its settings carry the option to a copy
+   */
   @Test
-  void shouldStoreTheHidingInTheSettingsAlone() throws Exception {
+  void shouldApplyTheHidingToUsersByTheWindowName() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
-    when(request.getParameter("settings")).thenReturn("{\"allowHiding\": true}");
+    when(request.getParameter("settings")).thenReturn("{\"allowHiding\": true}", "{\"allowHiding\": false}");
 
     portlet.processAction(request, response);
-
     verify(preferences, never()).setValue(eq("name"), any());
-    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
     verify(preferences).setValue("settings", JsonUtils.toJsonString(SearchFieldSettings.parse("{\"allowHiding\": true}")));
-    verify(preferences).store();
-    verify(hiddenApplicationService, never()).clearHiddenChoices(any(), any());
+    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+
+    // Turned off, the service clears every user's choice
+    portlet.processAction(request, response);
+    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, false);
   }
 
+  /** A new window, a copy or a shared-layout window takes the option its settings carry, at its first display */
   @Test
-  void shouldShowTheWindowAgainToEveryoneWhenHidingIsTurnedOff() throws Exception {
-    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
-    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": true}", "{}");
-    when(request.getParameter("settings")).thenReturn("{\"allowHiding\": false}");
+  void shouldTakeTheHidingOfItsSettingsAtItsFirstDisplay() {
+    when(preferences.getValue("settings", null)).thenReturn("{}", "{\"allowHiding\": true}");
 
-    portlet.processAction(request, response);
-    verify(hiddenApplicationService).clearHiddenChoices(TYPE, NAME);
+    portlet.postSettingInit(preferences, NAME);
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
 
-    // Off already: nothing to clear
-    portlet.processAction(request, response);
-    verify(hiddenApplicationService).clearHiddenChoices(TYPE, NAME);
+    portlet.postSettingInit(preferences, NAME);
+    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+  }
+
+  /** The page and the drawer show the option kept by name, not the one the settings still carry */
+  @Test
+  void shouldShowTheHidingKeptByTheWindowName() {
+    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": true}");
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(false, true);
+
+    assertTrue(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary", false).contains("\"allowHiding\":false"));
+    assertTrue(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary", false).contains("\"allowHiding\":true"));
   }
 
   @Test
@@ -300,17 +313,17 @@ class SearchFieldPortletTest {
   }
 
   @Test
-  void shouldTellWhetherTheUserHidTheWindowFromItsSettings() {
+  void shouldTellWhetherTheUserHidTheWindowFromTheHidingKeptByName() {
     when(renderRequest.getRemoteUser()).thenReturn("mary");
-    when(renderRequest.getPreferences()).thenReturn(preferences);
-    when(preferences.getValue("settings", null)).thenReturn("{}", "{\"allowHiding\": true}");
+    lenient().when(renderRequest.getPreferences()).thenReturn(preferences);
+    lenient().when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": true}");
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(false, true);
     when(hiddenApplicationService.isHidden(TYPE, NAME, "mary")).thenReturn(true);
 
     portlet.setViewRequestAttributes(NAME, renderRequest, null);
     verify(renderRequest).setAttribute("hidden", false);
     portlet.setViewRequestAttributes(NAME, renderRequest, null);
     verify(renderRequest).setAttribute("hidden", true);
-    verify(hiddenApplicationService, never()).isHideAllowed(any(), any());
   }
 
   @Test

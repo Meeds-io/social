@@ -45,6 +45,7 @@ import io.meeds.social.cms.service.CMSService;
 import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.cms.utils.PageContentBlockUtils;
 import io.meeds.social.hidden.model.HiddenApplication;
+import io.meeds.social.hidden.service.HiddenApplicationService;
 
 /**
  * Lets each user hide a window whose editor allowed it, for a portlet whose
@@ -53,9 +54,6 @@ import io.meeds.social.hidden.model.HiddenApplication;
  * reads, in the layout its setting records.
  */
 public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlugin {
-
-  /** The window's preference holding its settings, as JSON */
-  public static final String      SETTINGS_PREFERENCE = "settings";
 
   @Autowired
   private CMSService              cmsService;
@@ -75,16 +73,13 @@ public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlu
   @Autowired
   private ResourceBundleService   resourceBundleService;
 
+  // Kept by name, as the window reads it: the service resolves its plugins at each call
+  @Autowired
+  private HiddenApplicationService hiddenApplicationService;
+
   protected abstract String getBundleName();
 
   protected abstract String getTitleKey();
-
-  /**
-   * @param settings the window's settings preference, null when unset
-   * @return whether the settings let users hide the window, read as the
-   *         render reads them: unreadable settings are the default ones
-   */
-  protected abstract boolean isHidingAllowed(String settings);
 
   @Override
   public HiddenApplication getApplication(String name, String language) {
@@ -101,7 +96,7 @@ public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlu
                                  name,
                                  getTitle(language),
                                  isLayoutWindow(setting) ? null : setting.getPageReference(),
-                                 isHidingAllowed(preferences.getValue(SETTINGS_PREFERENCE)));
+                                 hiddenApplicationService.isHideAllowed(getApplicationType(), name));
   }
 
   @Override

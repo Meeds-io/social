@@ -62,6 +62,7 @@ import io.meeds.social.cms.service.CMSService;
 import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.cms.utils.PageContentBlockUtils;
 import io.meeds.social.hidden.model.HiddenApplication;
+import io.meeds.social.hidden.service.HiddenApplicationService;
 
 @RunWith(MockitoJUnitRunner.class)
 public class WelcomeMessageHiddenApplicationPluginTest {
@@ -100,6 +101,9 @@ public class WelcomeMessageHiddenApplicationPluginTest {
   @Mock
   private Identity                              identity;
 
+  @Mock
+  private HiddenApplicationService              hiddenApplicationService;
+
   @InjectMocks
   private WelcomeMessageHiddenApplicationPlugin plugin;
 
@@ -111,13 +115,14 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     when(resourceBundleService.getResourceBundle(eq("locale.portlet.WelcomeMessage"), any(Locale.class))).thenReturn(null);
     when(resourceBundleService.getResourceBundle("locale.portlet.WelcomeMessage", Locale.forLanguageTag("pt-BR"))).thenReturn(BUNDLE);
 
+    // Kept by name, whatever the settings carry
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true, true, false);
     try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
       blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(preferences(ALLOWED));
       assertEquals(new HiddenApplication(TYPE, NAME, "Message de bienvenue", "portal::dw::home", true),
                    plugin.getApplication(NAME, "pt_BR"));
       assertNull(plugin.getApplication(NAME, "de").getTitle());
 
-      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(preferences("{}"));
       assertFalse(plugin.getApplication(NAME, "en").isAllowHide());
       // The window removed from its page is no longer one
       blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(null);
@@ -133,6 +138,7 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     PortalConfig site = site("dw");
     when(layoutService.getPortalConfig(SiteKey.portal("dw"))).thenReturn(site);
     when(portalConfigService.getMetaPortal()).thenReturn("meta");
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
 
     try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
       blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, site.getPortalLayout(), NAME))
@@ -176,6 +182,7 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     hrLayout.setId("hr");
     when(layoutService.getSharedLayout("meta")).thenReturn(metaLayout);
     when(layoutService.getSharedLayout("hr")).thenReturn(hrLayout);
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
 
     try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
       blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, hrLayout, NAME)).thenReturn(preferences(ALLOWED));

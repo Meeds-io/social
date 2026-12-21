@@ -37,8 +37,11 @@ import org.exoplatform.services.security.Identity;
 import io.meeds.social.hidden.service.HiddenApplicationService;
 
 /**
- * A portlet that each user can hide for themselves when its editor allows it
- * in its settings
+ * A portlet that each user can hide for themselves when its editor allows it.
+ * The option is kept by the window's name, which a draft shares with its live
+ * window, so that a change applies to users at once; the settings carry it to
+ * a new window, a copy or a window of a shared layout, which takes it once, at
+ * its first display.
  */
 public abstract class HideableCMSPortlet extends CMSPortlet {
 
@@ -46,19 +49,33 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
    * @param preferences window preferences
    * @return whether the stored settings let users hide the window
    */
-  protected abstract boolean isHidingAllowed(PortletPreferences preferences);
+  protected abstract boolean isHidingAllowedInSettings(PortletPreferences preferences);
+
+  /**
+   * @param type application type of the window
+   * @param name setting name of the window
+   * @return whether the window lets each user hide it
+   */
+  public static boolean isHidingAllowed(String type, String name) {
+    return StringUtils.isNotBlank(name) && getHiddenApplicationService().isHideAllowed(type, name);
+  }
 
   /**
    * Turning hiding off drops every user's choice, so the block is back for
    * everyone, also when hiding is turned on again later
    *
    * @param name setting name of the window
-   * @param wasAllowed whether hiding was allowed before the change
-   * @param allowed whether hiding is allowed after the change
+   * @param allowed whether the window lets each user hide it
    */
-  protected void clearHiddenChoicesWhenTurnedOff(String name, boolean wasAllowed, boolean allowed) {
-    if (wasAllowed && !allowed) {
-      getHiddenApplicationService().clearHiddenChoices(contentType, name);
+  protected void setHidingAllowed(String name, boolean allowed) {
+    getHiddenApplicationService().setHideAllowed(contentType, name, allowed);
+  }
+
+  @Override
+  protected void postSettingInit(PortletPreferences preferences, String name) {
+    super.postSettingInit(preferences, name);
+    if (isHidingAllowedInSettings(preferences)) {
+      setHidingAllowed(name, true);
     }
   }
 
@@ -70,7 +87,7 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
 
   @Override
   protected void setViewRequestAttributes(String name, RenderRequest request, RenderResponse response) {
-    boolean hidden = isHidingAllowed(request.getPreferences())
+    boolean hidden = isHidingAllowed(contentType, name)
                      && getHiddenApplicationService().isHidden(contentType, name, request.getRemoteUser());
     request.setAttribute("hidden", hidden);
   }
@@ -130,7 +147,7 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
     }
   }
 
-  private HiddenApplicationService getHiddenApplicationService() {
+  private static HiddenApplicationService getHiddenApplicationService() {
     return CommonsUtils.getService(HiddenApplicationService.class);
   }
 
