@@ -25,6 +25,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -140,7 +141,7 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     when(portalConfigService.getMetaPortal()).thenReturn("meta");
     when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
 
-    try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
+    try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class, CALLS_REAL_METHODS)) {
       blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, site.getPortalLayout(), NAME, true))
             .thenReturn(preferences(ALLOWED));
       HiddenApplication application = plugin.getApplication(NAME, "en");
@@ -184,7 +185,7 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     when(layoutService.getSharedLayout("hr")).thenReturn(hrLayout);
     when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
 
-    try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
+    try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class, CALLS_REAL_METHODS)) {
       blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, hrLayout, NAME, true)).thenReturn(preferences(ALLOWED));
       HiddenApplication application = plugin.getApplication(NAME, "en");
       assertNull(application.getPageReference());

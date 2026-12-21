@@ -29,8 +29,11 @@ import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.Container;
 import org.exoplatform.portal.config.model.ModelObject;
 import org.exoplatform.portal.config.model.Page;
+import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.config.model.TransientApplicationState;
+import org.exoplatform.portal.mop.SiteFilter;
 import org.exoplatform.portal.mop.SiteKey;
+import org.exoplatform.portal.mop.SiteType;
 import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
@@ -168,6 +171,45 @@ public class PageContentBlockUtils {
                              .filter(site -> site != null && site.getPortalLayout() != null)
                              .anyMatch(site -> hasWidgetWithSettingName(layoutService, site.getPortalLayout(), settingName, true));
     return inLayout ? null : pageReference;
+  }
+
+  /**
+   * @param  pageReference a page of the site whose layout holds the window, the
+   *                       one its setting records
+   * @return               the window's preferences in that site's layout, null
+   *                       when it is not there
+   * @throws IllegalStateException when a widget's preferences cannot be read
+   */
+  public static Portlet findSiteLayoutWindowPreferences(LayoutService layoutService, String pageReference, String settingName) {
+    PortalConfig site = layoutService.getPortalConfig(PageKey.parse(pageReference).getSite());
+    return site == null || site.getPortalLayout() == null ? null :
+                                                            findWidgetPreferences(layoutService,
+                                                                                  site.getPortalLayout(),
+                                                                                  settingName,
+                                                                                  true);
+  }
+
+  /**
+   * @param  metaPortal the meta portal, whose shared layout is the default one
+   * @return            the window's preferences in the first shared layout
+   *                    that holds it, the meta portal's or a displayed site's
+   *                    own, null when none does
+   * @throws IllegalStateException when a widget's preferences cannot be read
+   */
+  public static Portlet findSharedLayoutWindowPreferences(LayoutService layoutService, String metaPortal, String settingName) {
+    SiteFilter filter = new SiteFilter();
+    filter.setSiteType(SiteType.PORTAL);
+    filter.setFilterByDisplayed(true);
+    filter.setDisplayed(true);
+    return Stream.concat(Stream.of(metaPortal), layoutService.getSites(filter).stream().map(PortalConfig::getName))
+                 .filter(StringUtils::isNotBlank)
+                 .distinct()
+                 .map(layoutService::getSharedLayout)
+                 .filter(Objects::nonNull)
+                 .map(layout -> findWidgetPreferences(layoutService, layout, settingName, true))
+                 .filter(Objects::nonNull)
+                 .findFirst()
+                 .orElse(null);
   }
 
   /**

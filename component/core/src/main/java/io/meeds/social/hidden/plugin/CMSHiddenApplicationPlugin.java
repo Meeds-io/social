@@ -20,16 +20,14 @@ package io.meeds.social.hidden.plugin;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.ResourceBundle;
-import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.portal.config.UserPortalConfigService;
-import org.exoplatform.portal.config.model.ModelObject;
+import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteFilter;
 import org.exoplatform.portal.mop.SiteType;
@@ -137,35 +135,20 @@ public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlu
    */
   private Portlet getWindowPreferences(CMSSetting setting) {
     if (isSharedLayoutWindow(setting)) {
-      // A site's own shared layout, else the default one, which the meta portal's answer falls back to
-      return getSharedLayoutSiteNames().stream()
-                                       .map(layoutService::getSharedLayout)
-                                       .map(layout -> findWindow(layout, setting))
-                                       .filter(Objects::nonNull)
-                                       .findFirst()
-                                       .orElse(null);
+      return PageContentBlockUtils.findSharedLayoutWindowPreferences(layoutService,
+                                                                     portalConfigService.getMetaPortal(),
+                                                                     setting.getName());
     } else if (isSiteLayoutWindow(setting)) {
-      PortalConfig site = getLayoutSite(setting);
-      return site == null ? null : findWindow(site.getPortalLayout(), setting);
+      return PageContentBlockUtils.findSiteLayoutWindowPreferences(layoutService, setting.getPageReference(), setting.getName());
     } else {
-      return findWindow(layoutService.getPage(PageKey.parse(setting.getPageReference())), setting);
+      Page page = layoutService.getPage(PageKey.parse(setting.getPageReference()));
+      return page == null ? null : PageContentBlockUtils.findWidgetPreferences(layoutService, page, setting.getName(), true);
     }
-  }
-
-  private Portlet findWindow(ModelObject layout, CMSSetting setting) {
-    return layout == null ? null : PageContentBlockUtils.findWidgetPreferences(layoutService, layout, setting.getName(), true);
   }
 
   /** The site whose layout holds a site-layout window: its setting records a page of that site */
   private PortalConfig getLayoutSite(CMSSetting setting) {
     return layoutService.getPortalConfig(PageKey.parse(setting.getPageReference()).getSite());
-  }
-
-  private List<String> getSharedLayoutSiteNames() {
-    return Stream.concat(Stream.of(portalConfigService.getMetaPortal()),
-                         getDisplayedSites().stream().map(PortalConfig::getName))
-                 .distinct()
-                 .toList();
   }
 
   private List<PortalConfig> getDisplayedSites() {
