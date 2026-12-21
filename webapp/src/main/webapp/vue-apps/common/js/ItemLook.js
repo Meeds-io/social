@@ -29,7 +29,10 @@
 //   hoverEffect NONE, LIFT, POP or SHINE, in CARDS and ROW
 //   hAlign, vAlign (START, CENTER or END), listInRow
 //   defaultColor the color of an item without any, the icon color where the list is (see getSkinIconColor)
+//   backgroundColor what a translucent fill shows over, where the list is (see getSkinBackgroundColor)
 //   mobile      whether a list of cards is drawn smaller, below the page's mobile breakpoint (see toMobileLook)
+
+import {contrastRatio, isHexColor, opaqueColor} from '../../styling-inputs/js/ColorContrast.js';
 
 export const LAYOUTS = ['CARDS', 'COLUMN', 'ROW'];
 
@@ -73,7 +76,7 @@ const NEW_LOOK = {
 
 // What picking a layout always sets
 const LAYOUT_LOOKS = {
-  CARDS: {showIcon: true, iconSize: ICON_SIZES.M, showName: true, showDescription: false, namePosition: 'BELOW', hoverEffect: 'NONE'},
+  CARDS: {showIcon: true, iconSize: ICON_SIZES.M, showName: true, showDescription: false, namePosition: 'BELOW', hoverEffect: 'SHINE'},
   ROW: {showIcon: true, iconSize: ICON_SIZES.S, showName: true, showDescription: false, namePosition: 'BELOW', hoverEffect: 'NONE'},
   COLUMN: {showIcon: true, iconSize: ICON_SIZES.L, showName: true, showDescription: false, namePosition: 'BELOW', hoverEffect: 'NONE'},
 };
@@ -91,12 +94,10 @@ const WHITE = '#FFFFFF';
 const BLACK = '#000000';
 const MIN_ICON_CONTRAST = 3;
 
-// The skin's @iconColorDefault
-const DEFAULT_ICON_COLOR = '#6B6B6B';
-
 // Read once: a theme change reloads the page
 let brandingIconColor = null;
 const skinIconColors = new WeakMap();
+const skinBackgroundColors = new WeakMap();
 
 /**
  * @param {string} layout a layout
@@ -229,15 +230,18 @@ export function getShape(look, ownColor) {
   const classes = [];
   if (look.style === 'FILLED' && color) {
     classes.push('look-filled');
-    const [from, to] = getGradient(color);
+    const [from, to] = getGradient(color, look.backgroundColor);
     style['--look-from'] = from;
     style['--look-to'] = to;
   } else if (look.style === 'TINT' && solidColor) {
     classes.push('look-tint');
     style['--look-color'] = solidColor;
   } else if (look.style === 'OUTLINE') {
+    // Without a color, the skin's border color
     classes.push('look-outline');
-    style['--look-color'] = solidColor || 'var(--allPagesBorderColor, #E1E8EE)';
+    if (solidColor) {
+      style['--look-color'] = solidColor;
+    }
   } else if (look.style !== 'FILLED' || look.layout !== 'CARDS') {
     classes.push('look-none');
   }
@@ -259,8 +263,9 @@ export function getIconColor(look, ownColor, skinIconColor) {
     return getSolidColor(color);
   }
   // A light fill keeps the skin's icon color while it shows enough
-  const readableColor = getReadableColor(color);
-  return readableColor === BLACK && getContrast(skinIconColor, color) >= MIN_ICON_CONTRAST ? skinIconColor : readableColor;
+  const readableColor = getReadableColor(color, look.backgroundColor);
+  return readableColor === BLACK && isHexColor(skinIconColor)
+         && contrastRatio(skinIconColor, composite(color, look.backgroundColor)) >= MIN_ICON_CONTRAST ? skinIconColor : readableColor;
 }
 
 /**
@@ -269,7 +274,7 @@ export function getIconColor(look, ownColor, skinIconColor) {
  * @returns {string} the color of a name written over the item's fill, null elsewhere: the page's own stays
  */
 export function getNameColor(look, ownColor) {
-  return look.style === 'FILLED' && look.layout !== 'COLUMN' ? getReadableColor(getItemColor(look, ownColor)) : null;
+  return look.style === 'FILLED' && look.layout !== 'COLUMN' ? getReadableColor(getItemColor(look, ownColor), look.backgroundColor) : null;
 }
 
 /**
@@ -303,38 +308,59 @@ export function getSkinIconColor(appElement) {
   return skinIconColors.get(container);
 }
 
+// The color a translucent fill shows over: the first background behind the application, white when none is set
+export function getSkinBackgroundColor(appElement) {
+  const container = appElement?.parentElement || document.body;
+  if (!skinBackgroundColors.has(container)) {
+    let element = container;
+    let color = null;
+    while (element && !color) {
+      color = toHexColor(window.getComputedStyle(element).backgroundColor, true);
+      element = element.parentElement;
+    }
+    skinBackgroundColors.set(container, color || WHITE);
+  }
+  return skinBackgroundColors.get(container);
+}
+
+// null when the computed color can't be read: the page's own color then stays
 function readColor(setColor, container = document.body) {
   const probe = document.createElement('span');
   setColor(probe);
   container.appendChild(probe);
-  const channels = /^rgba?\((\d+), (\d+), (\d+)/.exec(window.getComputedStyle(probe).color);
+  const color = toHexColor(window.getComputedStyle(probe).color);
   probe.remove();
-  return channels
-    ? `#${channels.slice(1, 4).map(channel => Number(channel).toString(16).padStart(2, '0')).join('').toUpperCase()}`
-    : DEFAULT_ICON_COLOR;
+  return color;
 }
 
-// White or black, whichever contrasts more with the fill, null with none or one that lets more than half of the page through
-function getReadableColor(fill) {
+// The #RRGGBB form of a computed rgb() or rgba() color, null for another, or for a transparent one when asked
+function toHexColor(computedColor, skipTransparent) {
+  const channels = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(computedColor || '');
+  if (!channels || skipTransparent && typeof channels[4] === 'string' && Number(channels[4]) === 0) {
+    return null;
+  }
+  return `#${channels.slice(1, 4).map(channel => Number(channel).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+
+// White or black, whichever contrasts more with the fill over its background, null with none or one that lets more
+// than half of the page through
+function getReadableColor(fill, background) {
   const rgba = parseColor(fill);
   if (!rgba || rgba[3] < 0.5) {
     return null;
   }
-  return getContrast(WHITE, fill) >= getContrast(BLACK, fill) ? WHITE : BLACK;
+  const shown = composite(fill, background);
+  return contrastRatio(WHITE, shown) >= contrastRatio(BLACK, shown) ? WHITE : BLACK;
 }
 
-function getContrast(color, otherColor) {
-  const luminances = [getLuminance(color), getLuminance(otherColor)];
-  return (Math.max(...luminances) + 0.05) / (Math.min(...luminances) + 0.05);
-}
-
-// The WCAG relative luminance of a color, laid over white when translucent
-function getLuminance(color) {
-  const rgba = parseColor(color);
-  return rgba.slice(0, 3)
-    .map(channel => (channel * rgba[3] + 255 * (1 - rgba[3])) / 255)
-    .map(channel => (channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)))
-    .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+// The opaque color a fill shows over a background, white when it has none
+function composite(fill, background) {
+  const rgba = parseColor(fill);
+  const under = parseColor(isHexColor(background) ? opaqueColor(background) : WHITE);
+  return `#${rgba.slice(0, 3)
+    .map((channel, index) => Math.round(channel * rgba[3] + under[index] * (1 - rgba[3])).toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()}`;
 }
 
 // The channels of a #RRGGBB or #RRGGBBAA color, null for another
@@ -345,9 +371,9 @@ function parseColor(color) {
 
 // Shaded away from the icon's color only: the icon contrasts with every part at least as much as with the color itself.
 // Flat when mostly transparent, the icon keeping the page's color
-function getGradient(color) {
+function getGradient(color, background) {
   const rgba = parseColor(color);
-  const readableColor = getReadableColor(color);
+  const readableColor = getReadableColor(color, background);
   return [
     readableColor === BLACK ? mixColor(rgba, 255) : color,
     readableColor === WHITE ? mixColor(rgba, 0) : color,
