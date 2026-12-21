@@ -51,6 +51,7 @@ import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.attachment.AttachmentService;
 import org.exoplatform.social.attachment.model.*;
 import org.exoplatform.social.common.Utils;
+import org.exoplatform.social.core.attachment.util.AttachmentImagePropertiesUtils;
 import org.exoplatform.social.rest.api.RestUtils;
 import org.exoplatform.social.service.rest.api.VersionResources;
 
@@ -194,6 +195,12 @@ public class AttachmentRest implements ResourceContainer {
                 attachmentResource,
                 e);
       return Response.status(Status.NOT_FOUND).entity(ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE).type(MediaType.TEXT_PLAIN).build();
+    } catch (IllegalArgumentException e) {
+      if (!isImagePropertyRefusal(e)) {
+        throw e;
+      }
+      LOG.debug("Invalid image property in the attachments update of user {} {}", currentUserIdentityId, attachmentResource, e);
+      return imagePropertyRefusalResponse(e);
     }
   }
 
@@ -400,6 +407,12 @@ public class AttachmentRest implements ResourceContainer {
       return Response.status(Status.CREATED).entity(attachmentDetail).build();
     } catch (IllegalAccessException e) {
       return Response.status(Status.UNAUTHORIZED).build();
+    } catch (IllegalArgumentException e) {
+      if (!isImagePropertyRefusal(e)) {
+        return Response.status(Status.INTERNAL_SERVER_ERROR).build();
+      }
+      LOG.debug("Invalid image property in the attachment creation {}", attachmentResource, e);
+      return imagePropertyRefusalResponse(e);
     } catch (Exception e) {
       return Response.status(Status.INTERNAL_SERVER_ERROR).build();
     }
@@ -532,6 +545,20 @@ public class AttachmentRest implements ResourceContainer {
         }
       }
     };
+  }
+
+  /**
+   * @param e a refusal
+   * @return whether it refuses an image property, whose message is one of
+   *         {@link AttachmentImagePropertiesUtils}'s message codes: any other
+   *         refusal is left to the endpoint's own handling
+   */
+  private boolean isImagePropertyRefusal(IllegalArgumentException e) {
+    return StringUtils.startsWith(e.getMessage(), AttachmentImagePropertiesUtils.MESSAGE_PREFIX);
+  }
+
+  private Response imagePropertyRefusalResponse(IllegalArgumentException e) {
+    return Response.status(Status.BAD_REQUEST).entity(e.getMessage()).type(MediaType.TEXT_PLAIN).build();
   }
 
 }

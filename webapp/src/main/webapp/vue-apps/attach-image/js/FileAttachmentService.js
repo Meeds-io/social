@@ -29,7 +29,12 @@ export function saveAttachments(attachmentResource) {
     if (resp?.ok) {
       return resp.json();
     } else {
-      throw new Error(`Error updating attachments, response code = ${resp.status}`);
+      return resp.text().catch(() => '').then(text => {
+        const error = new Error(`Error updating attachments, response code = ${resp.status}`);
+        // The message code of a refused value, which the caller shows through its label
+        error.code = resp.status === 400 && /^attachment\.[\w.]+$/.test(text) && text || null;
+        throw error;
+      });
     }
   });
 }

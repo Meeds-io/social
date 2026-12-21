@@ -28,6 +28,8 @@
     :back-icon="backIcon"
     :use-format="useFormat"
     :custom-format="!useFormat"
+    :device-formats="deviceFormats"
+    :use-frame="useFrame"
     :link="!noLink"
     alt
     @apply="forwardUpdate" />
@@ -47,6 +49,15 @@ export default {
       default: false,
     },
     useFormat: {
+      type: Boolean,
+      default: false,
+    },
+    // Device formats and their orientation, for the hosts that render them: Image, Tabs and Slideshow
+    deviceFormats: {
+      type: Boolean,
+      default: false,
+    },
+    useFrame: {
       type: Boolean,
       default: false,
     },

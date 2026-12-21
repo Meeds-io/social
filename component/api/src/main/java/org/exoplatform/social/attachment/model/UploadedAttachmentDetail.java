@@ -40,13 +40,34 @@ public class UploadedAttachmentDetail implements Cloneable {
 
   private String         linkTarget;
 
+  /** {@code horizontal} or {@code vertical}, for a device format */
+  private String         orientation;
+
+  private ImageFrame     frame;
+
+  public UploadedAttachmentDetail(String id,
+                                  UploadResource uploadedResource,
+                                  String altText,
+                                  String format,
+                                  String linkUrl,
+                                  String linkTarget) {
+    this(id, uploadedResource, altText, format, linkUrl, linkTarget, null, null);
+  }
+
   public UploadedAttachmentDetail(UploadResource uploadedResource) {
     this.uploadedResource = uploadedResource;
   }
 
   @Override
   public UploadedAttachmentDetail clone() { // NOSONAR
-    return new UploadedAttachmentDetail(id, uploadedResource, altText, format, linkUrl, linkTarget);
+    return new UploadedAttachmentDetail(id,
+                                        uploadedResource,
+                                        altText,
+                                        format,
+                                        linkUrl,
+                                        linkTarget,
+                                        orientation,
+                                        frame == null ? null : frame.clone());
   }
 
 }
