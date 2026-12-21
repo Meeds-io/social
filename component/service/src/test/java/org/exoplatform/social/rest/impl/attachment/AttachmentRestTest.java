@@ -191,6 +191,56 @@ public class AttachmentRestTest {
     }
   }
 
+  /**
+   * The object's attachment plugin decides a deletion as it decides a save:
+   * an administrator, whom the endpoint admits, deletes no attachment of an
+   * object the plugin lets them write nothing of
+   */
+  @Test
+  public void testDeleteAttachmentIsRefusedWhereTheObjectsPluginRefusesTheWrite() throws Exception {
+    Identity identity = ConversationState.getCurrent().getIdentity();
+    when(attachmentService.getAttachment(OBJECT_TYPE, OBJECT_ID, "5")).thenReturn(new ObjectAttachmentDetail());
+    when(attachmentService.hasEditPermission(identity, OBJECT_TYPE, OBJECT_ID)).thenReturn(false);
+    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
+      restUtils.when(RestUtils::getCurrentUserAclIdentity).thenReturn(identity);
+
+      Response response = attachmentRest.deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
+
+      assertEquals(403, response.getStatus());
+      verify(attachmentService, never()).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
+    }
+  }
+
+  @Test
+  public void testDeleteAttachmentDeletesWhereTheObjectsPluginAdmitsTheWrite() throws Exception {
+    Identity identity = ConversationState.getCurrent().getIdentity();
+    when(attachmentService.getAttachment(OBJECT_TYPE, OBJECT_ID, "5")).thenReturn(new ObjectAttachmentDetail());
+    when(attachmentService.hasEditPermission(identity, OBJECT_TYPE, OBJECT_ID)).thenReturn(true);
+    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
+      restUtils.when(RestUtils::getCurrentUserAclIdentity).thenReturn(identity);
+
+      Response response = attachmentRest.deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
+
+      assertEquals(204, response.getStatus());
+      verify(attachmentService).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
+    }
+  }
+
+  @Test
+  public void testDeleteAttachmentOfAnObjectThatIsGoneOrOfNoAttachmentDeletesNothing() throws Exception {
+    Identity identity = ConversationState.getCurrent().getIdentity();
+    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
+      restUtils.when(RestUtils::getCurrentUserAclIdentity).thenReturn(identity);
+
+      assertEquals(404, attachmentRest.deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5").getStatus());
+
+      when(attachmentService.getAttachment(OBJECT_TYPE, OBJECT_ID, "5")).thenReturn(new ObjectAttachmentDetail());
+      when(attachmentService.hasEditPermission(identity, OBJECT_TYPE, OBJECT_ID)).thenThrow(new ObjectNotFoundException("gone"));
+      assertEquals(404, attachmentRest.deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5").getStatus());
+      verify(attachmentService, never()).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
+    }
+  }
+
   private FileAttachmentResourceList newAttachmentList() {
     FileAttachmentResourceList attachmentList = new FileAttachmentResourceList();
     attachmentList.setObjectType(OBJECT_TYPE);

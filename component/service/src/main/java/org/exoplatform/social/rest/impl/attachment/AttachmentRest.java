@@ -426,6 +426,7 @@ public class AttachmentRest implements ResourceContainer {
   @ApiResponses(value = { 
           @ApiResponse(responseCode = "204", description = "Request fulfilled"),
           @ApiResponse(responseCode = "400", description = "Invalid query input"),
+          @ApiResponse(responseCode = "403", description = "The object's attachments are not the user's to change"),
           @ApiResponse(responseCode = "404", description = "Object not found"),
           @ApiResponse(responseCode = "500", description = "Internal server error")})
   public Response deleteAttachment(@Parameter(description = "attachment object type") @PathParam("objectType") String objectType, 
@@ -444,6 +445,16 @@ public class AttachmentRest implements ResourceContainer {
     ObjectAttachmentDetail objectAttachmentDetail = attachmentService.getAttachment(objectType, objectId, fileId);
     if (objectAttachmentDetail == null) {
       return Response.status(Status.NOT_FOUND).entity("attachment not found").build();
+    }
+    try {
+      // The object's own rule decides, as for a save: an administrator deletes
+      // no attachment of an object its attachment plugin lets no one write
+      if (!attachmentService.hasEditPermission(RestUtils.getCurrentUserAclIdentity(), objectType, objectId)) {
+        return Response.status(Status.FORBIDDEN).entity(ATTACHMENT_UNAUTHORIZED_ACCESS_MESSAGE).type(MediaType.TEXT_PLAIN).build();
+      }
+    } catch (ObjectNotFoundException e) {
+      LOG.debug("Object {}/{} not found while deleting its attachment {}", objectType, objectId, fileId, e);
+      return Response.status(Status.NOT_FOUND).entity(ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE).type(MediaType.TEXT_PLAIN).build();
     }
     try {
       attachmentService.deleteAttachment(objectType, objectId, fileId);
