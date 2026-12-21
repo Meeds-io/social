@@ -24,7 +24,7 @@
     ref="menu"
     v-model="showMenu"
     rounded
-    :content-class="`topBar-navigation-drop-menu${$root.settings.configured ? ' topbar-menu-configured-drop' : ''}`"
+    :content-class="`topBar-navigation-drop-menu${$root.settings.configured ? ' white topbar-menu-configured-drop' : ''}`"
     :left="$vuetify.rtl"
     :open-on-hover="isOpenedOnHover && opensOnHover"
     :max-height="menuMaxHeight"

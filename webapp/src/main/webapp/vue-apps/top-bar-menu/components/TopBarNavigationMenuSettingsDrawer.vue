@@ -188,7 +188,7 @@ export default {
       }));
     },
     // The switch's input keeps the checked state it rendered with once clicked: it is set again when the click is over,
-    // so a screen reader announces the new state (ui-ux.md, stale native checked)
+    // so a screen reader announces the new state
     resyncChecked(id, value) {
       window.setTimeout(() => {
         const input = document.getElementById(id);

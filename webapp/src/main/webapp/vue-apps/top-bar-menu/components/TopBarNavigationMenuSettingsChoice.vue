@@ -66,7 +66,7 @@ export default {
   },
   methods: {
     // The radios' inputs keep the checked state they rendered with once clicked: it is set again when the click is
-    // over, so a screen reader announces the new state (ui-ux.md, stale native checked)
+    // over, so a screen reader announces the new state
     change(value) {
       this.$emit('input', value);
       window.setTimeout(() => {

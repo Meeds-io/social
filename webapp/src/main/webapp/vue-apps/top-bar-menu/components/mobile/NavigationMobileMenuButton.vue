@@ -39,6 +39,7 @@
       <nav
         id="topBarMenuMobileDialog"
         :aria-label="$t('topBar.navigation.label.menu')"
+        data-display-mode="light"
         class="white fill-height">
         <div class="d-flex justify-end pa-2">
           <v-btn

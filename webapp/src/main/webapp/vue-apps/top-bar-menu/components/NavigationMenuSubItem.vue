@@ -65,7 +65,7 @@
         ref="menu"
         v-model="showMenu"
         rounded
-        :content-class="`topBar-navigation-drop-menu topBar-navigation-drop-sub-menu${$root.settings.configured ? ' topbar-menu-configured-drop' : ''}`"
+        :content-class="`topBar-navigation-drop-menu topBar-navigation-drop-sub-menu${$root.settings.configured ? ' white topbar-menu-configured-drop' : ''}`"
         :position-x="positionX"
         :position-y="positionY"
         transition="slide-x-reverse-transition"

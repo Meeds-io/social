@@ -138,10 +138,9 @@
   }
 }
 
-// An open submenu is always light; a hovered entry takes the selected color, its icon too, and shows an arrow
+// An open submenu is always light: it is a white menu, kept white in every display mode and whatever the Drawers & Popup
+// colours. A hovered entry takes the selected color, its icon too, and shows an arrow
 .topbar-menu-configured-drop {
-  background-color: @white;
-
   .v-list-item:hover {
     background-color: ~"color-mix(in srgb, var(--topbarMenuSelectedColor, @{primaryColor}) 10%, transparent)";
 
