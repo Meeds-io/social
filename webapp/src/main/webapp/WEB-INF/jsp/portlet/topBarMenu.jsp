@@ -58,8 +58,9 @@
       - applies the bar's options on scroll and at the top to its section before the page shows, as the menu applies them;
       - for a transparent bar, which lies over the first section, sets the bar section's height for the section after it to
         start that much higher, measured again after each layout of the bar's section, before it is painted.
-      It holds no template literal, whose placeholders the JSP engine would evaluate as expressions, and no line comment:
-      the layout editors run it again with its line breaks removed, and a line comment would then end the script --%>
+      It holds no template literal, whose placeholders the JSP engine would evaluate as expressions. The layout editors run
+      it again with its line breaks removed: it holds no line comment, which would then end the script, and every statement
+      ends with a semicolon --%>
     <script type="text/javascript">
       if (!window.topBarMenuLoaded) {
         window.topBarMenuLoaded = true;
