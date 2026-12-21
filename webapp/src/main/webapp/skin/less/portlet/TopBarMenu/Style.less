@@ -94,6 +94,93 @@
   }
 }
 
+// The display options of the menu, set in the site layout editor: none of these rules applies while none is set
+#topBarMenu.topbar-menu-configured {
+  .topbar-navigation-tabs .v-tab {
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  &.topbar-menu-align-left, &.topbar-menu-align-right {
+    .topbar-navigation-tabs .v-tab {
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+    }
+  }
+  &.topbar-menu-align-left .topbar-navigation-tabs .v-slide-group__content {
+    justify-content: flex-start;
+  }
+  &.topbar-menu-align-right .topbar-navigation-tabs .v-slide-group__content {
+    justify-content: flex-end;
+  }
+
+  &.topbar-menu-selected-line .topbar-navigation-tabs .v-tabs-slider {
+    background-color: ~"var(--topbarMenuSelectedColor, @{primaryColor})";
+  }
+  &.topbar-menu-selected-background, &.topbar-menu-selected-text {
+    .topbar-navigation-tabs .v-tabs-slider-wrapper {
+      display: none;
+    }
+  }
+  &.topbar-menu-selected-background .topbar-navigation-tabs .v-tab--active {
+    background-color: ~"var(--topbarMenuSelectedColor, @{primaryColor})";
+    color: @white !important;
+    border-radius: 6px;
+    height: auto;
+    margin-top: 12px;
+    margin-bottom: 12px;
+
+    .v-icon {
+      color: @white !important;
+    }
+  }
+  &.topbar-menu-selected-text .topbar-navigation-tabs .v-tab--active {
+    color: ~"var(--topbarMenuSelectedColor, @{primaryColor})" !important;
+  }
+}
+
+// An open submenu is always light: it is a white menu, kept white in every display mode and whatever the Drawers & Popup
+// colours. A hovered entry takes the selected color, its icon too, and shows an arrow
+.topbar-menu-configured-drop {
+  .v-list-item:hover {
+    background-color: ~"color-mix(in srgb, var(--topbarMenuSelectedColor, @{primaryColor}) 10%, transparent)";
+
+    .topbar-menu-entry-icon {
+      color: ~"var(--topbarMenuSelectedColor, @{primaryColor})" !important;
+    }
+    .topbar-menu-entry-arrow {
+      visibility: visible;
+    }
+  }
+
+  .topbar-menu-entry-arrow {
+    visibility: hidden;
+    color: ~"var(--topbarMenuSelectedColor, @{primaryColor})" !important;
+  }
+
+  .topbar-menu-entry-description {
+    font-weight: normal;
+  }
+}
+
+.topbar-menu-group-title {
+  cursor: default;
+}
+
+.topbar-menu-settings-button {
+  top: 0;
+  right: 0 ~'; /** orientation=lt */ ';
+  left: 0 ~'; /** orientation=rt */ ';
+}
+
+.topbar-menu-mobile-dialog {
+  .topbar-menu-mobile-list, .topbar-menu-mobile-list ul {
+    list-style: none;
+  }
+  .topbar-menu-mobile-link {
+    text-decoration: none;
+  }
+}
+
 .topBar-navigation-bottom-drop-menu {
   // The mobile menu bar is 57px high: the sheet overlaps its top pixel, so no strip of page shows between them
   margin-bottom: 56px !important;
