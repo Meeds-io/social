@@ -170,7 +170,7 @@ public class SearchFieldSettingsTest {
   @Test
   public void shouldRefuseInTheDrawerWhatTheChecksRefuse() {
     SearchFieldSettings stored = SearchFieldSettings.parse(null);
-    assertEquals(SearchFieldSettings.PLACEHOLDER,
+    assertEquals(SearchFieldSettings.PLACEHOLDER_FIELD,
                  assertThrows(IllegalArgumentException.class,
                               () -> submit("{\"placeholder\": {\"en\": \"%s\"}}".formatted(StringUtils.repeat('a', 256)))).getMessage());
     assertEquals(SearchFieldSettings.CONTENT_TYPES,
@@ -184,7 +184,7 @@ public class SearchFieldSettingsTest {
 
   private void assertPlaceholderRefused(SearchFieldSettings stored, Map<String, String> placeholder) {
     SearchFieldSettings settings = new SearchFieldSettings(List.of(), List.of(), placeholder, true, false);
-    assertEquals(SearchFieldSettings.PLACEHOLDER,
+    assertEquals(SearchFieldSettings.PLACEHOLDER_FIELD,
                  assertThrows(IllegalArgumentException.class,
                               () -> settings.check(stored, ENABLED_TYPES, LANGUAGES, "en")).getMessage());
   }

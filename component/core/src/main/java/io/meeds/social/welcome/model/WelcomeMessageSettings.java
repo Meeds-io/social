@@ -38,9 +38,9 @@ public class WelcomeMessageSettings {
 
   public static final int              DEFAULT_MOBILE_AVATAR_SIZE  = 40;
 
-  public static final String           DESKTOP                     = "desktop";
+  public static final String           DESKTOP_FIELD               = "desktop";
 
-  public static final String           MOBILE                      = "mobile";
+  public static final String           MOBILE_FIELD                = "mobile";
 
   /** Whether each user can hide the message for themselves */
   private Boolean                      allowHiding;
@@ -115,7 +115,7 @@ public class WelcomeMessageSettings {
     try {
       written.check(stored, !normalized.equals(stored), mobile, platformLanguages, defaultLanguage);
     } catch (IllegalArgumentException e) {
-      throw new IllegalArgumentException((mobile ? MOBILE : DESKTOP) + "." + e.getMessage(), e);
+      throw new IllegalArgumentException((mobile ? MOBILE_FIELD : DESKTOP_FIELD) + "." + e.getMessage(), e);
     }
   }
 

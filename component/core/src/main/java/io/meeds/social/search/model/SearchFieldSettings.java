@@ -49,7 +49,7 @@ public class SearchFieldSettings {
 
   public static final String  CONTENT_TYPES          = "contentTypes";
 
-  public static final String  PLACEHOLDER            = "placeholder";
+  public static final String  PLACEHOLDER_FIELD      = "placeholder";
 
   private static final String CONTENT_TYPE_PATTERN   = "[\\w.-]{1,100}";
 
@@ -116,7 +116,7 @@ public class SearchFieldSettings {
    * @param platformLanguages the platform's language tags
    * @param defaultLanguage the platform's default language tag
    * @throws IllegalArgumentException naming the refused setting,
-   *           {@link #CONTENT_TYPES} or {@link #PLACEHOLDER}
+   *           {@link #CONTENT_TYPES} or {@link #PLACEHOLDER_FIELD}
    */
   public void check(SearchFieldSettings stored,
                     Collection<String> enabledContentTypes,
@@ -132,7 +132,7 @@ public class SearchFieldSettings {
     if (!Objects.equals(written, stored.getPlaceholder())
         && (!SettingsTranslationUtils.isValid(placeholder, stored.getPlaceholder(), MAX_PLACEHOLDER_LENGTH, platformLanguages)
             || written != null && !written.containsKey(defaultLanguage))) {
-      throw new IllegalArgumentException(PLACEHOLDER);
+      throw new IllegalArgumentException(PLACEHOLDER_FIELD);
     }
   }
 

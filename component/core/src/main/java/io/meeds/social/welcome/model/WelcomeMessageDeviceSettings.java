@@ -71,13 +71,13 @@ public class WelcomeMessageDeviceSettings {
 
   public static final String       AVATAR_POSITION        = "avatarPosition";
 
-  public static final String       TEXT                   = "text";
+  public static final String       TEXT_FIELD             = "text";
 
   public static final String       CUSTOM_TEXT            = "customText";
 
-  public static final String       SUBTITLE               = "subtitle";
+  public static final String       SUBTITLE_FIELD         = "subtitle";
 
-  public static final String       ALIGNMENT              = "alignment";
+  public static final String       ALIGNMENT_FIELD        = "alignment";
 
   private static final Set<String> TEXTS                  = Set.of(DEFAULT_TEXT, "hi", "welcome", CUSTOM);
 
@@ -168,12 +168,12 @@ public class WelcomeMessageDeviceSettings {
     } else if (avatarPosition != null && !StringUtils.equalsAny(avatarPosition, AVATAR_ABOVE, AVATAR_BEFORE)) {
       throw new IllegalArgumentException(AVATAR_POSITION);
     } else if (text != null && !TEXTS.contains(text)) {
-      throw new IllegalArgumentException(TEXT);
+      throw new IllegalArgumentException(TEXT_FIELD);
     } else if (alignment != null && !StringUtils.equalsAny(alignment, ALIGNMENT_LEFT, ALIGNMENT_CENTER, ALIGNMENT_RIGHT)) {
-      throw new IllegalArgumentException(ALIGNMENT);
+      throw new IllegalArgumentException(ALIGNMENT_FIELD);
     }
     checkTranslations(customText, stored.customText, MAX_CUSTOM_TEXT_LENGTH, platformLanguages, CUSTOM_TEXT);
-    checkTranslations(subtitle, stored.subtitle, MAX_SUBTITLE_LENGTH, platformLanguages, SUBTITLE);
+    checkTranslations(subtitle, stored.subtitle, MAX_SUBTITLE_LENGTH, platformLanguages, SUBTITLE_FIELD);
     // The text in the default language is the one shown when a translation is missing
     if (changed && !Boolean.FALSE.equals(showText) && CUSTOM.equals(text)
         && !normalizeTranslations(customText, MAX_CUSTOM_TEXT_LENGTH).containsKey(defaultLanguage)) {
