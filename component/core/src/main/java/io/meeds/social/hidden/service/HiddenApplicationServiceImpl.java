@@ -247,11 +247,17 @@ public class HiddenApplicationServiceImpl implements HiddenApplicationService {
     // a site for instance: its plugin answers for it
     if (StringUtils.isNotBlank(application.getPageReference())) {
       Page page = layoutService.getPage(PageKey.parse(application.getPageReference()));
-      // A setting outlives the window an editor removed from its page: the
-      // choice goes with the window, which shows again if it is put back
-      if (page == null || !PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, name)) {
+      // A setting outlives the window an editor removed from its own page: the
+      // choice goes with the window, which shows again if it is put back. A
+      // window whose preferences cannot be read fails the listing, its choice kept
+      boolean onPage = page != null && PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, name, true);
+      if (!onPage && application.isOwnPage()) {
         settingService.remove(Context.USER.id(identity.getUserId()), HIDDEN_APPLICATIONS_SCOPE, key);
         return null;
+      } else if (!onPage) {
+        // The reference may name another page than the window's: none is listed
+        application.setPageReference(null);
+        return application;
       }
       application.setPageTitle(page.getTitle());
       application.setSiteLabel(getSiteLabel(application.getPageReference(), language));

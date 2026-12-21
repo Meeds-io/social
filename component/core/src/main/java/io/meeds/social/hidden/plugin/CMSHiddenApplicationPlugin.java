@@ -92,11 +92,14 @@ public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlu
       // Its setting outlives a window removed from the layout it records
       return null;
     }
-    return new HiddenApplication(getApplicationType(),
-                                 name,
-                                 getTitle(language),
-                                 isLayoutWindow(setting) ? null : setting.getPageReference(),
-                                 hiddenApplicationService.isHideAllowed(getApplicationType(), name));
+    HiddenApplication application = new HiddenApplication(getApplicationType(),
+                                                          name,
+                                                          getTitle(language),
+                                                          isLayoutWindow(setting) ? null : setting.getPageReference(),
+                                                          hiddenApplicationService.isHideAllowed(getApplicationType(), name));
+    // A page window records the page it is put on
+    application.setOwnPage(true);
+    return application;
   }
 
   @Override
@@ -150,7 +153,7 @@ public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlu
   }
 
   private Portlet findWindow(ModelObject layout, CMSSetting setting) {
-    return layout == null ? null : PageContentBlockUtils.findWidgetPreferences(layoutService, layout, setting.getName());
+    return layout == null ? null : PageContentBlockUtils.findWidgetPreferences(layoutService, layout, setting.getName(), true);
   }
 
   /** The site whose layout holds a site-layout window: its setting records a page of that site */

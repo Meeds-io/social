@@ -118,14 +118,14 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     // Kept by name, whatever the settings carry
     when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true, true, false);
     try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
-      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(preferences(ALLOWED));
-      assertEquals(new HiddenApplication(TYPE, NAME, "Message de bienvenue", "portal::dw::home", true),
+      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME, true)).thenReturn(preferences(ALLOWED));
+      assertEquals(onOwnPage(new HiddenApplication(TYPE, NAME, "Message de bienvenue", "portal::dw::home", true)),
                    plugin.getApplication(NAME, "pt_BR"));
       assertNull(plugin.getApplication(NAME, "de").getTitle());
 
       assertFalse(plugin.getApplication(NAME, "en").isAllowHide());
       // The window removed from its page is no longer one
-      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(null);
+      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME, true)).thenReturn(null);
       assertNull(plugin.getApplication(NAME, "en"));
     }
   }
@@ -141,7 +141,7 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
 
     try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
-      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, site.getPortalLayout(), NAME))
+      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, site.getPortalLayout(), NAME, true))
             .thenReturn(preferences(ALLOWED));
       HiddenApplication application = plugin.getApplication(NAME, "en");
       assertNull("It is on every page of the site", application.getPageReference());
@@ -185,7 +185,7 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
 
     try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
-      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, hrLayout, NAME)).thenReturn(preferences(ALLOWED));
+      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, hrLayout, NAME, true)).thenReturn(preferences(ALLOWED));
       HiddenApplication application = plugin.getApplication(NAME, "en");
       assertNull(application.getPageReference());
       assertTrue("Found in the shared layout of a displayed site", application.isAllowHide());
@@ -235,6 +235,12 @@ public class WelcomeMessageHiddenApplicationPluginTest {
     layout.setId(name);
     site.setPortalLayout(layout);
     return site;
+  }
+
+
+  private static HiddenApplication onOwnPage(HiddenApplication application) {
+    application.setOwnPage(true);
+    return application;
   }
 
 }

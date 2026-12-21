@@ -95,16 +95,22 @@ public class SearchFieldHiddenApplicationPluginTest {
     when(layoutService.getPage(PageKey.parse("portal::dw::home"))).thenReturn(page);
     Portlet preferences = new Portlet();
     try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
-      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME)).thenReturn(preferences);
+      blocks.when(() -> PageContentBlockUtils.findWidgetPreferences(layoutService, page, NAME, true)).thenReturn(preferences);
 
       // Read as the render reads it, by name, whatever the settings still carry
       preferences.setValue("settings", "{\"allowHiding\": false}");
       when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true, false);
-      assertEquals(new HiddenApplication(TYPE, NAME, "Recherche", "portal::dw::home", true), plugin.getApplication(NAME, "fr"));
+      assertEquals(onOwnPage(new HiddenApplication(TYPE, NAME, "Recherche", "portal::dw::home", true)), plugin.getApplication(NAME, "fr"));
       preferences.setValue("settings", "{\"allowHiding\": true}");
       assertEquals(false, plugin.getApplication(NAME, "fr").isAllowHide());
     }
     assertNull(plugin.getApplication("other", "fr"));
+  }
+
+
+  private static HiddenApplication onOwnPage(HiddenApplication application) {
+    application.setOwnPage(true);
+    return application;
   }
 
 }

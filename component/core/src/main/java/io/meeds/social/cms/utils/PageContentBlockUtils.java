@@ -19,14 +19,19 @@
 package io.meeds.social.cms.utils;
 
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.Container;
 import org.exoplatform.portal.config.model.ModelObject;
+import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.config.model.TransientApplicationState;
+import org.exoplatform.portal.mop.SiteKey;
+import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.services.log.ExoLogger;
@@ -99,7 +104,19 @@ public class PageContentBlockUtils {
    * @return whether a widget currently present on the page carries that setting name
    */
   public static boolean hasWidgetWithSettingName(LayoutService layoutService, ModelObject node, String settingName) {
-    return findWidgetPreferences(layoutService, node, settingName) != null;
+    return hasWidgetWithSettingName(layoutService, node, settingName, false);
+  }
+
+  /**
+   * @param  strict whether a widget whose preferences cannot be read fails the
+   *                search with an {@link IllegalStateException}, instead of
+   *                counting as not carrying the setting name
+   */
+  public static boolean hasWidgetWithSettingName(LayoutService layoutService,
+                                                 ModelObject node,
+                                                 String settingName,
+                                                 boolean strict) {
+    return findWidgetPreferences(layoutService, node, settingName, strict) != null;
   }
 
   /**
@@ -110,12 +127,64 @@ public class PageContentBlockUtils {
    *         null when none does
    */
   public static Portlet findWidgetPreferences(LayoutService layoutService, ModelObject node, String settingName) {
+    return findWidgetPreferences(layoutService, node, settingName, false);
+  }
+
+  /**
+   * Where a window listed in Hidden content is, for a plugin whose setting
+   * records one page while the window may be in a site's layout
+   *
+   * @param  layoutService used to load the layouts and the widgets' preferences
+   * @param  pageReference the page the window's setting records
+   * @param  metaPortal    the meta portal, whose layout shows on the other sites
+   * @param  settingName   the window's setting name
+   * @return               null when the window is in the layout of the page's
+   *                       site or of the meta portal, else the page reference:
+   *                       the window's own page, which the listing checks
+   * @throws IllegalStateException when a widget's preferences cannot be read,
+   *                                 so that no choice is dropped on a failed read
+   */
+  public static String getListedPageReference(LayoutService layoutService,
+                                              String pageReference,
+                                              String metaPortal,
+                                              String settingName) {
+    PageKey pageKey;
+    try {
+      pageKey = StringUtils.isBlank(pageReference) ? null : PageKey.parse(pageReference);
+    } catch (RuntimeException e) {
+      return pageReference;
+    }
+    if (pageKey == null) {
+      return pageReference;
+    }
+    Page page = layoutService.getPage(pageKey);
+    if (page != null && hasWidgetWithSettingName(layoutService, page, settingName, true)) {
+      return pageReference;
+    }
+    boolean inLayout = Stream.of(pageKey.getSite(), StringUtils.isBlank(metaPortal) ? null : SiteKey.portal(metaPortal))
+                             .filter(Objects::nonNull)
+                             .distinct()
+                             .map(layoutService::getPortalConfig)
+                             .filter(site -> site != null && site.getPortalLayout() != null)
+                             .anyMatch(site -> hasWidgetWithSettingName(layoutService, site.getPortalLayout(), settingName, true));
+    return inLayout ? null : pageReference;
+  }
+
+  /**
+   * @param  strict whether a widget whose preferences cannot be read fails the
+   *                search with an {@link IllegalStateException}, instead of
+   *                counting as not carrying the setting name
+   */
+  public static Portlet findWidgetPreferences(LayoutService layoutService,
+                                              ModelObject node,
+                                              String settingName,
+                                              boolean strict) {
     if (node instanceof Application application) {
-      Portlet preferences = readWidgetPreferences(layoutService, application);
+      Portlet preferences = readWidgetPreferences(layoutService, application, strict);
       return preferences != null && StringUtils.equals(preferences.getValue(WIDGET_SETTING_NAME_PREFERENCE), settingName) ? preferences : null;
     } else if (node instanceof Container container && container.getChildren() != null) {
       for (ModelObject child : container.getChildren()) {
-        Portlet preferences = findWidgetPreferences(layoutService, child, settingName);
+        Portlet preferences = findWidgetPreferences(layoutService, child, settingName, strict);
         if (preferences != null) {
           return preferences;
         }
@@ -125,11 +194,11 @@ public class PageContentBlockUtils {
   }
 
   private static String readWidgetSettingName(LayoutService layoutService, Application application) {
-    Portlet preferences = readWidgetPreferences(layoutService, application);
+    Portlet preferences = readWidgetPreferences(layoutService, application, false);
     return preferences == null ? null : preferences.getValue(WIDGET_SETTING_NAME_PREFERENCE);
   }
 
-  private static Portlet readWidgetPreferences(LayoutService layoutService, Application application) {
+  private static Portlet readWidgetPreferences(LayoutService layoutService, Application application, boolean strict) {
     try {
       // A configured layout, a shared layout's for instance, holds its preferences in the window itself
       if (application.getState() instanceof TransientApplicationState state) {
@@ -137,6 +206,9 @@ public class PageContentBlockUtils {
       }
       return layoutService.load(application.getState());
     } catch (Exception e) {
+      if (strict) {
+        throw new IllegalStateException("Cannot load preferences of application " + application.getStorageId(), e);
+      }
       LOG.debug("Cannot load preferences of application {}", application.getStorageId(), e);
       return null;
     }

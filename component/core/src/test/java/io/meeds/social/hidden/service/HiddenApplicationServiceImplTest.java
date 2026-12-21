@@ -227,6 +227,8 @@ public class HiddenApplicationServiceImplTest {
     settings.put(TYPE + ":notViewable", SettingValue.create("60"));
     settings.put(TYPE + ":deleted", SettingValue.create("70"));
     settings.put(TYPE + ":removedWindow", SettingValue.create("75"));
+    settings.put(TYPE + ":notOwnPage", SettingValue.create("76"));
+    settings.put(TYPE + ":unreadable", SettingValue.create("77"));
     settings.put("uninstalled:window", SettingValue.create("80"));
     when(settingService.getSettingsByContextAndScope(Context.USER.getName(),
                                                      USERNAME,
@@ -236,9 +238,12 @@ public class HiddenApplicationServiceImplTest {
     when(plugin.getApplication("second", "fr")).thenReturn(new HiddenApplication(TYPE, "second", "Second", PAGE_REFERENCE, true));
     when(plugin.getApplication("notAllowed", "fr")).thenReturn(new HiddenApplication(TYPE, "notAllowed", null, PAGE_REFERENCE, false));
     when(plugin.getApplication("noPage", "fr")).thenReturn(new HiddenApplication(TYPE, "noPage", null, null, true));
-    when(plugin.getApplication("deletedPage", "fr")).thenReturn(new HiddenApplication(TYPE, "deletedPage", null, "portal::dw::gone", true));
+    when(plugin.getApplication("deletedPage", "fr")).thenReturn(onOwnPage(new HiddenApplication(TYPE, "deletedPage", null, "portal::dw::gone", true)));
     when(plugin.getApplication("notViewable", "fr")).thenReturn(new HiddenApplication(TYPE, "notViewable", null, PAGE_REFERENCE, true));
-    when(plugin.getApplication("removedWindow", "fr")).thenReturn(new HiddenApplication(TYPE, "removedWindow", null, PAGE_REFERENCE, true));
+    when(plugin.getApplication("removedWindow", "fr")).thenReturn(onOwnPage(new HiddenApplication(TYPE, "removedWindow", null, PAGE_REFERENCE, true)));
+    // Recorded at its first display, the page of a window in a site layout does not hold it
+    when(plugin.getApplication("notOwnPage", "fr")).thenReturn(new HiddenApplication(TYPE, "notOwnPage", null, PAGE_REFERENCE, true));
+    when(plugin.getApplication("unreadable", "fr")).thenReturn(onOwnPage(new HiddenApplication(TYPE, "unreadable", null, PAGE_REFERENCE, true)));
     when(plugin.canView(anyString(), eq(identity))).thenAnswer(invocation -> !"notViewable".equals(invocation.getArgument(0)));
     Page page = new Page();
     page.setTitle("Overview");
@@ -251,15 +256,23 @@ public class HiddenApplicationServiceImplTest {
     List<HiddenApplication> hiddenApplications;
     try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
       // An editor removed the removedWindow window from its page, whose setting stays
-      blocks.when(() -> PageContentBlockUtils.hasWidgetWithSettingName(eq(layoutService), eq(page), anyString()))
-            .thenAnswer(invocation -> !"removedWindow".equals(invocation.getArgument(2)));
+      blocks.when(() -> PageContentBlockUtils.hasWidgetWithSettingName(eq(layoutService), eq(page), anyString(), eq(true)))
+            .thenAnswer(invocation -> {
+              String name = invocation.getArgument(2);
+              if ("unreadable".equals(name)) {
+                throw new IllegalStateException("Cannot load preferences");
+              }
+              return !"removedWindow".equals(name) && !"notOwnPage".equals(name);
+            });
       hiddenApplications = hiddenApplicationService.getHiddenApplications(USERNAME, "fr");
     }
 
     assertEquals("A window with no page reference, not on a page, is kept: its plugin answers for it",
-                 List.of("first", "second", "noPage"),
+                 List.of("first", "second", "noPage", "notOwnPage"),
                  hiddenApplications.stream().map(HiddenApplication::getName).toList());
     assertNull(hiddenApplications.get(2).getPageTitle());
+    assertNull("Not on the page its setting records, it is listed with no page", hiddenApplications.get(3).getPageReference());
+    assertNull(hiddenApplications.get(3).getPageTitle());
     HiddenApplication first = hiddenApplications.get(0);
     assertEquals(TYPE, first.getType());
     assertEquals("First", first.getTitle());
@@ -273,7 +286,15 @@ public class HiddenApplicationServiceImplTest {
     verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":notAllowed");
     verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, "uninstalled:window");
     verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":notViewable");
+    verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":notOwnPage");
+    // A failed read is not a removed window
+    verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":unreadable");
     verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":first");
+  }
+
+  private static HiddenApplication onOwnPage(HiddenApplication application) {
+    application.setOwnPage(true);
+    return application;
   }
 
   @Test
@@ -299,7 +320,7 @@ public class HiddenApplicationServiceImplTest {
     });
 
     try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
-      blocks.when(() -> PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, NAME)).thenReturn(true);
+      blocks.when(() -> PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, NAME, true)).thenReturn(true);
       assertEquals("A bundle key label is resolved through the site navigation bundle of the language",
                    "Espace de travail",
                    hiddenApplicationService.getHiddenApplications(USERNAME, "fr").get(0).getSiteLabel());

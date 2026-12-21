@@ -38,8 +38,12 @@ import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ApplicationState;
 import org.exoplatform.portal.config.model.Container;
 import org.exoplatform.portal.config.model.ModelObject;
+import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.config.model.PersistentApplicationState;
+import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.config.model.TransientApplicationState;
+import org.exoplatform.portal.mop.SiteKey;
+import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
 
@@ -73,6 +77,38 @@ public class PageContentBlockUtilsTest {
 
     assertSame(preferences, PageContentBlockUtils.findWidgetPreferences(layoutService, layout, "window"));
     assertEquals(Set.of("window"), PageContentBlockUtils.collectWidgetSettingNames(layoutService, layout));
+  }
+
+  /** A window in its site's layout or in the meta portal's is listed with no page; else its own page is checked */
+  @Test
+  public void shouldListAWindowWithItsPageUnlessALayoutHoldsIt() {
+    Page page = new Page();
+    page.setChildren(new ArrayList<>(List.of(window(new TransientApplicationState("content/Links", preferences("onPage"))))));
+    when(layoutService.getPage(PageKey.parse("portal::dw::home"))).thenReturn(page);
+    PortalConfig site = new PortalConfig();
+    site.setPortalLayout(layout(window(new TransientApplicationState("content/Links", preferences("inSiteLayout")))));
+    when(layoutService.getPortalConfig(SiteKey.portal("dw"))).thenReturn(site);
+    PortalConfig metaPortal = new PortalConfig();
+    metaPortal.setPortalLayout(layout(window(new TransientApplicationState("content/Links", preferences("inMetaLayout")))));
+    when(layoutService.getPortalConfig(SiteKey.portal("global"))).thenReturn(metaPortal);
+
+    assertEquals("portal::dw::home", PageContentBlockUtils.getListedPageReference(layoutService, "portal::dw::home", "global", "onPage"));
+    assertNull(PageContentBlockUtils.getListedPageReference(layoutService, "portal::dw::home", "global", "inSiteLayout"));
+    assertNull(PageContentBlockUtils.getListedPageReference(layoutService, "portal::dw::home", "global", "inMetaLayout"));
+    assertEquals("portal::dw::home", PageContentBlockUtils.getListedPageReference(layoutService, "portal::dw::home", "global", "removed"));
+    assertEquals("not a reference", PageContentBlockUtils.getListedPageReference(layoutService, "not a reference", "global", "removed"));
+  }
+
+  /** A window whose preferences cannot be read is not a removed one */
+  @Test(expected = IllegalStateException.class)
+  public void shouldFailTheListingOnAWindowItCannotRead() {
+    PersistentApplicationState state = new PersistentApplicationState("12");
+    when(layoutService.load(state)).thenThrow(new IllegalArgumentException("unreadable"));
+    Page page = new Page();
+    page.setChildren(new ArrayList<>(List.of(window(state))));
+    when(layoutService.getPage(PageKey.parse("portal::dw::home"))).thenReturn(page);
+
+    PageContentBlockUtils.getListedPageReference(layoutService, "portal::dw::home", "global", "window");
   }
 
   private static Portlet preferences(String name) {
