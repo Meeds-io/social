@@ -150,18 +150,33 @@ class WelcomeMessagePortletTest {
     verifyNoInteractions(hiddenApplicationService);
   }
 
-  /** Allow hiding lives in the settings preference alone: the window keeps its name, and its users' choices */
+  /** Allow hiding lives in the settings preference alone: the window keeps its name */
   @Test
   void shouldChangeTheHidingInTheSettingsAlone() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
-    when(request.getParameter("settings")).thenReturn("{\"allowHiding\": false}");
+    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": false}");
+    when(request.getParameter("settings")).thenReturn("{\"allowHiding\": true}");
 
     portlet.processAction(request, response);
 
     verify(preferences, never()).setValue(eq("name"), any());
-    verify(preferences).setValue("settings", JsonUtils.toJsonString(WelcomeMessageSettings.parse("{\"allowHiding\": false}")));
+    verify(preferences).setValue("settings", JsonUtils.toJsonString(WelcomeMessageSettings.parse("{\"allowHiding\": true}")));
     verify(preferences).store();
     verifyNoInteractions(hiddenApplicationService);
+  }
+
+  @Test
+  void shouldShowTheWindowAgainToEveryoneWhenHidingIsTurnedOff() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": true}", "{\"allowHiding\": false}");
+    when(request.getParameter("settings")).thenReturn("{\"allowHiding\": false}");
+
+    portlet.processAction(request, response);
+    verify(hiddenApplicationService).clearHiddenChoices(TYPE, NAME);
+
+    // Off already: nothing to clear
+    portlet.processAction(request, response);
+    verify(hiddenApplicationService).clearHiddenChoices(TYPE, NAME);
   }
 
   @Test

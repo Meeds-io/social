@@ -17,6 +17,7 @@
                                                        request.getRemoteUser(),
                                                        canEdit);
   boolean hidden = Boolean.TRUE.equals(request.getAttribute("hidden"));
+  if (SearchFieldPortlet.isShownTo(renderRequest.getPreferences(), request.getRemoteUser(), canEdit)) {
 %>
 <div class="VuetifyApp">
   <div data-app="true"
@@ -34,3 +35,4 @@
     </script>
   </div>
 </div>
+<% } %>

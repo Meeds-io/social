@@ -82,6 +82,23 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
 
   /**
    * @param preferences window preferences
+   * @param username current user, null for a visitor
+   * @param canEdit whether the user can edit the settings
+   * @return false when the field searches only spaces that exist and the user
+   *         is a member of none of them, unless the user can edit it
+   */
+  public static boolean isShownTo(PortletPreferences preferences, String username, boolean canEdit) {
+    List<Long> spaceIds = getSettings(preferences).getSpaceIds();
+    if (canEdit || spaceIds.isEmpty()) {
+      return true;
+    }
+    SpaceService spaceService = CommonsUtils.getService(SpaceService.class);
+    return !SearchFieldSpace.getMemberSpaceIds(spaceIds, spaceService, username).isEmpty()
+           || SearchFieldSpace.getOtherSpaceIds(spaceIds, spaceService, username).isEmpty();
+  }
+
+  /**
+   * @param preferences window preferences
    * @return the stored settings, the default ones when they can't be read: an
    *         imported preference never blocks the page
    */
@@ -113,9 +130,14 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
     } catch (IllegalArgumentException e) {
       throw new PortletException("Settings refused", e);
     }
+    SpaceService spaceService = CommonsUtils.getService(SpaceService.class);
+    if (!SearchFieldSpace.getMemberSpaceIds(settings.getSpaceIds(), spaceService, identity.getUserId())
+                         .containsAll(settings.getSpaceIds())) {
+      throw new PortletException("Settings refused: a chosen space doesn't exist or the editor isn't a member of it");
+    }
+    SearchFieldSettings stored = getSettings(preferences);
     if (!REMOVE.equals(request.getParameter(OTHER_SPACES))) {
-      List<Long> storedSpaceIds = getSettings(preferences).getSpaceIds();
-      SpaceService spaceService = CommonsUtils.getService(SpaceService.class);
+      List<Long> storedSpaceIds = stored.getSpaceIds();
       try {
         settings.keepOtherSpaces(storedSpaceIds,
                                  SearchFieldSpace.getMemberSpaceIds(storedSpaceIds, spaceService, identity.getUserId()),
@@ -126,6 +148,7 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
     }
     preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(settings));
     preferences.store();
+    clearHiddenChoicesWhenTurnedOff(name, stored.getAllowHiding(), settings.getAllowHiding());
   }
 
   /**

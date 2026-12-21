@@ -189,6 +189,7 @@ class SearchFieldPortletTest {
     when(spaceService.getSpaceById(15)).thenReturn(null);
     when(space.getId()).thenReturn("12");
     when(spaceService.isMember(space, "mary")).thenReturn(true);
+    memberSpace(14);
     when(request.getParameter("settings")).thenReturn("{\"spaceIds\": [14]}");
 
     portlet.processAction(request, response);
@@ -197,8 +198,25 @@ class SearchFieldPortletTest {
   }
 
   @Test
+  void shouldRefuseAChosenSpaceThatIsGoneOrNotTheEditors() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    memberSpace(14);
+    Space other = mock(Space.class);
+    when(spaceService.getSpaceById(13)).thenReturn(other);
+    when(spaceService.isMember(other, "mary")).thenReturn(false);
+    when(spaceService.getSpaceById(15)).thenReturn(null);
+    when(request.getParameter("settings")).thenReturn("{\"spaceIds\": [14, 13]}", "{\"spaceIds\": [14, 15]}");
+
+    assertThrows(PortletException.class, () -> portlet.processAction(request, response));
+    assertThrows(PortletException.class, () -> portlet.processAction(request, response));
+    verify(preferences, never()).setValue(any(), any());
+    verify(preferences, never()).store();
+  }
+
+  @Test
   void shouldRemoveTheSelectedSpacesTheEditorCannotSeeWhenAsked() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    memberSpace(14);
     when(request.getParameter("settings")).thenReturn("{\"spaceIds\": [14]}");
     when(request.getParameter("other_spaces")).thenReturn("remove");
 
@@ -210,6 +228,7 @@ class SearchFieldPortletTest {
   @Test
   void shouldSaveTheSettings() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    memberSpace(12);
     when(request.getParameter("settings")).thenReturn(SETTINGS);
 
     portlet.processAction(request, response);
@@ -231,6 +250,53 @@ class SearchFieldPortletTest {
     verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
     verify(preferences).setValue("settings", JsonUtils.toJsonString(SearchFieldSettings.parse("{\"allowHiding\": true}")));
     verify(preferences).store();
+    verify(hiddenApplicationService, never()).clearHiddenChoices(any(), any());
+  }
+
+  @Test
+  void shouldShowTheWindowAgainToEveryoneWhenHidingIsTurnedOff() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": true}", "{}");
+    when(request.getParameter("settings")).thenReturn("{\"allowHiding\": false}");
+
+    portlet.processAction(request, response);
+    verify(hiddenApplicationService).clearHiddenChoices(TYPE, NAME);
+
+    // Off already: nothing to clear
+    portlet.processAction(request, response);
+    verify(hiddenApplicationService).clearHiddenChoices(TYPE, NAME);
+  }
+
+  @Test
+  void shouldHideFromAViewerAFieldLimitedToSpacesTheyAreNotIn() {
+    Space other = mock(Space.class);
+    when(preferences.getValue("settings", null)).thenReturn("{\"spaceIds\": [13]}");
+    when(spaceService.getSpaceById(13)).thenReturn(other);
+    when(spaceService.isMember(other, "mary")).thenReturn(false);
+
+    assertFalse(SearchFieldPortlet.isShownTo(preferences, "mary", false));
+    assertFalse(SearchFieldPortlet.isShownTo(preferences, null, false));
+    assertTrue(SearchFieldPortlet.isShownTo(preferences, "mary", true));
+  }
+
+  @Test
+  void shouldShowAFieldToAMemberOfOneOfItsSpacesOrWhenItsSpacesAreGone() {
+    when(preferences.getValue("settings", null)).thenReturn("{\"spaceIds\": [12, 13]}", "{\"spaceIds\": [15]}", "{}");
+    memberSpace(12);
+    when(spaceService.getSpaceById(13)).thenReturn(mock(Space.class));
+    when(spaceService.getSpaceById(15)).thenReturn(null);
+
+    assertTrue(SearchFieldPortlet.isShownTo(preferences, "mary", false));
+    assertTrue(SearchFieldPortlet.isShownTo(preferences, "mary", false));
+    assertTrue(SearchFieldPortlet.isShownTo(preferences, "mary", false));
+  }
+
+  private Space memberSpace(long id) {
+    Space chosen = mock(Space.class);
+    lenient().when(chosen.getId()).thenReturn(String.valueOf(id));
+    when(spaceService.getSpaceById(id)).thenReturn(chosen);
+    when(spaceService.isMember(chosen, "mary")).thenReturn(true);
+    return chosen;
   }
 
   @Test

@@ -48,6 +48,20 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
    */
   protected abstract boolean isHidingAllowed(PortletPreferences preferences);
 
+  /**
+   * Turning hiding off drops every user's choice, so the block is back for
+   * everyone, also when hiding is turned on again later
+   *
+   * @param name setting name of the window
+   * @param wasAllowed whether hiding was allowed before the change
+   * @param allowed whether hiding is allowed after the change
+   */
+  protected void clearHiddenChoicesWhenTurnedOff(String name, boolean wasAllowed, boolean allowed) {
+    if (wasAllowed && !allowed) {
+      getHiddenApplicationService().clearHiddenChoices(contentType, name);
+    }
+  }
+
   @Override
   public void doView(RenderRequest request, RenderResponse response) throws PortletException, IOException {
     checkSettingName(request.getPreferences());
