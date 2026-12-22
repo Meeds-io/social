@@ -48,8 +48,8 @@ import io.meeds.social.hidden.service.HiddenApplicationService;
 /**
  * Lets each user hide a window whose editor allowed it, for a portlet whose
  * windows have a CMS setting of the application's type. Whether a window
- * allows it is read from its own settings preference, the one its render
- * reads, in the layout its setting records.
+ * allows it is read from the hiding service by the window's name; the window
+ * itself is looked for in the layout its setting records.
  */
 public abstract class CMSHiddenApplicationPlugin implements HiddenApplicationPlugin {
 

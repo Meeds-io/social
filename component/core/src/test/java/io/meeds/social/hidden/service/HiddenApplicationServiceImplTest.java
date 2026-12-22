@@ -241,7 +241,7 @@ public class HiddenApplicationServiceImplTest {
     when(plugin.getApplication("deletedPage", "fr")).thenReturn(onOwnPage(new HiddenApplication(TYPE, "deletedPage", null, "portal::dw::gone", true)));
     when(plugin.getApplication("notViewable", "fr")).thenReturn(new HiddenApplication(TYPE, "notViewable", null, PAGE_REFERENCE, true));
     when(plugin.getApplication("removedWindow", "fr")).thenReturn(onOwnPage(new HiddenApplication(TYPE, "removedWindow", null, PAGE_REFERENCE, true)));
-    // Recorded at its first display, the page of a window in a site layout does not hold it
+    // A plugin that leaves ownPage unset cannot tell whether the window left its page
     when(plugin.getApplication("notOwnPage", "fr")).thenReturn(new HiddenApplication(TYPE, "notOwnPage", null, PAGE_REFERENCE, true));
     when(plugin.getApplication("unreadable", "fr")).thenReturn(onOwnPage(new HiddenApplication(TYPE, "unreadable", null, PAGE_REFERENCE, true)));
     when(plugin.canView(anyString(), eq(identity))).thenAnswer(invocation -> !"notViewable".equals(invocation.getArgument(0)));
@@ -268,11 +268,9 @@ public class HiddenApplicationServiceImplTest {
     }
 
     assertEquals("A window with no page reference, not on a page, is kept: its plugin answers for it",
-                 List.of("first", "second", "noPage", "notOwnPage"),
+                 List.of("first", "second", "noPage"),
                  hiddenApplications.stream().map(HiddenApplication::getName).toList());
     assertNull(hiddenApplications.get(2).getPageTitle());
-    assertNull("Not on the page its setting records, it is listed with no page", hiddenApplications.get(3).getPageReference());
-    assertNull(hiddenApplications.get(3).getPageTitle());
     HiddenApplication first = hiddenApplications.get(0);
     assertEquals(TYPE, first.getType());
     assertEquals("First", first.getTitle());

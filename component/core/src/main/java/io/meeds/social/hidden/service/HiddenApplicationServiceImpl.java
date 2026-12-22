@@ -255,9 +255,8 @@ public class HiddenApplicationServiceImpl implements HiddenApplicationService {
         settingService.remove(Context.USER.id(identity.getUserId()), HIDDEN_APPLICATIONS_SCOPE, key);
         return null;
       } else if (!onPage) {
-        // The reference may name another page than the window's: none is listed
-        application.setPageReference(null);
-        return application;
+        // A plugin that cannot tell the window's own page keeps the choice, unlisted
+        return null;
       }
       application.setPageTitle(page.getTitle());
       application.setSiteLabel(getSiteLabel(application.getPageReference(), language));

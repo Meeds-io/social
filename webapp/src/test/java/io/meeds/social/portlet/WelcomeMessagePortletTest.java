@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -180,6 +181,19 @@ class WelcomeMessagePortletTest {
     verify(preferences).store();
     // Kept by the name, which a draft shares with its live window: users get it at once
     verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+  }
+
+  /** A failing hiding write fails the save before any setting is staged */
+  @Test
+  void shouldStoreNothingWhenTheHidingWriteFails() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    when(request.getParameter("settings")).thenReturn(SETTINGS);
+    doThrow(new IllegalStateException("Cannot write the setting")).when(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+
+    assertThrows(IllegalStateException.class, () -> portlet.processAction(request, response));
+
+    verify(preferences, never()).setValue(eq("settings"), any());
+    verify(preferences, never()).store();
   }
 
   /** Turned off, the service clears every user's choice, so the block is back for everyone */

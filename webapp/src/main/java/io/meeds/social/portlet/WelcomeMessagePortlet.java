@@ -115,9 +115,10 @@ public class WelcomeMessagePortlet extends HideableCMSPortlet {
     } catch (IllegalArgumentException e) {
       throw new PortletException("Settings refused", e);
     }
+    // Written before store(): portal saves the staged preferences even when the action fails
+    setHidingAllowed(name, settings.getAllowHiding());
     preferences.setValue(SETTINGS_PREFERENCE, JsonUtils.toJsonString(settings));
     preferences.store();
-    setHidingAllowed(name, settings.getAllowHiding());
   }
 
   /**
