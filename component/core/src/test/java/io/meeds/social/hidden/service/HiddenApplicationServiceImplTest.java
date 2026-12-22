@@ -443,6 +443,18 @@ public class HiddenApplicationServiceImplTest {
   }
 
   @Test
+  public void canViewAsksThePluginForAKnownTypeAndUserOnly() {
+    when(plugin.canView(NAME, identity)).thenReturn(true);
+
+    assertTrue(hiddenApplicationService.canView(TYPE, NAME, USERNAME));
+    assertFalse(hiddenApplicationService.canView("unknown", NAME, USERNAME));
+    assertFalse(hiddenApplicationService.canView(TYPE, NAME, "nobody"));
+    assertFalse(hiddenApplicationService.canView(TYPE, "", USERNAME));
+    when(plugin.canView(NAME, identity)).thenReturn(false);
+    assertFalse(hiddenApplicationService.canView(TYPE, NAME, USERNAME));
+  }
+
+  @Test
   public void setHideAllowedStoresTheOptionOfTheWindow() {
     hiddenApplicationService.setHideAllowed(TYPE, NAME, true);
     verify(settingService).set(eq(Context.GLOBAL), eq(HIDE_ALLOWED_SCOPE), eq(KEY), any());

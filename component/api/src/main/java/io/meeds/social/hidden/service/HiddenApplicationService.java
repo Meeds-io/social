@@ -126,4 +126,13 @@ public interface HiddenApplicationService {
    */
   boolean isHideAllowed(String type, String name);
 
+  /**
+   * @param type application type
+   * @param name window name
+   * @param username user name
+   * @return true when the user can view the window, as Hidden content decides
+   *         it; false for an unknown type, a blank name or an unknown user
+   */
+  boolean canView(String type, String name, String username);
+
 }

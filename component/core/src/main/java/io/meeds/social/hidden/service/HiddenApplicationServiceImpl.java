@@ -211,6 +211,13 @@ public class HiddenApplicationServiceImpl implements HiddenApplicationService {
     return settingService.get(Context.GLOBAL, HIDE_ALLOWED_SCOPE, toKey(type, name)) != null;
   }
 
+  @Override
+  public boolean canView(String type, String name, String username) {
+    HiddenApplicationPlugin plugin = getPlugin(type);
+    Identity identity = getIdentity(username);
+    return plugin != null && identity != null && StringUtils.isNotBlank(name) && plugin.canView(name, identity);
+  }
+
   /**
    * A window that fails to resolve, in a plugin or in its page reference, is
    * left out of the list: the user's other hidden windows stay listed, and
