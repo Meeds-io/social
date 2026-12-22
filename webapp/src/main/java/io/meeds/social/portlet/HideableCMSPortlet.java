@@ -32,6 +32,9 @@ import javax.portlet.ResourceResponse;
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.utils.CommonsUtils;
+import org.exoplatform.portal.config.model.PersistentApplicationState;
+import org.exoplatform.portal.mop.service.LayoutService;
+import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.portal.webui.application.UIPortlet;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
@@ -84,6 +87,30 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
    */
   protected void setHidingAllowed(String name, boolean allowed) {
     getHiddenApplicationService().setHideAllowed(contentType, name, allowed);
+  }
+
+  /**
+   * Saves Allow hiding and one preference of the window in one transaction,
+   * the window written through the portal's layout service on the action's
+   * thread: the portal's store after the action would commit on its own. The
+   * caller has checked the edit right, which requires a storage id.
+   *
+   * @param name setting name of the window
+   * @param allowed whether the window lets each user hide it
+   * @param preferenceName the preference that holds the window's settings
+   * @param value the settings to store
+   */
+  protected void saveSettings(String name, boolean allowed, String preferenceName, String value) {
+    PersistentApplicationState state = new PersistentApplicationState(UIPortlet.getCurrentUIPortlet().getStorageId());
+    getHiddenApplicationService().setHideAllowed(contentType, name, allowed, () -> {
+      LayoutService layoutService = CommonsUtils.getService(LayoutService.class);
+      Portlet preferences = layoutService.load(state);
+      if (preferences == null) {
+        preferences = new Portlet();
+      }
+      preferences.setValue(preferenceName, value);
+      layoutService.save(state, preferences);
+    });
   }
 
   /**

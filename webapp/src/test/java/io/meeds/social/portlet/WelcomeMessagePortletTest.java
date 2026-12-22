@@ -24,7 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -59,6 +61,9 @@ import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.portal.config.model.PersistentApplicationState;
+import org.exoplatform.portal.mop.service.LayoutService;
+import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.portal.webui.application.UIPortlet;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
@@ -67,6 +72,7 @@ import org.exoplatform.social.webui.Utils;
 import io.meeds.social.cms.service.CMSService;
 import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.hidden.service.HiddenApplicationService;
+import io.meeds.social.hidden.service.HiddenApplicationService.WindowWrite;
 import io.meeds.social.util.JsonUtils;
 import io.meeds.social.welcome.model.WelcomeMessageSettings;
 
@@ -117,6 +123,11 @@ class WelcomeMessagePortletTest {
   @Mock
   private UIPortlet                         window;
 
+  @Mock
+  private LayoutService                     layoutService;
+
+  private final Portlet                     storedPreferences = new Portlet();
+
   private MockedStatic<Utils>               utils;
 
   private MockedStatic<UIPortlet>           uiPortlet;
@@ -129,6 +140,7 @@ class WelcomeMessagePortletTest {
   void setUp() throws PortletException {
     commonsUtils = mockStatic(CommonsUtils.class);
     commonsUtils.when(() -> CommonsUtils.getService(HiddenApplicationService.class)).thenReturn(hiddenApplicationService);
+    commonsUtils.when(() -> CommonsUtils.getService(LayoutService.class)).thenReturn(layoutService);
     LocaleConfig english = mock(LocaleConfig.class);
     lenient().when(english.getLocale()).thenReturn(Locale.ENGLISH);
     lenient().when(localeConfigService.getLocalConfigs()).thenReturn(List.of(english));
@@ -147,6 +159,23 @@ class WelcomeMessagePortletTest {
     lenient().when(preferences.getValue("name", null)).thenReturn(NAME);
     when(config.getInitParameter("portlet-view-dispatched-file-path")).thenReturn("/view.jsp");
     portlet.init(config);
+  }
+
+  /** Runs the window write the save hands to the hiding service, as the service does inside its transaction */
+  private void runTheWindowWrite(boolean allowed) throws Exception {
+    doAnswer(invocation -> {
+      invocation.getArgument(3, WindowWrite.class).write();
+      return null;
+    }).when(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), eq(allowed), any());
+    when(layoutService.load(any())).thenReturn(storedPreferences);
+  }
+
+  private void verifyTheWindowSaved(String settings) throws Exception {
+    verify(layoutService).save(argThat(state -> "12".equals(((PersistentApplicationState) state).getStorageId())),
+                               eq(storedPreferences));
+    assertEquals(JsonUtils.toJsonString(WelcomeMessageSettings.parse(settings)), storedPreferences.getValue("settings"));
+    verify(preferences, never()).setValue(any(), any());
+    verify(preferences, never()).store();
   }
 
   @AfterEach
@@ -179,27 +208,28 @@ class WelcomeMessagePortletTest {
   void shouldSaveTheSettingsAndKeepTheName() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     when(request.getParameter("settings")).thenReturn(SETTINGS);
+    runTheWindowWrite(true);
 
     portlet.processAction(request, response);
 
-    verify(preferences).setValue("settings", JsonUtils.toJsonString(WelcomeMessageSettings.parse(SETTINGS)));
-    verify(preferences, never()).setValue(eq("name"), any());
-    verify(preferences).store();
     // Kept by the name, which a draft shares with its live window: users get it at once
-    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+    verify(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), eq(true), any());
+    verifyTheWindowSaved(SETTINGS);
   }
 
-  /** A failing hiding write fails the save before any setting is staged */
+  /** A failing save writes the window nowhere else: the portal stages nothing for its own store */
   @Test
-  void shouldStoreNothingWhenTheHidingWriteFails() throws Exception {
+  void shouldStageNothingWhenTheSaveFails() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     when(request.getParameter("settings")).thenReturn(SETTINGS);
-    doThrow(new IllegalStateException("Cannot write the setting")).when(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+    doThrow(new IllegalStateException("Cannot write the setting")).when(hiddenApplicationService)
+                                                                    .setHideAllowed(eq(TYPE), eq(NAME), eq(true), any());
 
     assertThrows(IllegalStateException.class, () -> portlet.processAction(request, response));
 
-    verify(preferences, never()).setValue(eq("settings"), any());
+    verify(preferences, never()).setValue(any(), any());
     verify(preferences, never()).store();
+    verifyNoInteractions(layoutService);
   }
 
   /** Turned off, the service clears every user's choice, so the block is back for everyone */
@@ -207,11 +237,12 @@ class WelcomeMessagePortletTest {
   void shouldTurnTheHidingOffByTheWindowName() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     when(request.getParameter("settings")).thenReturn("{\"allowHiding\": false}");
+    runTheWindowWrite(false);
 
     portlet.processAction(request, response);
 
-    verify(preferences).setValue("settings", JsonUtils.toJsonString(WelcomeMessageSettings.parse("{\"allowHiding\": false}")));
-    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, false);
+    verify(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), eq(false), any());
+    verifyTheWindowSaved("{\"allowHiding\": false}");
   }
 
   /** A new window, a copy or a shared-layout window takes the option its settings carry, at its first display */

@@ -53,6 +53,7 @@ import org.exoplatform.services.resources.ResourceBundleManager;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.services.security.IdentityRegistry;
 
+import io.meeds.common.ContainerTransactional;
 import io.meeds.social.cms.utils.PageContentBlockUtils;
 import io.meeds.social.hidden.model.HiddenApplication;
 import io.meeds.social.hidden.plugin.HiddenApplicationPlugin;
@@ -204,6 +205,16 @@ public class HiddenApplicationServiceImpl implements HiddenApplicationService {
       clearHiddenChoices(type, name);
       settingService.remove(Context.GLOBAL, HIDE_ALLOWED_SCOPE, key);
     }
+  }
+
+  @Override
+  @ContainerTransactional(atomic = true)
+  public <E extends Exception> void setHideAllowed(String type,
+                                                   String name,
+                                                   boolean allowed,
+                                                   WindowWrite<E> windowWrite) throws E {
+    setHideAllowed(type, name, allowed);
+    windowWrite.write();
   }
 
   @Override
