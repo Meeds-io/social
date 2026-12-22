@@ -18,8 +18,6 @@
  */
 package io.meeds.social.cms.service;
 
-import java.util.Collection;
-import java.util.function.Supplier;
 
 import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.services.security.Identity;
@@ -222,35 +220,5 @@ public interface WindowKindService {
    * @return the page reference to record and compare
    */
   String getSettingPageReference(String settingName, String pageReference, SiteKey layoutSite);
-
-  /**
-   * Whether a window keeps the setting name its preferences carry. A layout
-   * copy carries the preferences of its source, the setting name included, and
-   * a page editor may rewrite it: such a window would act in the context of
-   * another window's setting. It keeps its name when the name was generated
-   * for it: its storage id and the marker of its kind of window. Otherwise, a
-   * page window keeps an unmarked name recorded on this page that no other
-   * window of the page carries, and a site-layout window keeps a site-marked
-   * name recorded on this site that no other window of the site carries. Every
-   * other name is given up, a shared-layout window's and a section-template
-   * draft window's included. The decision on a name generated for another
-   * storage id is memoised per window.
-   *
-   * @param settingType the CMS setting type of the portlet
-   * @param settingName the name the window's preferences carry, not blank
-   * @param storageId the window's storage id, not blank
-   * @param windowKind where the window is placed
-   * @param pageReference the page reference the window's setting records, see
-   *          {@link #getSettingPageReference(String, String, SiteKey)}
-   * @param otherWindowNames reads the setting names of the other windows of
-   *          the page, or of the site for a site-layout window
-   * @return true when the window keeps its setting name
-   */
-  boolean keepsSettingName(String settingType,
-                           String settingName,
-                           String storageId,
-                           WindowKind windowKind,
-                           String pageReference,
-                           Supplier<Collection<String>> otherWindowNames);
 
 }

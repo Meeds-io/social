@@ -18,11 +18,7 @@
  */
 package io.meeds.social.cms.service;
 
-import java.util.Collection;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -84,8 +80,6 @@ public class WindowKindServiceImpl implements WindowKindService {
 
   private static final String            GLOBAL_SITE               = "global";
 
-  private static final int               MAX_KEPT_SETTING_NAMES    = 1000;
-
   private final CMSService               cmsService;
 
   private final LayoutService            layoutService;
@@ -93,14 +87,6 @@ public class WindowKindServiceImpl implements WindowKindService {
   private final SpaceService             spaceService;
 
   private final UserACL                  userAcl;
-
-  /**
-   * Whether a window keeps a setting name generated for another storage id, by
-   * type, storage id and name: the setting read and the page scan run once per
-   * window and node; past {@value #MAX_KEPT_SETTING_NAMES} decisions, the map
-   * is emptied, and a window is decided again.
-   */
-  private final Map<String, Boolean>     keptSettingNames          = new ConcurrentHashMap<>();
 
   public WindowKindServiceImpl(CMSService cmsService,
                                LayoutService layoutService,
@@ -271,56 +257,6 @@ public class WindowKindServiceImpl implements WindowKindService {
   public String getSettingPageReference(String settingName, String pageReference, SiteKey layoutSite) {
     PageKey pageKey = layoutSite == null || settingName == null || !SITE_LAYOUT_NAME.matcher(settingName).find() ? null : getPageKey(pageReference);
     return pageKey == null ? pageReference : new PageKey(layoutSite, pageKey.getName()).format();
-  }
-
-  @Override
-  public boolean keepsSettingName(String settingType,
-                                  String settingName,
-                                  String storageId,
-                                  WindowKind windowKind,
-                                  String pageReference,
-                                  Supplier<Collection<String>> otherWindowNames) {
-    if (getWindowKind(settingName) != windowKind) {
-      // A name marked for another kind of window, or an unmarked one on a
-      // site-layout or shared-layout window, as before this marker existed
-      return false;
-    } else if (StringUtils.startsWith(settingName, UNTITLED_PREFIX + storageId + "-")) {
-      return true;
-    } else if (windowKind == WindowKind.SHARED_LAYOUT || windowKind == WindowKind.SECTION_TEMPLATE_DRAFT) {
-      // A section-template draft page is saved again, with new windows, at
-      // each editing session: a name generated for another window is an
-      // earlier session's
-      return false;
-    }
-    String key = settingType + "/" + storageId + "/" + settingName;
-    Boolean kept = keptSettingNames.get(key);
-    if (kept == null) {
-      kept = isSettingOfWindow(settingType, settingName, windowKind, pageReference, otherWindowNames);
-      if (keptSettingNames.size() >= MAX_KEPT_SETTING_NAMES) {
-        keptSettingNames.clear();
-      }
-      keptSettingNames.put(key, kept);
-    }
-    return kept;
-  }
-
-  private boolean isSettingOfWindow(String settingType,
-                                    String settingName,
-                                    WindowKind windowKind,
-                                    String pageReference,
-                                    Supplier<Collection<String>> otherWindowNames) {
-    CMSSetting setting = cmsService.getSetting(settingType, settingName);
-    if (setting == null) {
-      return false;
-    } else if (windowKind == WindowKind.SITE_LAYOUT) {
-      SiteKey site = getSiteKey(pageReference);
-      if (site == null || !site.equals(getSiteKey(setting.getPageReference()))) {
-        return false;
-      }
-    } else if (!StringUtils.equals(setting.getPageReference(), pageReference)) {
-      return false;
-    }
-    return !otherWindowNames.get().contains(settingName);
   }
 
   private static boolean isNamedUser(String username) {

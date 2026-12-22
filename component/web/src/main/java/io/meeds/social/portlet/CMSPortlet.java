@@ -19,9 +19,6 @@
 package io.meeds.social.portlet;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -32,7 +29,6 @@ import java.util.concurrent.locks.StampedLock;
 import javax.portlet.PortletConfig;
 import javax.portlet.PortletException;
 import javax.portlet.PortletPreferences;
-import javax.portlet.ReadOnlyException;
 import javax.portlet.RenderRequest;
 import javax.portlet.RenderResponse;
 
@@ -299,45 +295,6 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
     }
   }
 
-  /**
-   * Gives a window its own setting name when its preferences carry one it
-   * must not keep, another window's or a forged one, so that it never gets
-   * the right of another place. Nothing is written on a draft site, nor for a
-   * window without a storage id or outside a page. To call before the setting
-   * name is read, on the request preferences.
-   *
-   * @param preferences the request preferences of the window
-   * @throws PortletException when the preferences can't be changed
-   */
-  protected void checkSettingName(PortletPreferences preferences) throws PortletException {
-    String name = preferences.getValue(NAME, null);
-    UIPortlet uiPortlet = UIPortlet.getCurrentUIPortlet();
-    UIPage uiPage = Util.getUIPage();
-    if (StringUtils.isBlank(name)
-        || uiPortlet == null
-        || StringUtils.isBlank(uiPortlet.getStorageId())
-        || uiPage == null
-        || isDraftSite()) {
-      return;
-    }
-    WindowKind windowKind = getWindowKind(uiPortlet);
-    String pageReference = getWindowKindService().getSettingPageReference(name, getPageReference(uiPage), getLayoutSiteKey());
-    if (!getWindowKindService().keepsSettingName(contentType,
-                                                 name,
-                                                 uiPortlet.getStorageId(),
-                                                 windowKind,
-                                                 pageReference,
-                                                 () -> getOtherWindowNames(uiPortlet, uiPage, windowKind))) {
-      String newName = generateKindSettingName(uiPortlet);
-      savePreference(NAME, newName);
-      try {
-        preferences.setValue(NAME, newName);
-      } catch (ReadOnlyException e) {
-        throw new PortletException("Unable to rename the setting of the window", e);
-      }
-    }
-  }
-
   protected boolean isDraftSite() {
     PortalRequestContext requestContext = Util.getPortalRequestContext();
     return requestContext != null && requestContext.isDraftSite();
@@ -436,35 +393,6 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
   private String getPageReference(UIPage uiPage) {
     String pageReference = uiPage.getPageId();
     return StringUtils.contains(pageReference, DRAFT_SITE_MARKER) ? pageReference.split(DRAFT_SITE_MARKER)[0] : pageReference;
-  }
-
-  /**
-   * @return the setting names of the other windows of the page, and of the
-   *         site for a site-layout window
-   */
-  private Collection<String> getOtherWindowNames(UIPortlet uiPortlet, UIPage uiPage, WindowKind windowKind) {
-    List<UIPortlet> windows = new ArrayList<>();
-    if (windowKind == WindowKind.SITE_LAYOUT) {
-      UIPortal uiPortal = Util.getUIPortal();
-      if (uiPortal != null) {
-        uiPortal.findComponentOfType(windows, UIPortlet.class);
-      }
-    }
-    uiPage.findComponentOfType(windows, UIPortlet.class);
-    return windows.stream()
-                  .filter(window -> !StringUtils.equals(window.getStorageId(), uiPortlet.getStorageId()))
-                  .map(this::getWindowSettingName)
-                  .filter(Objects::nonNull)
-                  .toList();
-  }
-
-  private String getWindowSettingName(UIPortlet window) {
-    try {
-      return window.getPreferences().getValue(NAME);
-    } catch (Exception e) {
-      LOG.debug("Unable to read the preferences of window {}", window.getStorageId(), e);
-      return null;
-    }
   }
 
   private long getCurrentSpaceId() {

@@ -31,15 +31,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
-import java.util.Collection;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Supplier;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -307,9 +300,6 @@ public class WindowKindServiceTest {
     assertTrue(siteName.matches("^Untitled-12-site-[0-9a-f]{8}-[0-9a-f-]{27}$"), siteName);
     assertTrue(sharedName.matches("^Untitled-12-shared-[0-9a-f]{8}-[0-9a-f-]{27}$"), sharedName);
     assertNotEquals(pageName, windowKindService.generateSettingName("12", WindowKind.PAGE));
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, pageName, "12", WindowKind.PAGE, PAGE_REFERENCE, this::noScan));
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, siteName, "12", WindowKind.SITE_LAYOUT, PAGE_REFERENCE, this::noScan));
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, sharedName, "12", WindowKind.SHARED_LAYOUT, PAGE_REFERENCE, this::noScan));
   }
 
   /**
@@ -324,7 +314,6 @@ public class WindowKindServiceTest {
     assertTrue(name.matches("^Untitled-12-sdraft-7-[0-9a-f]{8}-[0-9a-f-]{27}$"), name);
     assertTrue(windowKindService.isSectionTemplateDraftName(name));
     assertEquals("12", windowKindService.getSectionTemplateDraftStorageId(name, 7L));
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, name, "12", WindowKind.SECTION_TEMPLATE_DRAFT, PAGE_REFERENCE, this::noScan));
   }
 
   @Test
@@ -363,28 +352,6 @@ public class WindowKindServiceTest {
     assertFalse(windowKindService.isSectionTemplateDraftName(SITE_NAME));
     assertFalse(windowKindService.isSectionTemplateDraftName("Untitled-12-x-sdraft-7-1b4e28ba"));
     assertFalse(windowKindService.isSectionTemplateDraftName(null));
-  }
-
-  /**
-   * The section-template editor saves its draft page again, with new windows,
-   * at each session: fails the mutant keeping, through the page scan, a name
-   * generated for another window, an earlier session's, whose applications
-   * would then be listed by two windows
-   */
-  @Test
-  public void keepsSettingNameOfASectionTemplateDraftWindowForItsOwnStorageIdOnly() {
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, SECTION_DRAFT_NAME,
-                                                "12",
-                                                WindowKind.SECTION_TEMPLATE_DRAFT,
-                                                PAGE_REFERENCE,
-                                                this::noScan));
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, SECTION_DRAFT_NAME,
-                                                 "13",
-                                                 WindowKind.SECTION_TEMPLATE_DRAFT,
-                                                 PAGE_REFERENCE,
-                                                 this::noScan));
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, PAGE_NAME, "12", WindowKind.SECTION_TEMPLATE_DRAFT, PAGE_REFERENCE, this::noScan));
-    verifyNoInteractions(cmsService);
   }
 
   /**
@@ -483,23 +450,6 @@ public class WindowKindServiceTest {
     assertEquals(7L, windowKindService.getContextSpaceId(PAGE_NAME, "group::/spaces/space1::home"));
   }
 
-  /**
-   * A template window's name is compared with the platform context, whatever
-   * space a preview attaches to the request: a template window whose storage
-   * id changed keeps its name, and its apps
-   */
-  @Test
-  public void pageWindowOfATemplateKeepsItsNameWhateverSpaceItIsPreviewedAs() {
-    String name = "Untitled-13-0a1b2c3d-0000-0000-0000-000000000013";
-    when(cmsService.getSetting(SETTING_TYPE, name)).thenReturn(setting(name, "group_template::workspace::home", 0L));
-
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, name,
-                                                "21",
-                                                WindowKind.PAGE,
-                                                "group_template::workspace::home",
-                                                List::of));
-  }
-
   @Test
   public void getSettingPageReferencePutsASiteLayoutWindowOnTheSiteWhoseLayoutHoldsIt() {
     assertEquals("portal::meeds::profile",
@@ -526,31 +476,16 @@ public class WindowKindServiceTest {
   /**
    * A site-layout window of the meta portal's layout is rendered with the
    * pages of other sites and under every displayed site, and gets a new
-   * storage id on each publish of that layout: fails the mutant comparing and
-   * recording the rendered page, where the window takes a new name, so that
-   * its apps are listed nowhere, and the right of the rendered page's site
+   * storage id on each publish of that layout: fails the mutant recording the
+   * rendered page, where the window takes the right of the rendered page's site
    */
   @Test
-  public void siteLayoutWindowKeepsItsNameAndRightWhateverPageRendersIt() {
+  public void siteLayoutWindowKeepsItsRightWhateverPageRendersIt() {
     String name = "Untitled-13-site-0a1b2c3d-0000-0000-0000-000000000012";
     String recordedPage = windowKindService.getSettingPageReference(name, "portal::meeds::home", SiteKey.portal("meeds"));
     long recordedSpaceId = windowKindService.getContextSpaceId(name, recordedPage);
     when(cmsService.getSetting(SETTING_TYPE, name)).thenReturn(setting(name, recordedPage, recordedSpaceId));
 
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, name,
-                                                "21",
-                                                WindowKind.SITE_LAYOUT,
-                                                windowKindService.getSettingPageReference(name,
-                                                                                        "portal::global::activity",
-                                                                                        SiteKey.portal("meeds")),
-                                                List::of));
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, name,
-                                                "22",
-                                                WindowKind.SITE_LAYOUT,
-                                                windowKindService.getSettingPageReference(name,
-                                                                                        "portal::mycraft::stream",
-                                                                                        SiteKey.portal("meeds")),
-                                                List::of));
     allowSiteEdit(SiteKey.portal("meeds"), mockUser(false));
     assertTrue(windowKindService.canEditSettings(SETTING_TYPE, name, USERNAME));
   }
@@ -572,157 +507,6 @@ public class WindowKindServiceTest {
                                                                   SiteKey.group("/spaces/space1"));
 
     assertEquals(7L, windowKindService.getContextSpaceId(SITE_NAME, recordedPage));
-  }
-
-  /**
-   * Fails the mutant memoising every window's decision for the life of the
-   * node: past the bound, the memo is emptied and a window is decided again
-   */
-  @Test
-  public void keepsSettingNameMemoisesABoundedNumberOfDecisions() {
-    String name = "Untitled-99-0a1b2c3d-0000-0000-0000-000000000099";
-    when(cmsService.getSetting(SETTING_TYPE, name)).thenReturn(setting(name, PAGE_REFERENCE, 0L));
-    for (int storageId = 100; storageId <= 1100; storageId++) {
-      windowKindService.keepsSettingName(SETTING_TYPE, name, String.valueOf(storageId), WindowKind.PAGE, PAGE_REFERENCE, List::of);
-    }
-    windowKindService.keepsSettingName(SETTING_TYPE, name, "100", WindowKind.PAGE, PAGE_REFERENCE, List::of);
-
-    verify(cmsService, times(1002)).getSetting(SETTING_TYPE, name);
-  }
-
-  @Test
-  public void keepsSettingNameGeneratedForTheWindowWithoutReadingAnything() {
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, PAGE_NAME, "12", WindowKind.PAGE, PAGE_REFERENCE, this::noScan));
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, SITE_NAME, "12", WindowKind.SITE_LAYOUT, PAGE_REFERENCE, this::noScan));
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, SHARED_NAME, "12", WindowKind.SHARED_LAYOUT, PAGE_REFERENCE, this::noScan));
-    verifyNoInteractions(cmsService);
-  }
-
-  @Test
-  public void keepsSettingNameMarkedForItsKindOfWindowOnly() {
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, SITE_NAME, "12", WindowKind.PAGE, PAGE_REFERENCE, this::noScan));
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, SHARED_NAME, "12", WindowKind.PAGE, PAGE_REFERENCE, this::noScan));
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, SECTION_DRAFT_NAME, "12", WindowKind.PAGE, PAGE_REFERENCE, this::noScan));
-    // A site-layout or shared-layout window from before the markers existed
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, PAGE_NAME, "12", WindowKind.SITE_LAYOUT, PAGE_REFERENCE, this::noScan));
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, PAGE_NAME, "12", WindowKind.SHARED_LAYOUT, PAGE_REFERENCE, this::noScan));
-    // The shared-layout name of another window
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, SHARED_NAME, "13", WindowKind.SHARED_LAYOUT, PAGE_REFERENCE, this::noScan));
-    verifyNoInteractions(cmsService);
-  }
-
-  @Test
-  public void pageWindowKeepsANameOfThisPageAndSpaceThatNoOtherWindowCarries() {
-    String republished = "Untitled-13-0a1b2c3d-0000-0000-0000-000000000001";
-    when(cmsService.getSetting(SETTING_TYPE, republished)).thenReturn(setting(republished, PAGE_REFERENCE, 5L));
-
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, republished,
-                                                "12",
-                                                WindowKind.PAGE,
-                                                PAGE_REFERENCE,
-                                                () -> List.of(PAGE_NAME)));
-  }
-
-  /**
-   * A page publish gives every window a new storage id, and a window rendered
-   * before its space was keyed on its page's site may have recorded another
-   * space: fails the mutant comparing the recorded space, where such a window
-   * gives up its name at its first render after a publish, and the
-   * applications it created are listed nowhere
-   */
-  @Test
-  public void pageWindowKeepsANameOfThisPageWhateverSpaceItsSettingRecorded() {
-    String legacy = "Untitled-13-0a1b2c3d-0000-0000-0000-000000000003";
-    when(cmsService.getSetting(SETTING_TYPE, legacy)).thenReturn(setting(legacy, PAGE_REFERENCE, 0L));
-    lenient().when(spaceService.getSpaceByGroupId("/spaces/space1")).thenReturn(space(7L));
-
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, legacy, "21", WindowKind.PAGE, PAGE_REFERENCE, List::of));
-  }
-
-  @Test
-  public void pageWindowGivesUpANameOfAnotherPageOrWindow() {
-    String otherPage = "Untitled-13-0a1b2c3d-0000-0000-0000-000000000002";
-    String duplicated = "Untitled-13-0a1b2c3d-0000-0000-0000-000000000004";
-    String forged = "Untitled-13-0a1b2c3d-0000-0000-0000-000000000005";
-    when(cmsService.getSetting(SETTING_TYPE, otherPage)).thenReturn(setting(otherPage, "group::/spaces/space1::other", 5L));
-    when(cmsService.getSetting(SETTING_TYPE, duplicated)).thenReturn(setting(duplicated, PAGE_REFERENCE, 5L));
-
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, otherPage, "12", WindowKind.PAGE, PAGE_REFERENCE, List::of));
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, duplicated,
-                                                 "12",
-                                                 WindowKind.PAGE,
-                                                 PAGE_REFERENCE,
-                                                 () -> List.of(PAGE_NAME, duplicated)));
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, forged, "12", WindowKind.PAGE, PAGE_REFERENCE, List::of));
-  }
-
-  @Test
-  public void keepsSettingNameDecidesOncePerWindow() {
-    String republished = "Untitled-13-0a1b2c3d-0000-0000-0000-000000000006";
-    when(cmsService.getSetting(SETTING_TYPE, republished)).thenReturn(setting(republished, PAGE_REFERENCE, 5L));
-    AtomicInteger scans = new AtomicInteger();
-    Supplier<Collection<String>> otherWindowNames = () -> {
-      scans.incrementAndGet();
-      return List.of();
-    };
-
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, republished, "12", WindowKind.PAGE, PAGE_REFERENCE, otherWindowNames));
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, republished, "12", WindowKind.PAGE, PAGE_REFERENCE, otherWindowNames));
-    verify(cmsService, times(1)).getSetting(SETTING_TYPE, republished);
-    assertEquals(1, scans.get());
-    // Another window carrying the same name is decided on its own
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, republished,
-                                                 "14",
-                                                 WindowKind.PAGE,
-                                                 PAGE_REFERENCE,
-                                                 () -> List.of(republished)));
-  }
-
-  @Test
-  public void siteLayoutWindowKeepsASiteNameOfThisSiteAndItsSpaceThatNoOtherWindowCarries() {
-    String copied = "Untitled-13-site-0a1b2c3d-0000-0000-0000-000000000007";
-    Space space = new Space();
-    space.setId(7L);
-    when(spaceService.getSpaceByGroupId("/spaces/space1")).thenReturn(space);
-    when(cmsService.getSetting(SETTING_TYPE, copied)).thenReturn(setting(copied, "group::/spaces/space1::other", 7L));
-
-    // Rendered on another page of the same site
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, copied, "12", WindowKind.SITE_LAYOUT, PAGE_REFERENCE, () -> List.of(SITE_NAME)));
-  }
-
-  /**
-   * Fails the mutant comparing the recorded space: a site-layout window of a
-   * space's public site, recorded before that site resolved to the space,
-   * would give up its name at its first render after a layout publish
-   */
-  @Test
-  public void siteLayoutWindowKeepsASiteNameOfThisSiteWhateverSpaceItsSettingRecorded() {
-    String legacy = "Untitled-13-site-0a1b2c3d-0000-0000-0000-000000000009";
-    when(cmsService.getSetting(SETTING_TYPE, legacy)).thenReturn(setting(legacy, PAGE_REFERENCE, 0L));
-    lenient().when(spaceService.getSpaceByGroupId("/spaces/space1")).thenReturn(space(7L));
-
-    assertTrue(windowKindService.keepsSettingName(SETTING_TYPE, legacy, "21", WindowKind.SITE_LAYOUT, PAGE_REFERENCE, List::of));
-  }
-
-  @Test
-  public void siteLayoutWindowGivesUpASiteNameOfAnotherSiteOrWindow() {
-    String otherSite = "Untitled-13-site-0a1b2c3d-0000-0000-0000-000000000008";
-    String duplicated = "Untitled-13-site-0a1b2c3d-0000-0000-0000-000000000010";
-    String forged = "Untitled-13-site-0a1b2c3d-0000-0000-0000-000000000011";
-    when(cmsService.getSetting(SETTING_TYPE, otherSite)).thenReturn(setting(otherSite, "group::/spaces/space2::home", 7L));
-    when(cmsService.getSetting(SETTING_TYPE, duplicated)).thenReturn(setting(duplicated, PAGE_REFERENCE, 7L));
-
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, otherSite, "12", WindowKind.SITE_LAYOUT, PAGE_REFERENCE, List::of));
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, duplicated,
-                                                 "12",
-                                                 WindowKind.SITE_LAYOUT,
-                                                 PAGE_REFERENCE,
-                                                 () -> List.of(duplicated)));
-    assertFalse(windowKindService.keepsSettingName(SETTING_TYPE, forged, "12", WindowKind.SITE_LAYOUT, PAGE_REFERENCE, List::of));
-  }
-
-  private Collection<String> noScan() {
-    throw new AssertionError("The other windows must not be read for a name generated for the window");
   }
 
   /**
@@ -842,17 +626,6 @@ public class WindowKindServiceTest {
     assertTrue(draft.matches("^Untitled-12-sdraft-7-[0-9a-f]{8}-[0-9a-f-]{27}$"), draft);
     assertNotEquals(SITE_NAME, site);
     assertTrue(windowKindService.generateSettingNameLike("window").matches("^Untitled--[0-9a-f]{8}-[0-9a-f-]{27}$"));
-  }
-
-  /** Two portlets may carry a same name for different settings */
-  @Test
-  public void keepsSettingNameDecidesPerSettingType() {
-    String name = "Untitled-13-0a1b2c3d-0000-0000-0000-000000000020";
-    when(cmsService.getSetting("typeA", name)).thenReturn(new CMSSetting("typeA", name, PAGE_REFERENCE, 0L));
-    when(cmsService.getSetting("typeB", name)).thenReturn(null);
-
-    assertTrue(windowKindService.keepsSettingName("typeA", name, "12", WindowKind.PAGE, PAGE_REFERENCE, List::of));
-    assertFalse(windowKindService.keepsSettingName("typeB", name, "12", WindowKind.PAGE, PAGE_REFERENCE, List::of));
   }
 
   @Test

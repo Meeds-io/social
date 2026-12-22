@@ -25,7 +25,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -225,41 +224,10 @@ class HideableCMSPortletWindowKindTest {
   }
 
   @Test
-  void shouldGiveAWindowItsOwnNameWhenItCarriesAnotherWindowsName() throws Exception {
+  void shouldNotAllowEditOnADraftSite() throws Exception {
     portlet.contentType = TYPE;
-    preparePageWindow("Untitled-99-other");
-    when(windowKindService.keepsSettingName(any(), any(), any(), any(), any(), any())).thenReturn(false);
-    when(windowKindService.generateSettingName(STORAGE_ID, WindowKind.PAGE)).thenReturn("Untitled-12-own");
-
-    portlet.checkSettingName(preferences);
-
-    assertEquals("Untitled-12-own", saved.get(CMSPortlet.NAME));
-    verify(preferences).setValue(CMSPortlet.NAME, "Untitled-12-own");
-  }
-
-  @Test
-  void shouldKeepTheNameOfItsOwnWindow() throws Exception {
-    portlet.contentType = TYPE;
-    preparePageWindow(NAME);
-    when(windowKindService.keepsSettingName(any(), any(), any(), any(), any(), any())).thenReturn(true);
-
-    portlet.checkSettingName(preferences);
-
-    assertTrue(saved.isEmpty());
-    verify(preferences, never()).setValue(any(), any());
-  }
-
-  @Test
-  void shouldNeitherRenameNorAllowEditOnADraftSite() throws Exception {
-    portlet.contentType = TYPE;
-    preparePageWindow("Untitled-99-other");
     when(requestContext.isDraftSite()).thenReturn(true);
     lenient().when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
-
-    portlet.checkSettingName(preferences);
-
-    assertTrue(saved.isEmpty());
-    verify(windowKindService, never()).keepsSettingName(any(), any(), any(), any(), any(), any());
     assertFalse(portlet.canEdit(NAME, new Identity("mary")));
   }
 
@@ -284,13 +252,6 @@ class HideableCMSPortletWindowKindTest {
     SiteKey odd = new SiteKey(SiteType.DRAFT, "nodraftmarker");
     assertEquals(odd, CMSPortlet.getLiveSiteKey(odd));
     assertEquals(null, CMSPortlet.getLiveSiteKey(null));
-  }
-
-  private void preparePageWindow(String name) {
-    when(preferences.getValue(CMSPortlet.NAME, null)).thenReturn(name);
-    portalUtil.when(Util::getUIPage).thenReturn(uiPage);
-    lenient().when(uiPortlet.getAncestorOfType(UIPage.class)).thenReturn(uiPage);
-    lenient().when(uiPage.getPageId()).thenReturn(PAGE);
   }
 
 }

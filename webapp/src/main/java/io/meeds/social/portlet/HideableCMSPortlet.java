@@ -23,7 +23,6 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Function;
 
-import javax.portlet.PortletException;
 import javax.portlet.PortletPreferences;
 import javax.portlet.RenderRequest;
 import javax.portlet.RenderResponse;
@@ -80,12 +79,6 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
     if (isHidingAllowedInSettings(preferences)) {
       setHidingAllowed(name, true);
     }
-  }
-
-  @Override
-  public void doView(RenderRequest request, RenderResponse response) throws PortletException, IOException {
-    checkSettingName(request.getPreferences());
-    super.doView(request, response);
   }
 
   @Override

@@ -24,13 +24,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -40,9 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
-import javax.portlet.PortletException;
 import javax.portlet.PortletPreferences;
-import javax.portlet.ReadOnlyException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,7 +56,6 @@ import org.exoplatform.portal.application.PortalRequestContext;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.SiteType;
-import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.portal.webui.application.UIPortlet;
 import org.exoplatform.portal.webui.page.UIPage;
 import org.exoplatform.portal.webui.portal.UIPortal;
@@ -216,89 +211,6 @@ class CMSPortletWindowKindTest {
     SiteKey draftOfDraft = new SiteKey(SiteType.DRAFT, "draft_site_draft_mary");
     assertEquals(draftOfDraft, CMSPortlet.getLiveSiteKey(draftOfDraft));
     assertNull(CMSPortlet.getLiveSiteKey(null));
-  }
-
-  @Test
-  void shouldGiveAWindowItsOwnNameWhenItCarriesAnotherWindowsName() throws Exception {
-    preparePageWindow("Untitled-99-other", PAGE + "_draft_mary");
-    UIPortlet other = mock(UIPortlet.class);
-    Portlet otherPreferences = mock(Portlet.class);
-    when(other.getStorageId()).thenReturn("13");
-    when(other.getPreferences()).thenReturn(otherPreferences);
-    when(otherPreferences.getValue(CMSPortlet.NAME)).thenReturn("Untitled-13-a");
-    UIPortlet unreadable = mock(UIPortlet.class);
-    when(unreadable.getStorageId()).thenReturn("14");
-    when(unreadable.getPreferences()).thenThrow(new IllegalStateException("unreadable"));
-    addWindows(uiPage, uiPortlet, other, unreadable);
-    when(windowKindService.getSettingPageReference("Untitled-99-other", PAGE, SITE)).thenReturn(PAGE);
-    when(windowKindService.generateSettingName(STORAGE_ID, WindowKind.PAGE)).thenReturn("Untitled-12-own");
-    when(windowKindService.keepsSettingName(eq(TYPE),
-                                            eq("Untitled-99-other"),
-                                            eq(STORAGE_ID),
-                                            eq(WindowKind.PAGE),
-                                            eq(PAGE),
-                                            any())).thenAnswer(invocation -> {
-                                              Supplier<Collection<String>> others = invocation.getArgument(5);
-                                              return others.get().contains(invocation.getArgument(1));
-                                            });
-
-    portlet.checkSettingName(preferences);
-
-    assertEquals("Untitled-12-own", saved.get(CMSPortlet.NAME));
-    verify(preferences).setValue(CMSPortlet.NAME, "Untitled-12-own");
-  }
-
-  @Test
-  void shouldReadTheOtherWindowsOfTheSiteForASiteLayoutWindow() throws Exception {
-    when(preferences.getValue(CMSPortlet.NAME, null)).thenReturn("Untitled-12-site-a");
-    portalUtil.when(Util::getUIPage).thenReturn(uiPage);
-    portalUtil.when(Util::getUIPortal).thenReturn(uiPortal);
-    when(uiPage.getPageId()).thenReturn(PAGE);
-    when(uiPortlet.getAncestorOfType(UIPortal.class)).thenReturn(uiPortal);
-    UIPortlet siteWindow = mock(UIPortlet.class);
-    Portlet sitePreferences = mock(Portlet.class);
-    when(siteWindow.getStorageId()).thenReturn("20");
-    when(siteWindow.getPreferences()).thenReturn(sitePreferences);
-    when(sitePreferences.getValue(CMSPortlet.NAME)).thenReturn("Untitled-12-site-a");
-    addWindows(uiPortal, siteWindow);
-    when(windowKindService.getSettingPageReference("Untitled-12-site-a", PAGE, SITE)).thenReturn(PAGE);
-    ArgumentCaptor<Supplier<Collection<String>>> others = captor();
-    when(windowKindService.keepsSettingName(eq(TYPE),
-                                            eq("Untitled-12-site-a"),
-                                            eq(STORAGE_ID),
-                                            eq(WindowKind.SITE_LAYOUT),
-                                            eq(PAGE),
-                                            others.capture())).thenReturn(true);
-
-    portlet.checkSettingName(preferences);
-
-    assertEquals(List.of("Untitled-12-site-a"), others.getValue().get());
-    assertTrue(saved.isEmpty());
-  }
-
-  @Test
-  void shouldFailWhenTheNewNameCantBeSetOnThePreferences() throws Exception {
-    preparePageWindow("Untitled-99-other", PAGE);
-    when(windowKindService.getSettingPageReference(anyString(), anyString(), any())).thenReturn(PAGE);
-    when(windowKindService.keepsSettingName(any(), any(), any(), any(), any(), any())).thenReturn(false);
-    when(windowKindService.generateSettingName(STORAGE_ID, WindowKind.PAGE)).thenReturn("Untitled-12-own");
-    doAnswer(invocation -> {
-      throw new ReadOnlyException("read only");
-    }).when(preferences).setValue(CMSPortlet.NAME, "Untitled-12-own");
-
-    assertThrows(PortletException.class, () -> portlet.checkSettingName(preferences));
-  }
-
-  @Test
-  void shouldNeverRenameOnADraftSiteNorWithoutName() throws Exception {
-    portlet.checkSettingName(preferences);
-
-    preparePageWindow("Untitled-99-other", PAGE);
-    when(requestContext.isDraftSite()).thenReturn(true);
-    portlet.checkSettingName(preferences);
-
-    assertTrue(saved.isEmpty());
-    verify(windowKindService, never()).keepsSettingName(any(), any(), any(), any(), any(), any());
   }
 
   @Test
