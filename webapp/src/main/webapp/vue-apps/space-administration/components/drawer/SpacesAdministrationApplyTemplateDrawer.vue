@@ -220,9 +220,11 @@ export default {
   }),
   computed: {
     modified() {
+      // Opened for a selection, the drawer gets the checked listed spaces,
+      // none when every matching space is selected but the listed ones
       return this.spaceTemplateId
         && Number(this.spaceTemplateId)
-        && (this.spaces?.length
+        && (!this.space
         || (Number(this.spaceTemplateId) !== this.space.templateId
             || this.updateSite
             || this.accessRules

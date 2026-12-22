@@ -63,8 +63,8 @@
       </v-tooltip>
       <v-checkbox
         v-else
-        :value="selected || $root.allSpacesSelected"
-        :disabled="bulkOperationStatus === 'disabled'"
+        :input-value="selected"
+        :disabled="$root.isBulkProcessing || bulkOperationStatus === 'disabled'"
         on-icon="fas fa-check-square fa-lg primary--text"
         off-icon="far fa-square fa-lg"
         class="my-auto pt-2"
@@ -252,9 +252,8 @@ export default {
       }
     },
     changeCheckboxStatus(status) {
-      if (!this.$root.isBulkProcessing) {
-        this.select(status);
-      }
+      // The checkbox is disabled while a bulk operation runs
+      this.select(status);
     }
   },
 };
