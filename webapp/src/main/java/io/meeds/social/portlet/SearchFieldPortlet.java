@@ -76,7 +76,9 @@ public class SearchFieldPortlet extends HideableCMSPortlet {
    */
   public static String getSettingsJson(PortletPreferences preferences, String name, String username, boolean canEdit) {
     SearchFieldSettings settings = getSettings(preferences);
-    if (StringUtils.isNotBlank(name)) {
+    // An editor of the block, or a viewer of it, gets the option it keeps by name; any other reader the window's own key
+    if (StringUtils.isNotBlank(name)
+        && (canEdit || canViewBlock(SearchFieldHiddenApplicationPlugin.APPLICATION_TYPE, name, username))) {
       settings.setAllowHiding(isHidingAllowed(SearchFieldHiddenApplicationPlugin.APPLICATION_TYPE, name));
     }
     SpaceService spaceService = CommonsUtils.getService(SpaceService.class);

@@ -75,12 +75,27 @@ public class WelcomeMessagePortlet extends HideableCMSPortlet {
 
   /**
    * @param preferences window preferences
-   * @return the stored settings, with the Allow hiding the window keeps by name
+   * @return the stored settings, with the Allow hiding the window keeps by name,
+   *         for an editor of the block
    */
   public static WelcomeMessageSettings getWindowSettings(PortletPreferences preferences) {
+    return getWindowSettings(preferences, null, true);
+  }
+
+  /**
+   * @param preferences window preferences
+   * @param username current user, null for a visitor
+   * @return the stored settings, with the Allow hiding the window keeps by name
+   *         to a viewer of the block the name records, its own key to any other
+   */
+  public static WelcomeMessageSettings getWindowSettings(PortletPreferences preferences, String username) {
+    return getWindowSettings(preferences, username, false);
+  }
+
+  private static WelcomeMessageSettings getWindowSettings(PortletPreferences preferences, String username, boolean editor) {
     WelcomeMessageSettings settings = getSettings(preferences);
     String name = preferences.getValue(NAME, null);
-    if (StringUtils.isNotBlank(name)) {
+    if (StringUtils.isNotBlank(name) && (editor || canViewBlock(APPLICATION_TYPE, name, username))) {
       settings.setAllowHiding(isHidingAllowed(APPLICATION_TYPE, name));
     }
     return settings;

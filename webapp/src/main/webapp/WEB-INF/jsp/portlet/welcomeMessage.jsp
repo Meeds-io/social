@@ -12,7 +12,7 @@
 %>
 <%
   String appId = "welcomeMessage" + renderRequest.getWindowID();
-  String settings = JsonUtils.toJsonString(WelcomeMessagePortlet.getWindowSettings(renderRequest.getPreferences()));
+  String settings = JsonUtils.toJsonString(WelcomeMessagePortlet.getWindowSettings(renderRequest.getPreferences(), request.getRemoteUser()));
   boolean canEdit = Boolean.TRUE.equals(request.getAttribute("canEdit"));
   boolean allowHiding = Boolean.TRUE.equals(request.getAttribute("allowHiding"));
   boolean hidden = Boolean.TRUE.equals(request.getAttribute("hidden"));

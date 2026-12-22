@@ -63,6 +63,19 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
   }
 
   /**
+   * A name written by hand may record a block the viewer cannot see: its option
+   * is told to that block's viewers only, as Hidden content decides
+   *
+   * @param type application type
+   * @param name setting name of the window
+   * @param username current user, null for a visitor
+   * @return whether the user can view the block the name records
+   */
+  public static boolean canViewBlock(String type, String name, String username) {
+    return StringUtils.isNotBlank(name) && getHiddenApplicationService().canView(type, name, username);
+  }
+
+  /**
    * Turning hiding off drops every user's choice, so the block is back for
    * everyone, also when hiding is turned on again later
    *
@@ -98,7 +111,7 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
 
   @Override
   protected void setViewRequestAttributes(String name, RenderRequest request, RenderResponse response) {
-    boolean allowHiding = isHidingAllowed(contentType, name);
+    boolean allowHiding = isHidingAllowed(contentType, name) && canViewBlock(contentType, name, request.getRemoteUser());
     request.setAttribute("allowHiding", allowHiding);
     request.setAttribute("hidden", allowHiding && getHiddenApplicationService().isHidden(contentType, name, request.getRemoteUser()));
   }

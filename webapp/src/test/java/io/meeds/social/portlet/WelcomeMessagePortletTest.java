@@ -292,6 +292,18 @@ class WelcomeMessagePortletTest {
     assertTrue(WelcomeMessagePortlet.getWindowSettings(preferences).getAllowHiding());
   }
 
+  /** A name written by hand may record a block the viewer cannot see: the page tells its option to its viewers only */
+  @Test
+  void shouldTellTheHidingKeptByNameToAViewerOfTheBlockOnly() {
+    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": false}");
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
+    when(hiddenApplicationService.canView(TYPE, NAME, "mary")).thenReturn(true);
+
+    assertTrue(WelcomeMessagePortlet.getWindowSettings(preferences, "mary").getAllowHiding());
+    assertFalse(WelcomeMessagePortlet.getWindowSettings(preferences, "john").getAllowHiding());
+    assertFalse(WelcomeMessagePortlet.getWindowSettings(preferences, null).getAllowHiding());
+  }
+
   @Test
   void shouldAnswerTheNameWithTheStoredSettings() throws Exception {
     String settings = "{\"desktop\": {\"subtitle\": {\"en\": \"\u00e9t\u00e9 \uD83D\uDC4B\"}}}";

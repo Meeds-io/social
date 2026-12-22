@@ -334,9 +334,34 @@ class SearchFieldPortletTest {
   void shouldShowTheHidingKeptByTheWindowName() {
     when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": true}");
     when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(false, true);
+    when(hiddenApplicationService.canView(TYPE, NAME, "mary")).thenReturn(true);
 
     assertTrue(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary", false).contains("\"allowHiding\":false"));
     assertTrue(SearchFieldPortlet.getSettingsJson(preferences, NAME, "mary", false).contains("\"allowHiding\":true"));
+  }
+
+  /** A name written by hand may record a block the reader cannot see: only its viewers and editors learn its option */
+  @Test
+  void shouldTellTheHidingKeptByNameToAViewerOrAnEditorOfTheBlockOnly() {
+    when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": false}");
+    lenient().when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
+
+    assertTrue(SearchFieldPortlet.getSettingsJson(preferences, NAME, "john", false).contains("\"allowHiding\":false"));
+    assertTrue(SearchFieldPortlet.getSettingsJson(preferences, NAME, null, false).contains("\"allowHiding\":false"));
+    assertTrue(SearchFieldPortlet.getSettingsJson(preferences, NAME, "john", true).contains("\"allowHiding\":true"));
+  }
+
+  @Test
+  void shouldGiveNoHideButtonToAReaderWhoCannotViewTheBlock() {
+    when(renderRequest.getRemoteUser()).thenReturn("john");
+    lenient().when(renderRequest.getPreferences()).thenReturn(preferences);
+    lenient().when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": true}");
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
+
+    portlet.setViewRequestAttributes(NAME, renderRequest, null);
+    verify(renderRequest).setAttribute("allowHiding", false);
+    verify(renderRequest).setAttribute("hidden", false);
+    verify(hiddenApplicationService, never()).isHidden(any(), any(), any());
   }
 
   @Test
@@ -408,6 +433,7 @@ class SearchFieldPortletTest {
     lenient().when(preferences.getValue("settings", null)).thenReturn("{\"allowHiding\": true}");
     when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(false, true);
     when(hiddenApplicationService.isHidden(TYPE, NAME, "mary")).thenReturn(true);
+    when(hiddenApplicationService.canView(TYPE, NAME, "mary")).thenReturn(true);
 
     portlet.setViewRequestAttributes(NAME, renderRequest, null);
     verify(renderRequest).setAttribute("allowHiding", false);
