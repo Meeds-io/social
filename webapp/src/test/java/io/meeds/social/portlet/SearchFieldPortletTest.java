@@ -226,6 +226,7 @@ class SearchFieldPortletTest {
     assertThrows(PortletException.class, () -> portlet.processAction(request, response));
     verify(preferences, never()).setValue(any(), any());
     verify(preferences, never()).store();
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
   }
 
   @Test
@@ -256,6 +257,7 @@ class SearchFieldPortletTest {
       assertThrows(PortletException.class, () -> portlet.processAction(request, response), settings);
     }
     verify(preferences, never()).store();
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
   }
 
   @Test
@@ -411,6 +413,7 @@ class SearchFieldPortletTest {
     ConversationState.setCurrent(null);
     assertThrows(PortletException.class, () -> portlet.processAction(request, response));
     verify(preferences, never()).store();
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
   }
 
   @Test
@@ -424,6 +427,7 @@ class SearchFieldPortletTest {
     }
     verify(preferences, never()).setValue(any(), any());
     verify(preferences, never()).store();
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
   }
 
   @Test
