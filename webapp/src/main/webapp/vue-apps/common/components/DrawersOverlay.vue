@@ -10,6 +10,8 @@
   </v-app>
 </template>
 <script>
+const MAX_Z_INDEX_UNDER_DRAWERS = 1038;
+
 export default {
   data: () => ({
     openedModals: 0,
@@ -31,13 +33,13 @@ export default {
      * plane would bury it under the dialog instead of dimming it. In that case
      * the modal plane is used as base, which keeps the mask above the dialog
      * and still below a drawer climbing to @zindexSnackBar.
-     * When no dialog is active, this returns the very same value as it did
-     * before the computation was made dialog aware.
      * @returns {Number} z-index to apply on the mask
      */
     zIndex() {
       const baseZIndex = this.aboveDialog ? this.modalZIndex : this.drawerZIndex - 1;
-      return this.overlay ? (baseZIndex + (this.openedDrawers || 0)) : baseZIndex;
+      const zIndex = this.overlay ? (baseZIndex + (this.openedDrawers || 0)) : baseZIndex;
+      // ExoDrawer caps the drawers, so the mask is capped one below them to stay under the topmost one
+      return this.aboveDialog ? zIndex : Math.min(zIndex, MAX_Z_INDEX_UNDER_DRAWERS);
     },
     overlay() {
       return this.openedDrawers && !this.openedModals;
@@ -143,6 +145,12 @@ export default {
       if (this.openedModals > 0) {
         this.openedModals -= 1;
       }
+      // once the closing dialog has lost its active class, the drawers may no longer be above any
+      this.$nextTick(() => {
+        if (!document.querySelector('.v-dialog--active')) {
+          this.aboveDialog = false;
+        }
+      });
     },
   },
 };
