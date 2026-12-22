@@ -43,7 +43,7 @@
 export default {
   computed: {
     spacesCount() {
-      return this.$root.allSpacesSelected ? this.$root.spacesSize : this.$root.selectedSpaces.length;
+      return this.$root.selectedSpacesCount;
     },
   },
   methods: {
