@@ -103,6 +103,10 @@
         width: 30px;
         position: relative;
         height: 30px;
+        // The likers' avatars draw .border-white's 2px ring outside their 30px:
+        // a button's base style resets that border, so the +N sets it again
+        border: 2px solid @white;
+        box-sizing: content-box;
         background-color: @baseColorLight;
         border-radius: 50%;
         &:before {
