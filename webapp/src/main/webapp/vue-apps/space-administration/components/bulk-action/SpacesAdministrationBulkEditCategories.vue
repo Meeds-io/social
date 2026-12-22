@@ -25,7 +25,7 @@
     color="primary"
     elevation="0"
     outlined
-    @click="$root.$emit('space-administration-edit-categories-drawer-open', $root.selectedSpaces, $root.allSpacesSelected ? $root.spacesSize : $root.selectedSpaces.length, saveCategories)">
+    @click="$root.$emit('space-administration-edit-categories-drawer-open', $root.selectedSpaces, $root.selectedSpacesCount, saveCategories)">
     <v-icon size="16" class="me-2">fa-th-large</v-icon>
     {{ $t('social.spaces.administration.manageSpaces.editCategories') }}
   </v-btn>
