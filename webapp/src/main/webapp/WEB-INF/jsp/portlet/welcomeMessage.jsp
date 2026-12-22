@@ -14,6 +14,7 @@
   String appId = "welcomeMessage" + renderRequest.getWindowID();
   String settings = JsonUtils.toJsonString(WelcomeMessagePortlet.getWindowSettings(renderRequest.getPreferences()));
   boolean canEdit = Boolean.TRUE.equals(request.getAttribute("canEdit"));
+  boolean allowHiding = Boolean.TRUE.equals(request.getAttribute("allowHiding"));
   boolean hidden = Boolean.TRUE.equals(request.getAttribute("hidden"));
 %>
 <div class="VuetifyApp">
@@ -30,6 +31,7 @@
           avatarUrl: <%=scriptString(request.getAttribute("avatarUrl"))%>,
         },
         canEdit: <%=canEdit%>,
+        allowHiding: <%=allowHiding%>,
         hidden: <%=hidden%>,
         saveSettingsUrl: <%=scriptString(saveSettingsUrl)%>,
         settingsUrl: <%=scriptString(settingsUrl)%>,

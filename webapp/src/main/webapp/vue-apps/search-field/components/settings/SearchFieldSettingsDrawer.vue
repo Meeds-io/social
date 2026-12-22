@@ -160,6 +160,9 @@ export default {
         .then(() => getSettings(this.$root.settingsUrl))
         .then(stored => {
           this.$root.settings = stored.settings;
+          // Turning hiding off shows the field again to everyone who hid it
+          this.$root.allowHiding = stored.settings.allowHiding;
+          this.$root.hidden = this.$root.hidden && stored.settings.allowHiding;
           this.$root.spaces = stored.spaces;
           this.$root.limitedToSpaces = stored.limitedToSpaces;
           this.$root.otherSpaces = stored.otherSpaces;

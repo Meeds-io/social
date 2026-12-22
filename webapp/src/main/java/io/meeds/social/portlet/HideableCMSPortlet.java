@@ -73,29 +73,45 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
     getHiddenApplicationService().setHideAllowed(contentType, name, allowed);
   }
 
+  /**
+   * A window configured in a shared layout is never saved: its configured
+   * option is seeded once, before its name is recorded, so that the render
+   * after a failed seed makes it again
+   */
+  @Override
+  protected void preSettingInit(PortletPreferences preferences, String name) {
+    super.preSettingInit(preferences, name);
+    if (!hasStorageId() && isHidingAllowedInSettings(preferences)
+        && !getHiddenApplicationService().isHideAllowed(contentType, name)) {
+      setHidingAllowed(name, true);
+    }
+  }
+
+  /** Imports the option a copy carries in its settings */
   @Override
   protected void postSettingInit(PortletPreferences preferences, String name) {
     super.postSettingInit(preferences, name);
-    if (isHidingAllowedInSettings(preferences)) {
+    if (hasStorageId() && isHidingAllowedInSettings(preferences)) {
       setHidingAllowed(name, true);
     }
   }
 
   @Override
   protected void setViewRequestAttributes(String name, RenderRequest request, RenderResponse response) {
-    boolean hidden = isHidingAllowed(contentType, name)
-                     && getHiddenApplicationService().isHidden(contentType, name, request.getRemoteUser());
-    request.setAttribute("hidden", hidden);
+    boolean allowHiding = isHidingAllowed(contentType, name);
+    request.setAttribute("allowHiding", allowHiding);
+    request.setAttribute("hidden", allowHiding && getHiddenApplicationService().isHidden(contentType, name, request.getRemoteUser()));
   }
 
   /**
    * The right of the window's kind: the page-content right on a page, the site
    * edit right in a site layout, administrators in the shared layout; none
-   * on a draft site, whose windows are edited with the layout tools
+   * on a draft site, whose windows are edited with the layout tools, nor for a
+   * window configured in a shared layout, whose preferences are never saved
    */
   @Override
   protected boolean canEdit(String name, Identity userAclIdentity) {
-    return !isDraftSite()
+    return !isDraftSite() && hasStorageId()
            && getWindowKindService().canEditSettings(contentType, name, userAclIdentity == null ? null : userAclIdentity.getUserId());
   }
 
@@ -163,6 +179,11 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
     try (OutputStream outputStream = response.getPortletOutputStream()) {
       outputStream.write(json.getBytes(StandardCharsets.UTF_8));
     }
+  }
+
+  private static boolean hasStorageId() {
+    UIPortlet uiPortlet = UIPortlet.getCurrentUIPortlet();
+    return uiPortlet != null && StringUtils.isNotBlank(uiPortlet.getStorageId());
   }
 
   private static HiddenApplicationService getHiddenApplicationService() {

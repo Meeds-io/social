@@ -63,6 +63,7 @@ import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.portal.webui.application.UIPortlet;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.core.search.SearchConnector;
@@ -132,6 +133,11 @@ class SearchFieldPortletTest {
   @Mock
   private ResourceResponse                  resourceResponse;
 
+  @Mock
+  private UIPortlet                         window;
+
+  private MockedStatic<UIPortlet>           uiPortlet;
+
   private MockedStatic<CommonsUtils>        commonsUtils;
 
   private MockedStatic<ExoContainerContext> containerContext;
@@ -150,6 +156,9 @@ class SearchFieldPortletTest {
     containerContext = mockStatic(ExoContainerContext.class);
     containerContext.when(() -> ExoContainerContext.getService(CMSService.class)).thenReturn(cmsService);
     containerContext.when(() -> ExoContainerContext.getService(WindowKindService.class)).thenReturn(windowKindService);
+    uiPortlet = mockStatic(UIPortlet.class);
+    uiPortlet.when(UIPortlet::getCurrentUIPortlet).thenReturn(window);
+    lenient().when(window.getStorageId()).thenReturn("12");
     ConversationState.setCurrent(new ConversationState(identity));
     when(config.getInitParameter("content-type")).thenReturn(TYPE);
     lenient().when(request.getPreferences()).thenReturn(preferences);
@@ -161,6 +170,7 @@ class SearchFieldPortletTest {
   @AfterEach
   void tearDown() {
     ConversationState.setCurrent(null);
+    uiPortlet.close();
     containerContext.close();
     commonsUtils.close();
   }
@@ -400,8 +410,10 @@ class SearchFieldPortletTest {
     when(hiddenApplicationService.isHidden(TYPE, NAME, "mary")).thenReturn(true);
 
     portlet.setViewRequestAttributes(NAME, renderRequest, null);
+    verify(renderRequest).setAttribute("allowHiding", false);
     verify(renderRequest).setAttribute("hidden", false);
     portlet.setViewRequestAttributes(NAME, renderRequest, null);
+    verify(renderRequest).setAttribute("allowHiding", true);
     verify(renderRequest).setAttribute("hidden", true);
   }
 

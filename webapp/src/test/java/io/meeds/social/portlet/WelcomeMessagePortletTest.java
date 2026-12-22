@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -113,6 +114,9 @@ class WelcomeMessagePortletTest {
   @Mock
   private ResourceResponse                  resourceResponse;
 
+  @Mock
+  private UIPortlet                         window;
+
   private MockedStatic<Utils>               utils;
 
   private MockedStatic<UIPortlet>           uiPortlet;
@@ -136,6 +140,8 @@ class WelcomeMessagePortletTest {
     utils = mockStatic(Utils.class);
     utils.when(Utils::getViewerIdentityId).thenReturn("1");
     uiPortlet = mockStatic(UIPortlet.class);
+    uiPortlet.when(UIPortlet::getCurrentUIPortlet).thenReturn(window);
+    lenient().when(window.getStorageId()).thenReturn("12");
     ConversationState.setCurrent(new ConversationState(identity));
     lenient().when(request.getPreferences()).thenReturn(preferences);
     lenient().when(preferences.getValue("name", null)).thenReturn(NAME);
@@ -218,6 +224,62 @@ class WelcomeMessagePortletTest {
 
     portlet.postSettingInit(preferences, NAME);
     verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+  }
+
+  /** A copy's option is imported once its name is recorded, never before */
+  @Test
+  void shouldNotSeedAWindowThatHasAStorageIdBeforeItsNameIsRecorded() {
+    lenient().when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
+
+    portlet.preSettingInit(preferences, NAME);
+    verifyNoInteractions(hiddenApplicationService);
+  }
+
+  /** A window configured in a shared layout is never saved: its option is seeded before its name is recorded */
+  @Test
+  void shouldSeedTheConfiguredHidingOfASharedLayoutWindowBeforeItsNameIsRecorded() {
+    when(window.getStorageId()).thenReturn("");
+    when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
+
+    portlet.preSettingInit(preferences, NAME);
+    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+
+    portlet.postSettingInit(preferences, NAME);
+    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+  }
+
+  /** The seed writes only an option that is absent and configured on: a turn off is the editors', never a render's */
+  @Test
+  void shouldSeedNothingWhenTheOptionIsThereOrConfiguredOff() {
+    when(window.getStorageId()).thenReturn("");
+    when(preferences.getValue("settings", null)).thenReturn(SETTINGS, "{\"allowHiding\": false}");
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
+
+    portlet.preSettingInit(preferences, NAME);
+    portlet.preSettingInit(preferences, NAME);
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
+  }
+
+  /** A failed seed fails the render before the name is recorded, so the next render seeds again */
+  @Test
+  void shouldFailTheRenderWhenTheSeedFails() {
+    when(window.getStorageId()).thenReturn("");
+    when(preferences.getValue("settings", null)).thenReturn(SETTINGS);
+    doThrow(new IllegalStateException("Cannot write the setting")).when(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+
+    assertThrows(IllegalStateException.class, () -> portlet.preSettingInit(preferences, NAME));
+  }
+
+  /** A window configured in a shared layout offers no drawer: its preferences are never saved */
+  @Test
+  void shouldRefuseTheSaveOfAWindowConfiguredInASharedLayout() throws Exception {
+    lenient().when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    lenient().when(request.getParameter("settings")).thenReturn(SETTINGS);
+    when(window.getStorageId()).thenReturn("");
+
+    assertThrows(PortletException.class, () -> portlet.processAction(request, response));
+    verify(preferences, never()).store();
+    verifyNoInteractions(hiddenApplicationService);
   }
 
   /** The option kept by name wins over the one the settings still carry, as the drawer and the page show it */

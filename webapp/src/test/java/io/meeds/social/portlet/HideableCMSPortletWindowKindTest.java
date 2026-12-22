@@ -224,6 +224,14 @@ class HideableCMSPortletWindowKindTest {
   }
 
   @Test
+  void shouldNotAllowEditOfAWindowConfiguredInASharedLayout() {
+    portlet.contentType = TYPE;
+    when(uiPortlet.getStorageId()).thenReturn("");
+    lenient().when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    assertFalse(portlet.canEdit(NAME, new Identity("mary")));
+  }
+
+  @Test
   void shouldNotAllowEditOnADraftSite() throws Exception {
     portlet.contentType = TYPE;
     when(requestContext.isDraftSite()).thenReturn(true);

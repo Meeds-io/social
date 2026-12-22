@@ -39,7 +39,7 @@ const urls = [
 
 /**
  * @param {string} appId id of the element to mount the application in
- * @param {object} options {name, settings, user, canEdit, hidden,
+ * @param {object} options {name, settings, user, canEdit, allowHiding, hidden,
  *          saveSettingsUrl, settingsUrl}, as the portlet's page gives them
  * @returns {void}
  */

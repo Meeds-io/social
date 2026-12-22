@@ -100,10 +100,10 @@ export default {
       return this.devices.length === 1 && this.devices[0].displayClass;
     },
     canHide() {
-      return this.settings.allowHiding && !!eXo.env.portal.userName;
+      return this.$root.allowHiding && !!eXo.env.portal.userName;
     },
     canView() {
-      return this.inLayoutEditor || (this.filledDevices.length > 0 && !(this.settings.allowHiding && this.$root.hidden));
+      return this.inLayoutEditor || (this.filledDevices.length > 0 && !this.$root.hidden);
     },
   },
   watch: {

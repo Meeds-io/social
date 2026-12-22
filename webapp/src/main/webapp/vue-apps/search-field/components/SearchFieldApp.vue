@@ -70,7 +70,7 @@ export default {
   }),
   computed: {
     canHide() {
-      return this.$root.settings.allowHiding && !!eXo.env.portal.userName;
+      return this.$root.allowHiding && !!eXo.env.portal.userName;
     },
     // Keeps the field clear of the buttons shown over the card
     buttonsSpacing() {
@@ -86,7 +86,7 @@ export default {
       return this.$root.canEdit || (this.$root.connectors.length > 0 && !this.noAccessibleSpace);
     },
     canView() {
-      return this.inLayoutEditor || (this.canSearch && !(this.$root.settings.allowHiding && this.$root.hidden));
+      return this.inLayoutEditor || (this.canSearch && !this.$root.hidden);
     },
   },
   watch: {

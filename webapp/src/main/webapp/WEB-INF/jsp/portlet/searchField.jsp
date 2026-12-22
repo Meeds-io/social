@@ -17,6 +17,7 @@
                                                          (String) request.getAttribute("settingName"),
                                                          request.getRemoteUser(),
                                                          canEdit);
+    boolean allowHiding = Boolean.TRUE.equals(request.getAttribute("allowHiding"));
     boolean hidden = Boolean.TRUE.equals(request.getAttribute("hidden"));
 %>
 <div class="VuetifyApp">
@@ -28,6 +29,7 @@
         ...JSON.parse(<%=scriptString(settings)%>),
         connectors: JSON.parse(<%=scriptString(request.getAttribute("connectors"))%>),
         canEdit: <%=canEdit%>,
+        allowHiding: <%=allowHiding%>,
         hidden: <%=hidden%>,
         saveSettingsUrl: <%=scriptString(saveSettingsUrl)%>,
         settingsUrl: <%=scriptString(settingsUrl)%>,
