@@ -25,7 +25,7 @@
     color="primary"
     elevation="0"
     outlined
-    @click="$root.$emit('space-administration-apply-template-drawer-open', $root.selectedSpaces, $root.allSpacesSelected ? $root.spacesSize : $root.selectedSpaces.length, applyTemplate)">
+    @click="$root.$emit('space-administration-apply-template-drawer-open', $root.selectedSpaces, $root.selectedSpacesCount, applyTemplate)">
     <v-icon size="16" class="me-2">fa-sitemap</v-icon>
     {{ $t('social.spaces.administration.manageSpaces.applyTemplate') }}
   </v-btn>

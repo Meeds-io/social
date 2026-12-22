@@ -87,7 +87,7 @@ export default {
   }),
   computed: {
     showBulkActions() {
-      return !!this.$root.selectedSpaces.length && !this.$root.isMobile;
+      return !!this.$root.selectedSpacesCount && !this.$root.isMobile;
     },
     filtersCount() {
       return (this.$root.isFilteredByTemplate ? 1 : 0)
