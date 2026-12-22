@@ -34,6 +34,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.InjectMocks;
@@ -41,7 +43,9 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.portal.config.UserPortalConfigService;
 import org.exoplatform.portal.config.model.PortalConfig;
+import org.exoplatform.portal.mop.SiteFilter;
 import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.services.security.Identity;
@@ -86,6 +90,9 @@ public class WindowKindServiceTest {
 
   @Mock
   private PortalConfig             portalConfig;
+
+  @Mock
+  private UserPortalConfigService  portalConfigService;
 
   @InjectMocks
   private WindowKindServiceImpl    windowKindService;
@@ -596,6 +603,20 @@ public class WindowKindServiceTest {
     assertFalse(windowKindService.canViewSiteLayoutWindow(PAGE_REFERENCE, guest));
     assertFalse(windowKindService.canViewSiteLayoutWindow(PAGE_REFERENCE, null));
     assertFalse(windowKindService.canViewSiteLayoutWindow("portal::gone::home", member), "A deleted site refuses everyone");
+  }
+
+  @Test
+  public void metaPortalLayoutWindowIsViewedWithTheAccessOfAnyDisplayedSite() {
+    when(portalConfigService.getMetaPortal()).thenReturn("meta");
+    when(layoutService.getPortalConfig(SiteKey.portal("meta"))).thenReturn(new PortalConfig("portal", "meta"));
+    PortalConfig displayedSite = new PortalConfig("portal", "public");
+    when(layoutService.getSites(any(SiteFilter.class))).thenReturn(List.of(displayedSite));
+    Identity member = new Identity(USERNAME);
+    when(userAcl.hasAccessPermission(displayedSite, member)).thenReturn(true);
+
+    // The meta portal's layout shows on the displayed sites too
+    assertTrue(windowKindService.canViewSiteLayoutWindow("portal::meta::home", member));
+    assertFalse(windowKindService.canViewSiteLayoutWindow("portal::meta::home", new Identity("other")));
   }
 
   @Test

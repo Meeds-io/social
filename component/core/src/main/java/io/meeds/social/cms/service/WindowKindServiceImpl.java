@@ -18,6 +18,7 @@
  */
 package io.meeds.social.cms.service;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -26,7 +27,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 
 import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.portal.config.UserPortalConfigService;
 import org.exoplatform.portal.config.model.PortalConfig;
+import org.exoplatform.portal.mop.SiteFilter;
 import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.SiteType;
 import org.exoplatform.portal.mop.page.PageKey;
@@ -88,14 +91,18 @@ public class WindowKindServiceImpl implements WindowKindService {
 
   private final UserACL                  userAcl;
 
+  private final UserPortalConfigService  portalConfigService;
+
   public WindowKindServiceImpl(CMSService cmsService,
                                LayoutService layoutService,
                                SpaceService spaceService,
-                               UserACL userAcl) {
+                               UserACL userAcl,
+                               UserPortalConfigService portalConfigService) {
     this.cmsService = cmsService;
     this.layoutService = layoutService;
     this.spaceService = spaceService;
     this.userAcl = userAcl;
+    this.portalConfigService = portalConfigService;
   }
 
   @Override
@@ -146,7 +153,24 @@ public class WindowKindServiceImpl implements WindowKindService {
       return false;
     }
     PortalConfig portalConfig = layoutService.getPortalConfig(site);
-    return portalConfig != null && userAcl.hasAccessPermission(portalConfig, identity);
+    if (portalConfig == null) {
+      return false;
+    }
+    // The meta portal's layout shows on the displayed sites too, as CMSHiddenApplicationPlugin decides
+    return userAcl.hasAccessPermission(portalConfig, identity)
+           || (isMetaPortal(site) && getDisplayedSites().stream().anyMatch(s -> userAcl.hasAccessPermission(s, identity)));
+  }
+
+  private boolean isMetaPortal(SiteKey site) {
+    return site.getType() == SiteType.PORTAL && StringUtils.equals(site.getName(), portalConfigService.getMetaPortal());
+  }
+
+  private List<PortalConfig> getDisplayedSites() {
+    SiteFilter filter = new SiteFilter();
+    filter.setSiteType(SiteType.PORTAL);
+    filter.setFilterByDisplayed(true);
+    filter.setDisplayed(true);
+    return layoutService.getSites(filter);
   }
 
   @Override
