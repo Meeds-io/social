@@ -112,6 +112,33 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
     return query.getResultList();
   }
 
+  public List<MetadataItemEntity> getMetadataItemsByObjectExcludingType(String objectType,
+                                                                        String objectId,
+                                                                        long excludedMetadataType) {
+    TypedQuery<MetadataItemEntity> query =
+                                         getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataItemsByObjectExcludingType",
+                                                                             MetadataItemEntity.class);
+    query.setParameter(OBJECT_TYPE, objectType);
+    query.setParameter(OBJECT_ID, objectId);
+    query.setParameter(METADATA_TYPE, excludedMetadataType);
+    return query.getResultList();
+  }
+
+  public List<MetadataItemEntity> getMetadataItemsByMetadataAndObjects(long metadataId,
+                                                                       List<String> objectTypes,
+                                                                       List<String> objectIds) {
+    if (CollectionUtils.isEmpty(objectTypes) || CollectionUtils.isEmpty(objectIds)) {
+      return Collections.emptyList();
+    }
+    TypedQuery<MetadataItemEntity> query =
+                                         getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataItemsByMetadataAndObjects",
+                                                                             MetadataItemEntity.class);
+    query.setParameter(METADATA_ID, metadataId);
+    query.setParameter(OBJECT_TYPES, objectTypes);
+    query.setParameter(OBJECT_IDS, objectIds);
+    return query.getResultList();
+  }
+
   public Set<String> getMetadataNamesByObject(String objectType, String objectId) {
     TypedQuery<String> query = getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataNamesByObject",
                                                                    String.class);

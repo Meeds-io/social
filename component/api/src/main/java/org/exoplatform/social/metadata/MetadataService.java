@@ -367,6 +367,30 @@ public interface MetadataService {
   List<MetadataItem> getMetadataItemsByObject(MetadataObject object);
 
   /**
+   * Retrieves the list of Metadata items attached to an object, leaving out the
+   * items of one {@link Metadata} type: they are excluded by the query itself,
+   * thus never loaded
+   *
+   * @param object {@link MetadataObject} that defines an objectType and an
+   *          objectId
+   * @param excludedMetadataType {@link Metadata} type name to leave out
+   * @return {@link List} of linked {@link MetadataItem}, ordered as
+   *         {@link #getMetadataItemsByObject(MetadataObject)}
+   */
+  List<MetadataItem> getMetadataItemsByObjectExcludingType(MetadataObject object, String excludedMetadataType);
+
+  /**
+   * Retrieves, in one query, the items of one {@link Metadata} attached to
+   * several objects
+   *
+   * @param metadataKey {@link MetadataKey} of the metadata
+   * @param objects {@link MetadataObject} list, identified by their type and id
+   * @return {@link List} of linked {@link MetadataItem} across the given
+   *         objects, most recently created first
+   */
+  List<MetadataItem> getMetadataItemsByMetadataAndObjects(MetadataKey metadataKey, List<MetadataObject> objects);
+
+  /**
    * Retrieves the list of Metadata items attached to a given {@link Metadata}
    * type and an object identified by its name and identifier
    *
