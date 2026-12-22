@@ -25,7 +25,7 @@
     color="primary"
     elevation="0"
     outlined
-    @click="$root.$emit('space-administration-permissions-drawer-open', $root.selectedSpaces, $root.allSpacesSelected ? $root.spacesSize : $root.selectedSpaces.length, updatePermissions)">
+    @click="$root.$emit('space-administration-permissions-drawer-open', $root.selectedSpaces, $root.selectedSpacesCount, updatePermissions)">
     <v-icon size="16" class="me-2">fa-shield-alt</v-icon>
     {{ $t('social.spaces.administration.manageSpaces.editPermissions') }}
   </v-btn>
