@@ -278,6 +278,8 @@
 </template>
 
 <script>
+const KEPT_INSIDE_ATTACH = 'documents.space.keptInside.attach';
+
 export default {
   data() {
     return {
@@ -464,6 +466,10 @@ export default {
     this.clearListeners();
   },
   methods: {
+    errorLabel(error, defaultLabelKey) {
+      // A refused attachment answers its message code: its label says why
+      return this.$t(error?.message === KEPT_INSIDE_ATTACH ? KEPT_INSIDE_ATTACH : defaultLabelKey);
+    },
     clearListeners() {
       document.removeEventListener('activity-composer-drawer-open', this.open);
       document.removeEventListener('activity-composer-edited', this.isActivityBodyEdited);
@@ -594,7 +600,7 @@ export default {
           .catch(error => {
             // eslint-disable-next-line no-console
             console.error('Error when updating the activity', error);
-            this.$root.$emit('alert-message', this.$t('activityStream.errorCreatingActivity'), 'error');
+            this.$root.$emit('alert-message', this.errorLabel(error, 'activityStream.errorCreatingActivity'), 'error');
           })
           .finally(() => {
             this.loading = false;
@@ -660,7 +666,7 @@ export default {
             .catch(error => {
               // eslint-disable-next-line no-console
               console.error('Error when posting message', error);
-              this.$root.$emit('alert-message', this.$t('activityStream.errorUpdatingActivity'), 'error');
+              this.$root.$emit('alert-message', this.errorLabel(error, 'activityStream.errorUpdatingActivity'), 'error');
             })
             .finally(() => {
               this.loading = false;

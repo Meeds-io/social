@@ -105,13 +105,7 @@ export function createActivity(message, activityType, attachments, spaceId, temp
       'files': attachments,
       'publicationStartTime': publicationStartTime || null
     })
-  }).then(resp => {
-    if (!resp || !resp.ok) {
-      throw new Error('Response code indicates a server error', resp);
-    } else {
-      return resp.json();
-    }
-  });
+  }).then(readSavedActivity);
 }
 
 export function shareActivity(activityId, message, templateParams, spaces) {
@@ -149,13 +143,7 @@ export function updateActivity(activityId, message, activityType, files, templat
       'files': files,
       'publicationStartTime': publicationStartTime || null
     })
-  }).then(resp => {
-    if (!resp || !resp.ok) {
-      throw new Error('Response code indicates a server error', resp);
-    } else {
-      return resp.json();
-    }
-  });
+  }).then(readSavedActivity);
 }
 
 export function publishActivity(activityId) {
@@ -275,13 +263,7 @@ export function createComment(id, parentCommentId, message, files, templateParam
       'templateParams': templateParams || {},
       'files': files,
     })
-  }).then(resp => {
-    if (resp && resp.ok) {
-      return resp.json();
-    } else {
-      throw new Error('Response code indicates a server error', resp);
-    }
-  });
+  }).then(readSavedActivity);
 }
 
 export function updateComment(id, parentCommentId, commentId, message, files, templateParams, expand) {
@@ -299,13 +281,7 @@ export function updateComment(id, parentCommentId, commentId, message, files, te
       'templateParams': templateParams || {},
       'files': files,
     })
-  }).then(resp => {
-    if (!resp || !resp.ok) {
-      throw new Error('Response code indicates a server error', resp);
-    } else {
-      return resp.json();
-    }
-  });
+  }).then(readSavedActivity);
 }
 
 export function computeParentCommentsList(comments) {
@@ -349,6 +325,26 @@ export function computeParentCommentsList(comments) {
     }
   }
   return commentsList;
+}
+
+/**
+ * Reads the answer of a request that stores an activity or a comment. A 403
+ * answers a refusal whose body is its message code, which the error carries
+ * so that the caller shows its label.
+ *
+ * @param {Response} resp - the server's answer
+ * @returns {Promise<object>} the stored activity or comment
+ */
+function readSavedActivity(resp) {
+  if (resp?.ok) {
+    return resp.json();
+  } else if (resp?.status === 403) {
+    return resp.text().then(code => {
+      throw new Error(code);
+    });
+  } else {
+    throw new Error('Response code indicates a server error', resp);
+  }
 }
 
 function sortComments(comment1, comment2) {
