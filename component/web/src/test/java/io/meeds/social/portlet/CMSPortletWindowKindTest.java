@@ -203,6 +203,11 @@ class CMSPortletWindowKindTest {
   @Test
   void shouldFindTheLiveSiteBehindADraftSite() {
     assertEquals(SiteKey.portal("my_site"), CMSPortlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_my_site_draft_mary")));
+    // A template's draft names its whole type, which holds an underscore
+    assertEquals(new SiteKey(SiteType.PORTAL_TEMPLATE, "foo"),
+                 CMSPortlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_template_foo_draft_mary")));
+    assertEquals(new SiteKey(SiteType.GROUP_TEMPLATE, "my_team"),
+                 CMSPortlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "group_template_my_team_draft_mary")));
     assertEquals(SITE, CMSPortlet.getLiveSiteKey(SITE));
     SiteKey noMarker = new SiteKey(SiteType.DRAFT, "nodraftmarker");
     assertEquals(noMarker, CMSPortlet.getLiveSiteKey(noMarker));

@@ -19,6 +19,8 @@
 package io.meeds.social.portlet;
 
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -282,17 +284,14 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
       return siteKey;
     }
     String draftName = siteKey.getName();
-    int typeEnd = draftName.indexOf('_');
     int nameEnd = draftName.lastIndexOf(DRAFT_SITE_MARKER);
-    if (typeEnd <= 0 || nameEnd <= typeEnd) {
-      return siteKey;
-    }
-    try {
-      SiteType siteType = SiteType.valueOf(draftName.substring(0, typeEnd).toUpperCase());
-      return siteType == SiteType.DRAFT ? siteKey : new SiteKey(siteType, draftName.substring(typeEnd + 1, nameEnd));
-    } catch (IllegalArgumentException _) {
-      return siteKey;
-    }
+    // The longest type that prefixes the name: a template's draft starts with portal_template_, not portal_
+    SiteType siteType = Arrays.stream(SiteType.values())
+                              .filter(type -> type != SiteType.DRAFT && draftName.startsWith(type.getName() + "_"))
+                              .max(Comparator.comparingInt(type -> type.getName().length()))
+                              .orElse(null);
+    int typeEnd = siteType == null ? -1 : siteType.getName().length();
+    return siteType == null || nameEnd <= typeEnd ? siteKey : new SiteKey(siteType, draftName.substring(typeEnd + 1, nameEnd));
   }
 
   protected boolean isDraftSite() {
