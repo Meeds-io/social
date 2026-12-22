@@ -104,6 +104,7 @@ import org.exoplatform.services.rest.impl.provider.JsonEntityProvider;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.social.common.RealtimeListAccess;
 import org.exoplatform.social.core.activity.model.ActivitySearchResult;
+import org.exoplatform.social.core.activity.model.ActivityStream;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.binding.model.GroupSpaceBinding;
 import org.exoplatform.social.core.binding.model.GroupSpaceBindingOperationReport;
@@ -1928,13 +1929,7 @@ public class EntityBuilder {
     if (StringUtils.equals(activity.getPosterId(), authentiatedUser.getId())) {
       return false;
     }
-    // read-path eligibility only: resolves through the local, user-first
-    // helper shared with the other stream properties of this payload, while
-    // the create guard resolves through
-    // ActivityManager.getActivityStreamOwnerIdentity. The only divergence (a
-    // username equal to a space pretty name) hides the entry while the write
-    // guard would accept the report — safe direction, the guard stays the
-    // authority
+    // read-path eligibility only: the create guard stays the authority
     Identity streamOwner = getStreamOwnerIdentity(activity);
     return streamOwner != null && streamOwner.isSpace();
   }
@@ -1959,9 +1954,17 @@ public class EntityBuilder {
       activity = getActivityManager().getParentActivity(activity);
     }
     String streamOwner = activity.getStreamOwner();
+    ActivityStream activityStream = activity.getActivityStream();
+    ActivityStream.Type streamType = activityStream == null ? null : activityStream.getType();
+    if (streamType == ActivityStream.Type.SPACE) {
+      return getIdentityManager().getOrCreateSpaceIdentity(streamOwner);
+    } else if (streamType == ActivityStream.Type.USER) {
+      return getIdentityManager().getOrCreateUserIdentity(streamOwner);
+    }
+    // Unknown stream type: the name alone decides, a user first
     Identity owner = getIdentityManager().getOrCreateUserIdentity(streamOwner);
     if (owner == null) {
-      owner = identityManager.getOrCreateSpaceIdentity(activity.getStreamOwner());
+      owner = getIdentityManager().getOrCreateSpaceIdentity(streamOwner);
     }
     return owner;
   }
