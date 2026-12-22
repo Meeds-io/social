@@ -157,7 +157,7 @@ export async function exportSpaces(root) {
     null,
     {
       labels: PROCESSING_LABELS,
-      total: root.allSpacesSelected ? root.spacesSize : root.selectedSpaces.length,
+      total: root.selectedSpacesCount,
       finalize: async () => {
         if (rows.length !== root.processedSpaces) {
           throw new Error(`${rows.length} rows collected for ${root.processedSpaces} spaces processed`);
