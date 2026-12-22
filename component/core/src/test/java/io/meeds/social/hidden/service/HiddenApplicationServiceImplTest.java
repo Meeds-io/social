@@ -26,6 +26,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -40,11 +41,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.ListResourceBundle;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -406,31 +409,33 @@ public class HiddenApplicationServiceImplTest {
   }
 
   @Test
-  public void copyHiddenChoicesHidesTheCopyForEveryUserWhoHidTheSourcePageAfterPage() {
+  public void copyHiddenChoicesCopiesEveryChoiceWhateverOrderTheDatabaseReturnsThemIn() {
     String copyName = "copy";
     String copyKey = TYPE + ":" + copyName;
-    List<Context> firstPage = IntStream.range(0, 100).mapToObj(i -> Context.USER.id("user" + i)).toList();
-    List<Context> secondPage = List.of(Context.USER.id("last"));
-    when(settingService.getContextsByTypeAndScopeAndSettingName(Context.USER.getName(),
-                                                                HIDDEN_APPLICATIONS_SCOPE.getName(),
-                                                                HIDDEN_APPLICATIONS_SCOPE.getId(),
-                                                                KEY,
-                                                                0,
-                                                                100)).thenReturn(firstPage);
-    when(settingService.getContextsByTypeAndScopeAndSettingName(Context.USER.getName(),
-                                                                HIDDEN_APPLICATIONS_SCOPE.getName(),
-                                                                HIDDEN_APPLICATIONS_SCOPE.getId(),
-                                                                KEY,
-                                                                100,
-                                                                100)).thenReturn(secondPage);
+    List<Context> choices = IntStream.range(0, 150).mapToObj(i -> Context.USER.id("user" + i)).toList();
+    AtomicInteger reads = new AtomicInteger();
+    // A read with no order: each read may return the rows in another order, so pages can overlap
+    when(settingService.getContextsByTypeAndScopeAndSettingName(eq(Context.USER.getName()),
+                                                                eq(HIDDEN_APPLICATIONS_SCOPE.getName()),
+                                                                eq(HIDDEN_APPLICATIONS_SCOPE.getId()),
+                                                                eq(KEY),
+                                                                anyInt(),
+                                                                anyInt())).thenAnswer(invocation -> {
+                                                                  List<Context> rows = new ArrayList<>(choices);
+                                                                  if (reads.getAndIncrement() % 2 == 1) {
+                                                                    Collections.reverse(rows);
+                                                                  }
+                                                                  int offset = invocation.getArgument(4);
+                                                                  int limit = invocation.getArgument(5);
+                                                                  return rows.subList(Math.min(offset, rows.size()),
+                                                                                      (int) Math.min((long) offset + limit, rows.size()));
+                                                                });
     SettingValue<?> hiddenAt = SettingValue.create("123");
     doReturn(hiddenAt).when(settingService).get(any(Context.class), eq(HIDDEN_APPLICATIONS_SCOPE), eq(KEY));
 
     hiddenApplicationService.copyHiddenChoices(TYPE, NAME, copyName);
 
-    verify(settingService).set(Context.USER.id("user0"), HIDDEN_APPLICATIONS_SCOPE, copyKey, hiddenAt);
-    verify(settingService).set(Context.USER.id("last"), HIDDEN_APPLICATIONS_SCOPE, copyKey, hiddenAt);
-    verify(settingService, times(101)).set(any(Context.class), eq(HIDDEN_APPLICATIONS_SCOPE), eq(copyKey), any());
+    choices.forEach(choice -> verify(settingService).set(Context.USER.id(choice.getId()), HIDDEN_APPLICATIONS_SCOPE, copyKey, hiddenAt));
     verify(settingService, never()).remove(any(Context.class), any(), anyString());
   }
 
