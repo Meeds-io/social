@@ -353,11 +353,11 @@ function toHexColor(computedColor, skipTransparent) {
   return `#${channels.slice(1, 4).map(channel => Number(channel).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 }
 
-// White or black, whichever contrasts more with the fill over its background, null with none or one that lets more
-// than half of the page through
+// White or black, whichever contrasts more with the color the fill shows over its background, null with no fill or a
+// fully transparent one
 function getReadableColor(fill, background) {
   const rgba = parseColor(fill);
-  if (!rgba || rgba[3] < 0.5) {
+  if (!rgba || !rgba[3]) {
     return null;
   }
   const shown = composite(fill, background);
@@ -381,7 +381,7 @@ function parseColor(color) {
 }
 
 // Shaded away from the icon's color only: the icon contrasts with every part at least as much as with the color itself.
-// Flat when mostly transparent, the icon keeping the page's color
+// Flat when fully transparent, the icon keeping the page's color
 function getGradient(color, background) {
   const rgba = parseColor(color);
   const readableColor = getReadableColor(color, background);
