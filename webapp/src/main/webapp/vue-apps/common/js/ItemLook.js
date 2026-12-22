@@ -30,7 +30,7 @@
 //   hAlign, vAlign (START, CENTER or END), listInRow
 //   defaultColor the color of an item without any, the icon color where the list is (see getSkinIconColor)
 //   backgroundColor what a translucent fill shows over, where the list is (see getSkinBackgroundColor)
-//   mobile      whether a list of cards is drawn smaller, below the page's mobile breakpoint (see toMobileLook)
+//   mobile      whether a list of cards is drawn smaller, on a page narrower than MOBILE_WIDTH (see toMobileLook)
 
 import {contrastRatio, isHexColor, opaqueColor} from '../../styling-inputs/js/ColorContrast.js';
 
@@ -49,6 +49,9 @@ export const MAX_ICON_SIZE = 80;
 export const CORNERS = {SQUARE: '0', ROUNDED: '8', CIRCLE: '120'};
 
 export const MAX_RADIUS = 120;
+
+// Where the sm-and-down display classes apply, as the Welcome Message's mobile settings do: the preset's smAndDown is a phone only
+export const MOBILE_WIDTH = 960;
 
 // Dark enough for a white icon to contrast with each at 4.5:1
 export const SUGGESTED_COLORS = {
@@ -151,8 +154,8 @@ export function getItemSize(look) {
 
 /**
  * @param {object} look a look
- * @param {boolean} mobile whether the page is below its mobile breakpoint
- * @returns {object} the look, with smaller cards on a phone when it is a list of cards
+ * @param {boolean} mobile whether the page is narrower than MOBILE_WIDTH (see isMobileWidth)
+ * @returns {object} the look, with smaller cards on a tablet or a phone when it is a list of cards
  */
 export function toMobileLook(look, mobile) {
   if (!mobile || look.layout !== 'CARDS') {
@@ -160,6 +163,14 @@ export function toMobileLook(look, mobile) {
   }
   const iconSize = MOBILE_ICON_SIZES[look.iconSize] || Math.max(MOBILE_MIN_ICON_SIZE, look.iconSize - 6);
   return {...look, iconSize, mobile: true};
+}
+
+/**
+ * @param {number} width the page width, $vuetify.breakpoint.width
+ * @returns {boolean} whether the page shows its mobile display
+ */
+export function isMobileWidth(width) {
+  return width < MOBILE_WIDTH;
 }
 
 export function isCircle(look, size = getItemSize(look)) {

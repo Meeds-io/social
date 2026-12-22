@@ -104,7 +104,7 @@ export default {
   methods: {
     open() {
       this.settings = structuredClone(this.$root.settings);
-      this.previewedDevice = this.$vuetify.breakpoint.smAndDown ? 'mobile' : 'desktop';
+      this.previewedDevice = this.$itemLook.isMobileWidth(this.$vuetify.breakpoint.width) ? 'mobile' : 'desktop';
       this.version++;
       this.$refs.drawer.open();
     },
