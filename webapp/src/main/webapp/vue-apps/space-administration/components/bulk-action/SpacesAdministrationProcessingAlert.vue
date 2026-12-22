@@ -61,8 +61,7 @@ export default {
       };
     },
     selectedSpacesCount() {
-      return this.options.bulkOperationTotal
-        ?? (this.options.allSpacesSelected ? this.options.spacesSize : this.options.selectedSpaces.length);
+      return this.options.bulkOperationTotal ?? this.options.selectedSpacesCount;
     },
     line1() {
       // An operation may have its own line1 for a total of one space
