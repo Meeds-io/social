@@ -1229,21 +1229,8 @@ public class RDBMSIdentityStorageImpl implements IdentityStorage {
   }
 
   private List<String> getSpaceMembers(String spaceIdString, SpaceMembershipStatus status) {
-    long spaceId = Long.parseLong(spaceIdString);
-    int countSpaceMembers = spaceMemberDAO.countSpaceMembers(spaceId, status);
-    if (countSpaceMembers == 0) {
-      return Collections.emptyList();
-    }
-    List<String> members = new ArrayList<>();
-    int offset = 0;
-    while (offset < countSpaceMembers) {
-      Collection<String> spaceMembers = spaceMemberDAO.getSpaceMembers(spaceId, status, offset, BATCH_SIZE);
-      for (String username : spaceMembers) {
-        members.add(username);
-      }
-      offset += BATCH_SIZE;
-    }
-    return members;
+    // Read at once: each page would join on the username again
+    return spaceMemberDAO.getSpaceMembers(Long.parseLong(spaceIdString), status, 0, Integer.MAX_VALUE);
   }
 
   @Override
