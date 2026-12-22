@@ -25,6 +25,8 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.container.xml.InitParams;
+import org.exoplatform.container.xml.ObjectParameter;
 import org.exoplatform.services.rest.impl.ContainerResponse;
 import org.exoplatform.services.rest.impl.OutputHeadersMap;
 import org.exoplatform.services.rest.tools.DummyContainerResponseWriter;
@@ -33,13 +35,20 @@ import org.exoplatform.social.core.activity.model.*;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
+import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.identity.provider.SpaceIdentityProvider;
 import org.exoplatform.social.core.manager.*;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
 import org.exoplatform.social.core.storage.api.IdentityStorage;
+import org.exoplatform.social.metadata.MetadataService;
+import org.exoplatform.social.metadata.MetadataTypePlugin;
 import org.exoplatform.social.metadata.favorite.FavoriteService;
 import org.exoplatform.social.metadata.favorite.model.Favorite;
+import org.exoplatform.social.metadata.model.MetadataItem;
+import org.exoplatform.social.metadata.model.MetadataKey;
+import org.exoplatform.social.metadata.model.MetadataType;
+import org.exoplatform.social.notification.service.SpaceWebNotificationService;
 import org.exoplatform.social.rest.api.RestProperties;
 import org.exoplatform.social.rest.entity.*;
 import org.exoplatform.social.service.rest.api.VersionResources;
@@ -559,6 +568,71 @@ public class ActivityRestResourcesTest extends AbstractResourceTest {
     assertEquals(6, listAccess.getSize());
     ExoSocialActivity activity = listAccess.load(0, 10)[0];
     assertEquals("title6", activity.getTitle());
+  }
+
+  public void testGetActivityEntityTagFollowsTheUnreadMarker() throws Exception {
+    startSessionAs("root");
+    MetadataService metadataService = getContainer().getComponentInstanceOfType(MetadataService.class);
+    String unreadType = SpaceWebNotificationService.UNREAD_METADATA_TYPE_NAME;
+    if (metadataService.getMetadataTypeByName(unreadType) == null) {
+      InitParams params = new InitParams();
+      ObjectParameter parameter = new ObjectParameter();
+      parameter.setName("metadataType");
+      parameter.setObject(new MetadataType(58467, unreadType));
+      params.addParameter(parameter);
+      metadataService.addMetadataTypePlugin(new MetadataTypePlugin(params));
+    }
+
+    Space space = getSpaceInstance(1, "root");
+    Identity spaceIdentity = identityManager.getOrCreateIdentity(SpaceIdentityProvider.NAME, space.getPrettyName());
+    long readerId = Long.parseLong(identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, "root").getId());
+
+    ExoSocialActivity activity = new ExoSocialActivityImpl();
+    activity.setTitle("unread activity");
+    activity.setPosterId(rootIdentity.getId());
+    activity.setUserId(rootIdentity.getId());
+    activityManager.saveActivityNoReturn(spaceIdentity, activity);
+    restartTransaction();
+    activity = activityManager.getActivity(activity.getId());
+    String url = getURLResource("activities/" + activity.getId() + "?expand=");
+
+    ContainerResponse response = service("GET", url, "", null, null);
+    assertEquals(200, response.getStatus());
+    assertNull(getUnreadMetadata(response));
+    Object readEtag = response.getHttpHeaders().getFirst("etag");
+    assertNotNull(readEtag);
+
+    MetadataItem unreadItem = metadataService.createMetadataItem(activity.getMetadataObject(),
+                                                                 new MetadataKey(unreadType, String.valueOf(readerId), readerId),
+                                                                 null,
+                                                                 readerId);
+    restartTransaction();
+
+    Map<String, List<String>> headers = new HashMap<>();
+    headers.put("if-none-match", Collections.singletonList(readEtag.toString()));
+    response = service("GET", url, "", headers, null, new DummyContainerResponseWriter());
+    assertEquals(200, response.getStatus());
+    assertNotNull(getUnreadMetadata(response));
+    Object unreadEtag = response.getHttpHeaders().getFirst("etag");
+
+    metadataService.deleteMetadataItem(unreadItem.getId(), readerId);
+    restartTransaction();
+
+    headers.put("if-none-match", Collections.singletonList(unreadEtag.toString()));
+    response = service("GET", url, "", headers, null, new DummyContainerResponseWriter());
+    assertEquals(200, response.getStatus());
+    assertNull(getUnreadMetadata(response));
+
+    headers.put("if-none-match", Collections.singletonList(response.getHttpHeaders().getFirst("etag").toString()));
+    response = service("GET", url, "", headers, null, new DummyContainerResponseWriter());
+    assertEquals(304, response.getStatus());
+
+    activityManager.deleteActivity(activity);
+  }
+
+  private Object getUnreadMetadata(ContainerResponse response) {
+    Map<?, ?> metadatas = (Map<?, ?>) ((DataEntity) response.getEntity()).get("metadatas");
+    return metadatas == null ? null : metadatas.get(SpaceWebNotificationService.UNREAD_METADATA_TYPE_NAME);
   }
 
   public void testGetSpaceActivity() throws Exception {

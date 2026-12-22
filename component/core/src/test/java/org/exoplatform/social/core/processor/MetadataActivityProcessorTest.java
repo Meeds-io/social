@@ -20,6 +20,8 @@ package org.exoplatform.social.core.processor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.apache.commons.collections.MapUtils;
 
@@ -46,6 +48,8 @@ public class MetadataActivityProcessorTest extends AbstractCoreTest {
   private static final Log        LOG                = ExoLogger.getLogger(MetadataActivityProcessorTest.class);
 
   private static final String     METADATA_TYPE_NAME = "testMetadataActivityProcessor";
+
+  private static final String     UNREAD_TYPE_NAME   = "unread";
 
   private Identity                rootIdentity;
 
@@ -189,6 +193,91 @@ public class MetadataActivityProcessorTest extends AbstractCoreTest {
     assertEquals(1, activity.getMetadatas().size());
     assertNotNull(activity.getMetadatas().get(METADATA_TYPE_NAME));
     assertEquals(metadataItems, activity.getMetadatas().get(METADATA_TYPE_NAME));
+  }
+
+  /**
+   * The unread markers of N members neither reload the cached post nor enter it
+   */
+  public void testUnreadItemsNeitherReloadNorEnterTheCachedActivity() throws Exception {
+    registerUnreadType();
+    ExoSocialActivity activity = new ExoSocialActivityImpl();
+    activity.setTitle("unread markers");
+    activity.setUserId(johnIdentity.getId());
+    activityManager.saveActivityNoReturn(johnIdentity, activity);
+    tearDownActivityList.add(activity);
+
+    long cacheTime = activityManager.getActivity(activity.getId()).getCacheTime();
+    MetadataObject metadataObject = new MetadataObject(ExoSocialActivityImpl.DEFAULT_ACTIVITY_METADATA_OBJECT_TYPE,
+                                                       activity.getId());
+    for (Identity member : List.of(rootIdentity, johnIdentity, maryIdentity)) {
+      // A reload after an eviction would carry a later time
+      Thread.sleep(5);
+      markUnread(member, metadataObject);
+      ExoSocialActivity cachedActivity = activityManager.getActivity(activity.getId());
+      assertEquals(cacheTime, cachedActivity.getCacheTime());
+      assertTrue(MapUtils.isEmpty(cachedActivity.getMetadatas()));
+    }
+    assertEquals(3, metadataService.getMetadataItemsByObject(metadataObject).size());
+
+    // An item of another type makes the post reload: the markers stay out of it
+    long johnId = Long.parseLong(johnIdentity.getId());
+    metadataService.createMetadataItem(metadataObject, new MetadataKey(METADATA_TYPE_NAME, "reload", johnId), johnId);
+    assertEquals(Set.of(METADATA_TYPE_NAME), activityManager.getActivity(activity.getId()).getMetadatas().keySet());
+    assertEquals(1, metadataService.getMetadataItemsByObjectExcludingType(metadataObject, UNREAD_TYPE_NAME).size());
+  }
+
+  /**
+   * One reader's markers on several objects, by the real query
+   */
+  public void testGetMetadataItemsByMetadataAndObjects() throws Exception {
+    registerUnreadType();
+    ExoSocialActivity activity = new ExoSocialActivityImpl();
+    activity.setTitle("unread markers of a reader");
+    activity.setUserId(johnIdentity.getId());
+    activityManager.saveActivityNoReturn(johnIdentity, activity);
+    tearDownActivityList.add(activity);
+    MetadataObject activityObject = new MetadataObject(ExoSocialActivityImpl.DEFAULT_ACTIVITY_METADATA_OBJECT_TYPE,
+                                                       activity.getId());
+    MetadataObject newsObject = new MetadataObject("news", "1002");
+    // Matches a requested type and a requested id, but not a requested pair
+    MetadataObject otherPair = new MetadataObject("news", activity.getId());
+    MetadataItem activityItem = markUnread(johnIdentity, activityObject);
+    MetadataItem newsItem = markUnread(johnIdentity, newsObject);
+    markUnread(johnIdentity, otherPair);
+    markUnread(maryIdentity, activityObject);
+    restartTransaction();
+
+    long johnId = Long.parseLong(johnIdentity.getId());
+    MetadataKey johnKey = new MetadataKey(UNREAD_TYPE_NAME, johnIdentity.getId(), johnId);
+    List<MetadataItem> items = metadataService.getMetadataItemsByMetadataAndObjects(johnKey,
+                                                                                    List.of(activityObject, newsObject));
+    assertEquals(2, items.size());
+    assertEquals(List.of(newsItem.getId(), activityItem.getId()), items.stream().map(MetadataItem::getId).toList());
+    assertEquals("5", items.get(1).getProperties().get("activityId"));
+    assertTrue(metadataService.getMetadataItemsByMetadataAndObjects(johnKey, new ArrayList<>()).isEmpty());
+
+    long rootId = Long.parseLong(rootIdentity.getId());
+    MetadataKey rootKey = new MetadataKey(UNREAD_TYPE_NAME, rootIdentity.getId(), rootId);
+    assertTrue(metadataService.getMetadataItemsByMetadataAndObjects(rootKey, List.of(activityObject)).isEmpty());
+  }
+
+  private void registerUnreadType() {
+    if (metadataService.getMetadataTypeByName(UNREAD_TYPE_NAME) == null) {
+      metadataService.addMetadataTypePlugin(new MetadataTypePlugin(newParam(58467, UNREAD_TYPE_NAME)) {
+        @Override
+        public boolean isAllowMultipleItemsPerObject() {
+          return true;
+        }
+      });
+    }
+  }
+
+  private MetadataItem markUnread(Identity member, MetadataObject metadataObject) throws Exception {
+    long memberId = Long.parseLong(member.getId());
+    return metadataService.createMetadataItem(metadataObject,
+                                              new MetadataKey(UNREAD_TYPE_NAME, member.getId(), memberId),
+                                              Map.of("activityId", "5"),
+                                              memberId);
   }
 
   private InitParams newParam(long id, String name) {
