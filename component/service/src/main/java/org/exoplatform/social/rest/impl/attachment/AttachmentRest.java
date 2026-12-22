@@ -449,16 +449,14 @@ public class AttachmentRest implements ResourceContainer {
     try {
       // The object's own rule decides, as for a save: an administrator deletes
       // no attachment of an object its attachment plugin lets no one write
-      if (!attachmentService.hasEditPermission(RestUtils.getCurrentUserAclIdentity(), objectType, objectId)) {
-        return Response.status(Status.FORBIDDEN).entity(ATTACHMENT_UNAUTHORIZED_ACCESS_MESSAGE).type(MediaType.TEXT_PLAIN).build();
-      }
+      attachmentService.deleteAttachment(objectType, objectId, fileId, RestUtils.getCurrentUserAclIdentity());
+      return Response.status(Status.NO_CONTENT).build();
+    } catch (IllegalAccessException e) {
+      LOG.debug("Attachment {} of {}/{} not deleted: the user may not change its attachments", fileId, objectType, objectId, e);
+      return Response.status(Status.FORBIDDEN).entity(ATTACHMENT_UNAUTHORIZED_ACCESS_MESSAGE).type(MediaType.TEXT_PLAIN).build();
     } catch (ObjectNotFoundException e) {
       LOG.debug("Object {}/{} not found while deleting its attachment {}", objectType, objectId, fileId, e);
       return Response.status(Status.NOT_FOUND).entity(ATTACHMENT_OBJECT_NOT_FOUND_MESSAGE).type(MediaType.TEXT_PLAIN).build();
-    }
-    try {
-      attachmentService.deleteAttachment(objectType, objectId, fileId);
-      return Response.status(Status.NO_CONTENT).build();
     } catch (Exception e) {
       LOG.error("Error while deleting attachment", e);
       return Response.status(Status.INTERNAL_SERVER_ERROR).build();

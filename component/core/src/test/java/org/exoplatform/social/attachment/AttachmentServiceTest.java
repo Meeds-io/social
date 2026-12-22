@@ -595,6 +595,28 @@ public class AttachmentServiceTest extends AbstractCoreTest {
     }
   }
 
+  /**
+   * A user's deletion is decided by the object's attachment plugin, as a save
+   * is: refused, the attachment stays; admitted, it goes; an object type no
+   * plugin answers is refused, and so is a missing user
+   */
+  public void testDeleteAttachmentForAUserIsDecidedByTheObjectsPlugin() throws Exception { // NOSONAR
+    Identity userAcl = startSessionAndRegisterAs(USERNAME);
+    String fileId = createAttachment(USERNAME);
+
+    hasEditPermission.set(false);
+    assertThrows(IllegalAccessException.class, () -> attachmentService.deleteAttachment(OBJECT_TYPE, objectId, fileId, userAcl));
+    assertThrows(IllegalAccessException.class, () -> attachmentService.deleteAttachment(OBJECT_TYPE, objectId, fileId, null));
+    assertThrows(IllegalAccessException.class,
+                 () -> attachmentService.deleteAttachment("noPluginType", objectId, fileId, userAcl));
+    assertEquals(List.of(fileId), attachmentService.getAttachmentFileIds(OBJECT_TYPE, objectId));
+
+    hasEditPermission.set(true);
+    assertThrows(IllegalAccessException.class, () -> attachmentService.deleteAttachment(OBJECT_TYPE, objectId, fileId, null));
+    attachmentService.deleteAttachment(OBJECT_TYPE, objectId, fileId, userAcl);
+    assertTrue(attachmentService.getAttachmentFileIds(OBJECT_TYPE, objectId).isEmpty());
+  }
+
   public void testDeleteAttachments() throws Exception { // NOSONAR
     String fileId = createAttachment(USERNAME);
     ObjectAttachmentList objectAttachmentList = attachmentService.getAttachments(OBJECT_TYPE, objectId);

@@ -27,6 +27,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -200,7 +201,7 @@ public class AttachmentRestTest {
   public void testDeleteAttachmentIsRefusedWhereTheObjectsPluginRefusesTheWrite() throws Exception {
     Identity identity = ConversationState.getCurrent().getIdentity();
     when(attachmentService.getAttachment(OBJECT_TYPE, OBJECT_ID, "5")).thenReturn(new ObjectAttachmentDetail());
-    when(attachmentService.hasEditPermission(identity, OBJECT_TYPE, OBJECT_ID)).thenReturn(false);
+    doThrow(new IllegalAccessException("refused")).when(attachmentService).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5", identity);
     try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
       restUtils.when(RestUtils::getCurrentUserAclIdentity).thenReturn(identity);
 
@@ -215,14 +216,15 @@ public class AttachmentRestTest {
   public void testDeleteAttachmentDeletesWhereTheObjectsPluginAdmitsTheWrite() throws Exception {
     Identity identity = ConversationState.getCurrent().getIdentity();
     when(attachmentService.getAttachment(OBJECT_TYPE, OBJECT_ID, "5")).thenReturn(new ObjectAttachmentDetail());
-    when(attachmentService.hasEditPermission(identity, OBJECT_TYPE, OBJECT_ID)).thenReturn(true);
     try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
       restUtils.when(RestUtils::getCurrentUserAclIdentity).thenReturn(identity);
 
       Response response = attachmentRest.deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
 
       assertEquals(204, response.getStatus());
-      verify(attachmentService).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
+      // The deletion the user's rights decide, never the unchecked one
+      verify(attachmentService).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5", identity);
+      verify(attachmentService, never()).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
     }
   }
 
@@ -235,7 +237,7 @@ public class AttachmentRestTest {
       assertEquals(404, attachmentRest.deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5").getStatus());
 
       when(attachmentService.getAttachment(OBJECT_TYPE, OBJECT_ID, "5")).thenReturn(new ObjectAttachmentDetail());
-      when(attachmentService.hasEditPermission(identity, OBJECT_TYPE, OBJECT_ID)).thenThrow(new ObjectNotFoundException("gone"));
+      doThrow(new ObjectNotFoundException("gone")).when(attachmentService).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5", identity);
       assertEquals(404, attachmentRest.deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5").getStatus());
       verify(attachmentService, never()).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
     }
