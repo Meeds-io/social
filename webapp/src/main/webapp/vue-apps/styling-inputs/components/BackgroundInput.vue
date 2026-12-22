@@ -426,7 +426,10 @@ export default {
         return this.backgroundColor?.includes?.('@') ? this.backgroundColor.split('@')[0] : this.backgroundColor;
       } else if (this.choice === 'color'
         && this.scrollColor) {
-        return `${this.backgroundScrollTop}@${this.backgroundScrollMiddle}`;
+        // a part not set yet (the input created with the option on and no colour, or the option just switched on)
+        // is the colour at rest, never 'null'
+        const restColor = this.backgroundColor?.split?.('@')?.[0] || this.defaultBackgroundColor;
+        return `${this.backgroundScrollTop ?? restColor}@${this.backgroundScrollMiddle ?? restColor}`;
       } else {
         return '#FFFFFF00';
       }
@@ -484,9 +487,15 @@ export default {
     },
     scrollColor() {
       if (this.initialized) {
-        this.container.backgroundColor = this.enabled && this.defaultBackgroundColor || null;
-        this.backgroundScrollTop = this.enabled && this.scrollColor && this.defaultBackgroundColor || null;
-        this.backgroundScrollMiddle = this.enabled && this.scrollColor && this.defaultBackgroundColor || null;
+        // Switching the fixed-on-scroll option keeps the plain colour already chosen, its transparency included:
+        // switched on, On Top and On Scroll both start from the colour at rest, as when the input is created;
+        // switched off, the colour at rest is the On Top one
+        const plainColor = this.choice === 'color';
+        const restColor = plainColor && this.container.backgroundColor?.split?.('@')?.[0];
+        const color = this.enabled && (restColor || this.defaultBackgroundColor) || null;
+        this.container.backgroundColor = plainColor && this.scrollColor && color ? `${color}@${color}` : color;
+        this.backgroundScrollTop = this.scrollColor && color || null;
+        this.backgroundScrollMiddle = this.scrollColor && color || null;
       }
     },
     enabled() {

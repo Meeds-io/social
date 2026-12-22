@@ -51,7 +51,7 @@
   </div>
 </template>
 <script>
-import {buildPreviewStyle} from '../../../js/ThemePreviewStyle.js';
+import {buildPreviewStyle, isTopBarTransparent} from '../../../js/ThemePreviewStyle.js';
 import {toResolvePayload} from '../../../js/ThemeSettingsMapper.js';
 
 const STYLE_ID = 'brandingPreviewStyle';
@@ -231,6 +231,8 @@ export default {
         // always the last of the head, after the page's own skin: equal specificity resolves to it
         doc.head.appendChild(style);
         style.textContent = buildPreviewStyle(resolved, this.version, theme, theme?.id || theme?.imageSourceId);
+        // the classes the page template sets from the theme in use's Topbar colours, for the theme previewed
+        ['light', 'dark'].forEach(name => doc.body?.classList.toggle(`topbar-transparent-${name}`, isTopBarTransparent(resolved[name])));
       }
       this.refreshCompanyName(this.working?.companyName);
       this.refreshCompanyLogo();
