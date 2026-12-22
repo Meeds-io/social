@@ -34,6 +34,14 @@ import jakarta.persistence.Tuple;
 public interface SpaceMemberDAO extends GenericDAO<SpaceMemberEntity, Long> {
     void deleteBySpace(SpaceEntity entity);
 
+    /**
+     * @param spaceId the space technical identifier
+     * @return one {@link Tuple} of username and
+     *         {@link SpaceMembershipStatus} per membership of the space, in
+     *         creation order, whatever the state of the user
+     */
+    List<Tuple> getSpaceMemberships(Long spaceId);
+
     SpaceMemberEntity getSpaceMemberShip(String remoteId, Long spaceId, SpaceMembershipStatus status);
 
     /**

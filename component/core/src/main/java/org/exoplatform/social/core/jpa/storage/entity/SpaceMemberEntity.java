@@ -51,6 +51,8 @@ import lombok.Setter;
                     WHERE mem.space.id = :spaceId
                     AND mem.userId = :userId
                 """)
+@NamedQuery(name = "SpaceMember.getSpaceMemberships",
+        query = "SELECT mem.userId, mem.status FROM SocSpaceMember mem WHERE mem.space.id = :spaceId ORDER BY mem.id")
 @NamedQuery(name = "SpaceMember.deleteBySpace", query = "DELETE FROM SocSpaceMember mem WHERE mem.space.id = :spaceId")
 @NamedQuery(name = "SpaceMember.getSpaceIdentitiesIdByMemberId",
         query = "SELECT DISTINCT identity.id FROM SocIdentityEntity AS identity WHERE "
@@ -72,12 +74,14 @@ import lombok.Setter;
                 + " INNER JOIN SocIdentityEntity AS identity ON spaceMember.userId = identity.remoteId"
                 + " WHERE spaceMember.status = :status "
                 + " AND identity.enabled = true"
+                + " AND identity.providerId = '" + OrganizationIdentityProvider.NAME + "'"
                 + " AND   spaceMember.space.id = :spaceId ")
 @NamedQuery(name = "SpaceMember.countSpaceMembersByStatus",
         query = "SELECT count(DISTINCT spaceMember.userId) FROM SocSpaceMember AS spaceMember"
                 + " INNER JOIN SocIdentityEntity AS identity ON spaceMember.userId = identity.remoteId"
                 + " WHERE spaceMember.status = :status "
                 + " AND identity.enabled = true"
+                + " AND identity.providerId = '" + OrganizationIdentityProvider.NAME + "'"
                 + " AND   spaceMember.space.id = :spaceId ")
 @NamedQuery(name = "SpaceMember.getMember", query = "SELECT mem FROM SocSpaceMember mem WHERE mem.userId = :userId AND mem.space.id = :spaceId AND mem.status = :status")
 @NamedQuery(name = "SpaceMember.deleteByUsername", query = "DELETE FROM SocSpaceMember sm WHERE sm.userId = :username")
