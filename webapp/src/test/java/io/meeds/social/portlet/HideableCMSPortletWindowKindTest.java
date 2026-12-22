@@ -255,11 +255,11 @@ class HideableCMSPortletWindowKindTest {
 
   @Test
   void shouldFindTheLiveSiteBehindADraftSite() {
-    assertEquals(SiteKey.portal("my_site"), CMSPortlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_my_site_draft_mary")));
-    assertEquals(SITE, CMSPortlet.getLiveSiteKey(SITE));
+    assertEquals(SiteKey.portal("my_site"), portlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_my_site_draft_mary")));
+    assertEquals(SITE, portlet.getLiveSiteKey(SITE));
     SiteKey odd = new SiteKey(SiteType.DRAFT, "nodraftmarker");
-    assertEquals(odd, CMSPortlet.getLiveSiteKey(odd));
-    assertEquals(null, CMSPortlet.getLiveSiteKey(null));
+    assertEquals(odd, portlet.getLiveSiteKey(odd));
+    assertEquals(null, portlet.getLiveSiteKey(null));
   }
 
 }

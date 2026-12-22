@@ -21,6 +21,7 @@ package io.meeds.social.portlet;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -279,19 +280,28 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
    * @return the live site behind a draft site, so that a window first rendered
    *         in a draft records the site it is published to; else the site
    */
-  protected static SiteKey getLiveSiteKey(SiteKey siteKey) {
+  protected SiteKey getLiveSiteKey(SiteKey siteKey) {
     if (siteKey == null || siteKey.getType() != SiteType.DRAFT) {
       return siteKey;
     }
     String draftName = siteKey.getName();
     int nameEnd = draftName.lastIndexOf(DRAFT_SITE_MARKER);
-    // The longest type that prefixes the name: a template's draft starts with portal_template_, not portal_
-    SiteType siteType = Arrays.stream(SiteType.values())
-                              .filter(type -> type != SiteType.DRAFT && draftName.startsWith(type.getName() + "_"))
-                              .max(Comparator.comparingInt(type -> type.getName().length()))
-                              .orElse(null);
-    int typeEnd = siteType == null ? -1 : siteType.getName().length();
-    return siteType == null || nameEnd <= typeEnd ? siteKey : new SiteKey(siteType, draftName.substring(typeEnd + 1, nameEnd));
+    // portal_template_foo reads as the template foo or the portal site template_foo: the longest type first
+    List<SiteKey> readings = Arrays.stream(SiteType.values())
+                                   .filter(type -> type != SiteType.DRAFT
+                                                   && draftName.startsWith(type.getName() + "_")
+                                                   && nameEnd > type.getName().length() + 1)
+                                   .sorted(Comparator.comparingInt((SiteType type) -> type.getName().length()).reversed())
+                                   .map(type -> new SiteKey(type, draftName.substring(type.getName().length() + 1, nameEnd)))
+                                   .toList();
+    if (readings.isEmpty()) {
+      return siteKey;
+    }
+    LayoutService layoutService = ExoContainerContext.getService(LayoutService.class);
+    return readings.stream()
+                   .filter(reading -> layoutService != null && layoutService.getPortalConfig(reading) != null)
+                   .findFirst()
+                   .orElse(readings.get(0));
   }
 
   protected boolean isDraftSite() {

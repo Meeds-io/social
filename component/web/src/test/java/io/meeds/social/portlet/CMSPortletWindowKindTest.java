@@ -56,6 +56,7 @@ import org.exoplatform.portal.application.PortalRequestContext;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.SiteType;
+import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.webui.application.UIPortlet;
 import org.exoplatform.portal.webui.page.UIPage;
 import org.exoplatform.portal.webui.portal.UIPortal;
@@ -111,6 +112,9 @@ class CMSPortletWindowKindTest {
   @Mock
   private PortalRequestContext              requestContext;
 
+  @Mock
+  private LayoutService                     layoutService;
+
   private MockedStatic<ExoContainerContext> containerContext;
 
   private MockedStatic<UIPortlet>           currentPortlet;
@@ -124,6 +128,7 @@ class CMSPortletWindowKindTest {
     containerContext = mockStatic(ExoContainerContext.class);
     containerContext.when(() -> ExoContainerContext.getService(CMSService.class)).thenReturn(cmsService);
     containerContext.when(() -> ExoContainerContext.getService(WindowKindService.class)).thenReturn(windowKindService);
+    containerContext.when(() -> ExoContainerContext.getService(LayoutService.class)).thenReturn(layoutService);
     currentPortlet = mockStatic(UIPortlet.class);
     currentPortlet.when(UIPortlet::getCurrentUIPortlet).thenReturn(uiPortlet);
     portalUtil = mockStatic(Util.class);
@@ -202,20 +207,58 @@ class CMSPortletWindowKindTest {
 
   @Test
   void shouldFindTheLiveSiteBehindADraftSite() {
-    assertEquals(SiteKey.portal("my_site"), CMSPortlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_my_site_draft_mary")));
-    // A template's draft names its whole type, which holds an underscore
-    assertEquals(new SiteKey(SiteType.PORTAL_TEMPLATE, "foo"),
-                 CMSPortlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_template_foo_draft_mary")));
-    assertEquals(new SiteKey(SiteType.GROUP_TEMPLATE, "my_team"),
-                 CMSPortlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "group_template_my_team_draft_mary")));
-    assertEquals(SITE, CMSPortlet.getLiveSiteKey(SITE));
+    givenTheSitesExist(SiteKey.portal("my_site"));
+    assertEquals(SiteKey.portal("my_site"), portlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_my_site_draft_mary")));
+    assertEquals(SITE, portlet.getLiveSiteKey(SITE));
     SiteKey noMarker = new SiteKey(SiteType.DRAFT, "nodraftmarker");
-    assertEquals(noMarker, CMSPortlet.getLiveSiteKey(noMarker));
+    assertEquals(noMarker, portlet.getLiveSiteKey(noMarker));
     SiteKey unknownType = new SiteKey(SiteType.DRAFT, "unknown_site_draft_mary");
-    assertEquals(unknownType, CMSPortlet.getLiveSiteKey(unknownType));
+    assertEquals(unknownType, portlet.getLiveSiteKey(unknownType));
     SiteKey draftOfDraft = new SiteKey(SiteType.DRAFT, "draft_site_draft_mary");
-    assertEquals(draftOfDraft, CMSPortlet.getLiveSiteKey(draftOfDraft));
-    assertNull(CMSPortlet.getLiveSiteKey(null));
+    assertEquals(draftOfDraft, portlet.getLiveSiteKey(draftOfDraft));
+    assertNull(portlet.getLiveSiteKey(null));
+  }
+
+  /**
+   * A template's draft names its whole type, which holds an underscore:
+   * fails the mutant cutting the name at the first underscore, and the mutant
+   * recording a reading whose site does not exist
+   */
+  @Test
+  void shouldFindTheTemplateBehindTheDraftOfATemplate() {
+    SiteKey template = new SiteKey(SiteType.PORTAL_TEMPLATE, "foo");
+    givenTheSitesExist(template);
+    assertEquals(template, portlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_template_foo_draft_mary")));
+    SiteKey spaceTemplate = new SiteKey(SiteType.GROUP_TEMPLATE, "my_team");
+    givenTheSitesExist(spaceTemplate);
+    assertEquals(spaceTemplate, portlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "group_template_my_team_draft_mary")));
+  }
+
+  @Test
+  void shouldFindThePortalSiteWhoseNameStartsWithTemplate() {
+    givenTheSitesExist(SiteKey.portal("template_foo"));
+    assertEquals(SiteKey.portal("template_foo"), portlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_template_foo_draft_mary")));
+  }
+
+  /**
+   * When both sites exist, the draft records the template: fails the mutant
+   * trying the shortest type first
+   */
+  @Test
+  void shouldFindTheTemplateWhenThePortalSiteExistsToo() {
+    SiteKey template = new SiteKey(SiteType.PORTAL_TEMPLATE, "foo");
+    givenTheSitesExist(template, SiteKey.portal("template_foo"));
+    assertEquals(template, portlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_template_foo_draft_mary")));
+    // Neither exists, as a site removed since: the longest type
+    givenTheSitesExist();
+    assertEquals(template, portlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_template_foo_draft_mary")));
+  }
+
+  private void givenTheSitesExist(SiteKey... sites) {
+    when(layoutService.getPortalConfig(any(SiteKey.class))).thenReturn(null);
+    for (SiteKey site : sites) {
+      when(layoutService.getPortalConfig(site)).thenReturn(new PortalConfig());
+    }
   }
 
   @Test
