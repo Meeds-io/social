@@ -51,9 +51,6 @@
   </div>
 </template>
 <script>
-import {buildPreviewStyle} from '../../../js/ThemePreviewStyle.js';
-import {toResolvePayload} from '../../../js/ThemeSettingsMapper.js';
-
 const STYLE_ID = 'brandingPreviewStyle';
 
 export default {
@@ -200,7 +197,7 @@ export default {
         if (theme) {
           const token = ++this.resolveToken;
           const stored = this.stored.find(item => item.id === theme.id)?.settings;
-          this.$themeService.resolve(toResolvePayload(theme, stored))
+          this.$themeService.resolve(this.$themeSettingsMapper.toResolvePayload(theme, stored))
             .then(resolved => token === this.resolveToken && (this.inUseResolved = resolved))
             .catch(() => token === this.resolveToken && (this.inUseResolved = null));
         }
@@ -230,7 +227,9 @@ export default {
         }
         // always the last of the head, after the page's own skin: equal specificity resolves to it
         doc.head.appendChild(style);
-        style.textContent = buildPreviewStyle(resolved, this.version, theme, theme?.id || theme?.imageSourceId);
+        style.textContent = this.$themePreviewStyle.buildPreviewStyle(resolved, this.version, theme, theme?.id || theme?.imageSourceId);
+        // the classes the page template sets from the theme in use's Topbar colours, for the theme previewed
+        ['light', 'dark'].forEach(name => doc.body?.classList.toggle(`topbar-transparent-${name}`, this.$themePreviewStyle.isTopBarTransparent(resolved[name])));
       }
       this.refreshCompanyName(this.working?.companyName);
       this.refreshCompanyLogo();

@@ -402,6 +402,8 @@ export default {
     gradientDirection: null,
     gradientCorner: null,
     gradientRatio: null,
+    // a stored colour at rest left unset ('null@#123456'), kept unset until one is chosen
+    restColorUnset: false,
     initialized: false,
   }),
   computed: {
@@ -423,10 +425,15 @@ export default {
         return null;
       } else if (this.choice === 'color'
         && !this.scrollColor) {
-        return this.backgroundColor?.includes?.('@') ? this.backgroundColor.split('@')[0] : this.backgroundColor;
+        return this.readSectionColors(this.backgroundColor)?.color || null;
       } else if (this.choice === 'color'
         && this.scrollColor) {
-        return `${this.backgroundScrollTop}@${this.backgroundScrollMiddle}`;
+        // a part not set yet (the input created with the option on and no colour, or the option just switched on)
+        // is the colour at rest, never 'null'
+        const restColor = this.readSectionColors(this.backgroundColor)?.color || this.defaultBackgroundColor;
+        // a colour at rest the stored value left unset is written empty: the section keeps no colour of its own at rest
+        const topColor = this.backgroundScrollTop ?? (this.restColorUnset ? '' : restColor);
+        return `${topColor}@${this.backgroundScrollMiddle ?? restColor}`;
       } else {
         return '#FFFFFF00';
       }
@@ -484,9 +491,16 @@ export default {
     },
     scrollColor() {
       if (this.initialized) {
-        this.container.backgroundColor = this.enabled && this.defaultBackgroundColor || null;
-        this.backgroundScrollTop = this.enabled && this.scrollColor && this.defaultBackgroundColor || null;
-        this.backgroundScrollMiddle = this.enabled && this.scrollColor && this.defaultBackgroundColor || null;
+        // Switching the fixed-on-scroll option keeps the plain colour already chosen, its transparency included:
+        // switched on, On Top and On Scroll both start from the colour at rest, as when the input is created;
+        // switched off, the colour at rest is the On Top one, the default colour when On Top is unset
+        const plainColor = this.choice === 'color';
+        const restColor = plainColor && this.readSectionColors(this.container.backgroundColor)?.color;
+        const color = this.enabled && (restColor || this.defaultBackgroundColor) || null;
+        this.container.backgroundColor = plainColor && this.scrollColor && color ? `${color}@${color}` : color;
+        this.backgroundScrollTop = this.scrollColor && color || null;
+        this.backgroundScrollMiddle = this.scrollColor && color || null;
+        this.restColorUnset = false;
       }
     },
     enabled() {
@@ -624,13 +638,13 @@ export default {
       if (!this.container.backgroundColor) {
         this.container.backgroundColor = this.defaultBackgroundColor;
       } else if (this.scrollColor) {
-        if (this.backgroundColor?.includes?.('@')) {
-          this.backgroundScrollTop = this.container.backgroundColor.split('@')[0];
-          this.backgroundScrollMiddle = this.container.backgroundColor.split('@')[1];
-        } else {
-          this.backgroundScrollTop = this.container.backgroundColor;
-          this.backgroundScrollMiddle = this.container.backgroundColor;
-        }
+        // a stored colour is kept as it is until a background colour or the fixed-on-scroll option is changed: an
+        // unset colour at rest opens unset ('null@#123456', 'null@null', which an earlier version could store), an
+        // unset colour on scroll opens as the colour at rest
+        const colors = this.readSectionColors(this.container.backgroundColor);
+        this.backgroundScrollTop = colors?.color || null;
+        this.backgroundScrollMiddle = colors?.scrollColor || null;
+        this.restColorUnset = !colors?.color;
       } else {
         this.backgroundScrollTop = null;
         this.backgroundScrollMiddle = null;
@@ -639,6 +653,18 @@ export default {
     this.$nextTick().then(() => this.initialized = true);
   },
   methods: {
+    // The background colours of a stored value, read as the layout's background renderers read it (layout
+    // ApplicationUtils.js parseSectionColors): '<colour>' or '<colour at rest>@<colour on scroll>', each half read
+    // on its own, a half that is null, empty or the text 'null' being unset: an unset colour at rest is no colour at
+    // rest ('null@#123456'), an unset colour on scroll is the colour at rest ('#123456@null'), both unset is no
+    // background colour of its own (null, 'null@null'), and both set are kept as stored ('#123456@#ABCDEF')
+    readSectionColors(value) {
+      const [color, scrollColor] = `${value ?? ''}`.split('@').map(half => {
+        const trimmed = half?.trim();
+        return trimmed && trimmed !== 'null' ? trimmed : null;
+      });
+      return color || scrollColor ? {color, scrollColor: scrollColor || color} : null;
+    },
     resetImageOptions() {
       this.container.backgroundSize = null;
       this.container.backgroundPosition = null;

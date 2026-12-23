@@ -20,6 +20,8 @@
 import * as languageSettingService from './js/LanguageSettingService.js';
 import * as navigationConfigurationService from './js/NavigationConfigurationService.js';
 import * as themeService from './js/ThemeService.js';
+import * as themePreviewStyle from './js/ThemePreviewStyle.js';
+import * as themeSettingsMapper from './js/ThemeSettingsMapper.js';
 
 if (!Vue.prototype.$languageSettingService) {
   window.Object.defineProperty(Vue.prototype, '$languageSettingService', {
@@ -34,5 +36,15 @@ if (!Vue.prototype.$navigationConfigurationService) {
 if (!Vue.prototype.$themeService) {
   window.Object.defineProperty(Vue.prototype, '$themeService', {
     value: themeService,
+  });
+}
+if (!Vue.prototype.$themePreviewStyle) {
+  window.Object.defineProperty(Vue.prototype, '$themePreviewStyle', {
+    value: themePreviewStyle,
+  });
+}
+if (!Vue.prototype.$themeSettingsMapper) {
+  window.Object.defineProperty(Vue.prototype, '$themeSettingsMapper', {
+    value: themeSettingsMapper,
   });
 }
