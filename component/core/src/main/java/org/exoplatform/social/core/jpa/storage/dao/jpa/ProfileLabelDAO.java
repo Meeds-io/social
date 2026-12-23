@@ -22,6 +22,7 @@ import java.util.List;
 
 import org.exoplatform.commons.persistence.impl.GenericDAOJPAImpl;
 import org.exoplatform.social.core.jpa.storage.entity.ProfileLabelEntity;
+import org.exoplatform.social.core.model.ProfileLabel;
 
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.TypedQuery;
@@ -42,10 +43,10 @@ public class ProfileLabelDAO extends GenericDAOJPAImpl<ProfileLabelEntity, Long>
 
   }
 
-  public List<ProfileLabelEntity> findLabelByObjectTypeAndObjectId(String objectType, String objectId) {
-    TypedQuery<ProfileLabelEntity> query = getEntityManager()
+  public List<ProfileLabel> findLabelByObjectTypeAndObjectId(String objectType, String objectId) {
+    TypedQuery<ProfileLabel> query = getEntityManager()
                                                       .createNamedQuery("SocProfileLabelEntity.findLabelByObjectTypeAndObjectId",
-                                                                        ProfileLabelEntity.class)
+                                                                        ProfileLabel.class)
                                                       .setParameter("objectType", objectType)
                                                       .setParameter("objectId", objectId);
     return query.getResultList();
