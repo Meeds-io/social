@@ -61,6 +61,8 @@ import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.portal.config.model.Application;
+import org.exoplatform.portal.config.model.ApplicationState;
 import org.exoplatform.portal.config.model.PersistentApplicationState;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
@@ -167,7 +169,8 @@ class WelcomeMessagePortletTest {
       invocation.getArgument(3, WindowWrite.class).write();
       return null;
     }).when(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), eq(allowed), any());
-    when(layoutService.load(any())).thenReturn(storedPreferences);
+    lenient().when(layoutService.getApplicationModel("12")).thenReturn(new Application());
+    lenient().when(layoutService.load(any())).thenReturn(storedPreferences);
   }
 
   private void verifyTheWindowSaved(String settings) throws Exception {
@@ -215,6 +218,18 @@ class WelcomeMessagePortletTest {
     // Kept by the name, which a draft shares with its live window: users get it at once
     verify(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), eq(true), any());
     verifyTheWindowSaved(SETTINGS);
+  }
+
+  /** A window removed while its save runs fails the save, so that the option rolls back with it */
+  @Test
+  void shouldFailTheSaveOfAWindowRemovedMeanwhile() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    when(request.getParameter("settings")).thenReturn(SETTINGS);
+    runTheWindowWrite(true);
+    when(layoutService.getApplicationModel("12")).thenReturn(null);
+
+    assertThrows(IllegalStateException.class, () -> portlet.processAction(request, response));
+    verify(layoutService, never()).save(any(ApplicationState.class), any(Portlet.class));
   }
 
   /** A failing save writes the window nowhere else: the portal stages nothing for its own store */

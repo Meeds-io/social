@@ -125,16 +125,11 @@ export default {
       this.saving = true;
       return saveSettings(this.$root.saveSettingsUrl, settings)
         .then(() => getSettings(this.$root.settingsUrl))
-        .then(({name, settings: stored}) => {
+        .then(({settings: stored}) => {
           this.$root.settings = stored;
           // Turning hiding off shows the block again to everyone who hid it
           this.$root.allowHiding = stored.allowHiding;
           this.$root.hidden = this.$root.hidden && stored.allowHiding;
-          // The users' choices to hide the message are kept by name
-          if (name !== this.$root.name) {
-            this.$root.name = name;
-            this.$root.hidden = false;
-          }
           if (!isSameSettings(settings, stored)) {
             throw new Error('The settings of the welcome message were refused');
           }

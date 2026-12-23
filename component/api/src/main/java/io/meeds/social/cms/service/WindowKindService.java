@@ -140,16 +140,6 @@ public interface WindowKindService {
   String generateSectionTemplateDraftSettingName(String storageId, long templateId);
 
   /**
-   * Generates the name of a window that replaces another one in the same
-   * place, a draft's duplicate of its live window: its storage id and its kind
-   * marker are the old name's.
-   *
-   * @param settingName the name of the window to replace
-   * @return a new setting name of the same kind of window
-   */
-  String generateSettingNameLike(String settingName);
-
-  /**
    * @param pageReference a page reference
    * @return the id of the section template whose draft page the reference
    *         names, section_draft_TEMPLATE_USER in the global site, 0 for any

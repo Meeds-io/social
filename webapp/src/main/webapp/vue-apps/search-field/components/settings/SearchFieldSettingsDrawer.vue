@@ -166,11 +166,6 @@ export default {
           this.$root.spaces = stored.spaces;
           this.$root.limitedToSpaces = stored.limitedToSpaces;
           this.$root.otherSpaces = stored.otherSpaces;
-          // Users' choices to hide the search are kept by name: a new one has none
-          if (stored.name !== this.$root.name) {
-            this.$root.name = stored.name;
-            this.$root.hidden = false;
-          }
           if (!isSameSettings(settings, stored.settings)) {
             throw new Error('The settings of the search field were refused');
           }

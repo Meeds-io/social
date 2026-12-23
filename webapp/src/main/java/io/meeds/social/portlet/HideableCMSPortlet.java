@@ -104,6 +104,10 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
     PersistentApplicationState state = new PersistentApplicationState(UIPortlet.getCurrentUIPortlet().getStorageId());
     getHiddenApplicationService().setHideAllowed(contentType, name, allowed, () -> {
       LayoutService layoutService = CommonsUtils.getService(LayoutService.class);
+      // A window removed while the save runs is written to nowhere, without error: the option would commit alone
+      if (layoutService.getApplicationModel(state.getStorageId()) == null) {
+        throw new IllegalStateException(String.format("Window %s doesn't exist", state.getStorageId()));
+      }
       Portlet preferences = layoutService.load(state);
       if (preferences == null) {
         preferences = new Portlet();
@@ -163,15 +167,6 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
       return super.generateRandomId();
     }
     return generateKindSettingName(uiPortlet);
-  }
-
-  @Override
-  protected String generateDuplicateName(String name) {
-    String newName;
-    do {
-      newName = getWindowKindService().generateSettingNameLike(name);
-    } while (isSettingNameExists(newName));
-    return newName;
   }
 
   /** Records the setting in the context of the window's kind */

@@ -63,8 +63,6 @@ public class WindowKindServiceImpl implements WindowKindService {
   /** Section-template draft page: the template id, then the user */
   private static final Pattern           SECTION_DRAFT_PAGE_NAME   = Pattern.compile("^section_draft_(\\d+)_");
 
-  private static final Pattern           NAME_STORAGE_ID           = Pattern.compile("^Untitled-(\\d*)-");
-
   private static final String            UNTITLED_PREFIX           = "Untitled-";
 
   private static final String            SITE_LAYOUT_MARKER        = "site-";
@@ -211,17 +209,6 @@ public class WindowKindServiceImpl implements WindowKindService {
   @Override
   public String generateSectionTemplateDraftSettingName(String storageId, long templateId) {
     return UNTITLED_PREFIX + storageId + "-" + SECTION_DRAFT_MARKER + templateId + "-" + UUID.randomUUID();
-  }
-
-  @Override
-  public String generateSettingNameLike(String settingName) {
-    Matcher storage = NAME_STORAGE_ID.matcher(StringUtils.defaultString(settingName));
-    String storageId = storage.find() ? storage.group(1) : "";
-    Matcher draft = SECTION_DRAFT_NAME.matcher(StringUtils.defaultString(settingName));
-    if (draft.find()) {
-      return generateSectionTemplateDraftSettingName(storageId, NumberUtils.toLong(draft.group(2), 0));
-    }
-    return generateSettingName(storageId, getWindowKind(settingName));
   }
 
   @Override

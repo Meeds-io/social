@@ -135,8 +135,7 @@ public class WelcomeMessagePortlet extends HideableCMSPortlet {
 
   /**
    * Answers the stored settings, which tell the drawer whether its save was
-   * applied, the portal answering a refused action with a 200, and the name,
-   * which a save can change
+   * applied, the portal answering a refused action with a 200
    */
   @Override
   public void serveResource(ResourceRequest request, ResourceResponse response) throws PortletException, IOException {
