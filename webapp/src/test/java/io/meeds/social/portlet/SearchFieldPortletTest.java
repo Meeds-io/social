@@ -66,7 +66,6 @@ import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.container.ExoContainerContext;
-import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ApplicationState;
 import org.exoplatform.portal.config.model.PersistentApplicationState;
 import org.exoplatform.portal.mop.service.LayoutService;
@@ -188,7 +187,7 @@ class SearchFieldPortletTest {
       invocation.getArgument(3, WindowWrite.class).write();
       return null;
     }).when(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), eq(allowed), any());
-    lenient().when(layoutService.getApplicationModel("12")).thenReturn(new Application());
+    lenient().when(layoutService.existsCommitted("12")).thenReturn(true);
     when(layoutService.load(any())).thenReturn(storedPreferences);
   }
 
@@ -352,7 +351,7 @@ class SearchFieldPortletTest {
       invocation.getArgument(3, WindowWrite.class).write();
       return null;
     }).when(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), anyBoolean(), any());
-    lenient().when(layoutService.getApplicationModel("12")).thenReturn(new Application());
+    lenient().when(layoutService.existsCommitted("12")).thenReturn(true);
     when(layoutService.load(any())).thenReturn(storedPreferences);
 
     portlet.processAction(request, response);

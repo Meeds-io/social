@@ -247,7 +247,7 @@ class SearchFieldPortletRenderTest {
   }
 
   private void verifyNoWindowWrite() {
-    verify(layoutService, never()).getApplicationModel(any());
+    verify(layoutService, never()).existsCommitted(any());
     verify(layoutService, never()).save(any(ApplicationState.class), any(Portlet.class));
   }
 

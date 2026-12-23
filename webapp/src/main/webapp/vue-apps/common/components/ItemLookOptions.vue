@@ -284,6 +284,10 @@ export default {
       this.customIconSize = false;
       this.customCornersValue = null;
       this.setCustomCornersValue();
+      // A list read with custom corners after a failed load asks for the input again when its options open
+      if (this.corners === 'CUSTOM') {
+        this.loadCornersInput();
+      }
     },
     corners: {
       immediate: true,

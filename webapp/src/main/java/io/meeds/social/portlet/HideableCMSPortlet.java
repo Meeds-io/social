@@ -105,7 +105,7 @@ public abstract class HideableCMSPortlet extends CMSPortlet {
     getHiddenApplicationService().setHideAllowed(contentType, name, allowed, () -> {
       LayoutService layoutService = CommonsUtils.getService(LayoutService.class);
       // A window removed while the save runs is written to nowhere, without error: the option would commit alone
-      if (layoutService.getApplicationModel(state.getStorageId()) == null) {
+      if (!layoutService.existsCommitted(state.getStorageId())) {
         throw new IllegalStateException(String.format("Window %s doesn't exist", state.getStorageId()));
       }
       Portlet preferences = layoutService.load(state);

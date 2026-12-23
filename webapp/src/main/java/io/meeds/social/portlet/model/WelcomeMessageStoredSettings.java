@@ -21,8 +21,7 @@ package io.meeds.social.portlet.model;
 import io.meeds.social.welcome.model.WelcomeMessageSettings;
 
 /**
- * The settings of a Welcome Message window as they are stored, with the name
- * of its setting, which a save can change
+ * The settings of a Welcome Message window as they are stored
  */
-public record WelcomeMessageStoredSettings(String name, WelcomeMessageSettings settings) {
+public record WelcomeMessageStoredSettings(WelcomeMessageSettings settings) {
 }

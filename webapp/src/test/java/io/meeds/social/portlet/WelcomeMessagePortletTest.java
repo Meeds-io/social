@@ -61,7 +61,6 @@ import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.container.ExoContainerContext;
-import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ApplicationState;
 import org.exoplatform.portal.config.model.PersistentApplicationState;
 import org.exoplatform.portal.mop.service.LayoutService;
@@ -169,7 +168,7 @@ class WelcomeMessagePortletTest {
       invocation.getArgument(3, WindowWrite.class).write();
       return null;
     }).when(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), eq(allowed), any());
-    lenient().when(layoutService.getApplicationModel("12")).thenReturn(new Application());
+    lenient().when(layoutService.existsCommitted("12")).thenReturn(true);
     lenient().when(layoutService.load(any())).thenReturn(storedPreferences);
   }
 
@@ -226,7 +225,7 @@ class WelcomeMessagePortletTest {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
     when(request.getParameter("settings")).thenReturn(SETTINGS);
     runTheWindowWrite(true);
-    when(layoutService.getApplicationModel("12")).thenReturn(null);
+    when(layoutService.existsCommitted("12")).thenReturn(false);
 
     assertThrows(IllegalStateException.class, () -> portlet.processAction(request, response));
     verify(layoutService, never()).save(any(ApplicationState.class), any(Portlet.class));
@@ -351,7 +350,7 @@ class WelcomeMessagePortletTest {
   }
 
   @Test
-  void shouldAnswerTheNameWithTheStoredSettings() throws Exception {
+  void shouldAnswerTheStoredSettings() throws Exception {
     String settings = "{\"desktop\": {\"subtitle\": {\"en\": \"\u00e9t\u00e9 \uD83D\uDC4B\"}}}";
     ByteArrayOutputStream answer = new ByteArrayOutputStream();
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
@@ -361,7 +360,7 @@ class WelcomeMessagePortletTest {
 
     portlet.serveResource(resourceRequest, resourceResponse);
 
-    assertEquals("{\"name\":\"window\",\"settings\":" + JsonUtils.toJsonString(WelcomeMessageSettings.parse(settings)) + "}",
+    assertEquals("{\"settings\":" + JsonUtils.toJsonString(WelcomeMessageSettings.parse(settings)) + "}",
                  answer.toString(StandardCharsets.UTF_8));
     assertTrue(answer.toString(StandardCharsets.UTF_8).contains("\u00e9t\u00e9 \uD83D\uDC4B"));
     verify(resourceResponse).setProperty("Cache-Control", "private, no-store");
