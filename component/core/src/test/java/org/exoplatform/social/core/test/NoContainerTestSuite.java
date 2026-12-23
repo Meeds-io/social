@@ -130,6 +130,13 @@ import io.meeds.social.group.plugin.GroupAclPluginTest;
 import io.meeds.social.organizationalunit.service.OrganizationalUnitServiceTest;
 import io.meeds.social.organizationalunit.storage.OrganizationalUnitStorageTest;
 import io.meeds.social.analytics.CollaborativeActivityDeclarationTest;
+import io.meeds.social.search.model.SearchFieldSettingsTest;
+import io.meeds.social.search.model.SearchFieldSpaceTest;
+import io.meeds.social.search.plugin.SearchFieldHiddenApplicationPluginTest;
+import io.meeds.social.welcome.model.WelcomeMessageSettingsTest;
+import io.meeds.social.welcome.plugin.WelcomeMessageHiddenApplicationPluginTest;
+import io.meeds.social.cms.service.WindowKindServiceTest;
+import io.meeds.social.cms.utils.PageContentBlockUtilsTest;
 import org.exoplatform.social.core.storage.cache.selector.CacheSelectorTest;
 import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKeyTest;
 import io.meeds.social.people.service.PeopleDirectoryFilterServiceTest;
@@ -251,7 +258,14 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     ProfileFormFieldServiceTest.class,
     ProfileFormFieldServiceWiringTest.class,
     SpaceFilterKeyTest.class,
-    SpaceFilterKeysetTest.class
+    SpaceFilterKeysetTest.class,
+    SearchFieldSettingsTest.class,
+    SearchFieldSpaceTest.class,
+    SearchFieldHiddenApplicationPluginTest.class,
+    WelcomeMessageSettingsTest.class,
+    WelcomeMessageHiddenApplicationPluginTest.class,
+    WindowKindServiceTest.class,
+    PageContentBlockUtilsTest.class
 })
 public class NoContainerTestSuite {
 

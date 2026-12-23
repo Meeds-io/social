@@ -20,7 +20,7 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 -->
 <template>
   <div class="searchConnectorsParent d-flex align-center mx-4 mb-2 pb-2 content-box-sizing overflow-x-auto text-no-wrap">
-    <search-space-selector />
+    <search-space-selector :ignore-current-space="ignoreCurrentSpace" />
     <v-menu
       v-model="menu"
       role="none"
@@ -151,6 +151,10 @@ export default {
     enabledConnectors: {
       type: Array,
       default: () => [],
+    },
+    ignoreCurrentSpace: {
+      type: Boolean,
+      default: false,
     },
   },
   data: () => ({

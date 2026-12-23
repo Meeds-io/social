@@ -27,12 +27,14 @@ import org.exoplatform.commons.testing.ConfigTestCase;
 import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.container.PortalContainer;
 
+import io.meeds.social.hidden.service.HiddenApplicationServiceTransactionTest;
 import io.meeds.social.space.service.SpaceLayoutServiceTest;
 
 @SuiteClasses({
   LayoutUpgradePluginTest.class,
   SpaceSettingPermissionUpgradePluginTest.class,
   SpaceLayoutServiceTest.class,
+  HiddenApplicationServiceTransactionTest.class,
 })
 @ConfigTestCase(SpaceLayoutServiceTest.class)
 public class InitContainerTestSuite extends BaseExoContainerTestSuite {
