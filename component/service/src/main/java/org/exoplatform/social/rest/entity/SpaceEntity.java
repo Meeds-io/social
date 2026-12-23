@@ -403,6 +403,20 @@ public class SpaceEntity extends BaseEntity {
     return (Boolean) getProperty("isMember");
   }
 
+  public SpaceEntity setIsParentSpaceMember(boolean isParentSpaceMember) {
+    setProperty("isParentSpaceMember", isParentSpaceMember);
+    return this;
+  }
+
+  /**
+   * @return whether the signed-in user is a member of the parent space, or
+   *         <code>null</code> when the space has no parent, the user is
+   *         anonymous or the entity is built for another user
+   */
+  public Boolean getIsParentSpaceMember() {
+    return (Boolean) getProperty("isParentSpaceMember");
+  }
+
   public SpaceEntity setMembers(LinkEntity members) {
     setProperty("members", members.getData());
     return this;
