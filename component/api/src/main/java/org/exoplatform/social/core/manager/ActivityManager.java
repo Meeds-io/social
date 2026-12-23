@@ -60,6 +60,11 @@ public interface ActivityManager {
    * @param activity The activity to be saved.
    * @LevelAPI Platform
    * @since 1.2.0-GA
+   * @throws io.meeds.social.space.security.exception.ActivityAttachmentRefusedException
+   *           when a document it carries belongs to a space keeping its
+   *           documents inside other than the stream's: nothing is stored
+   * @throws io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException
+   *           when its documents could not be checked: nothing is stored
    */
   void saveActivityNoReturn(Identity streamOwner, ExoSocialActivity activity);
 
@@ -70,6 +75,11 @@ public interface ActivityManager {
    * @param activity The activity to be saved.
    * @LevelAPI Platform
    * @since 1.2.0-GA
+   * @throws io.meeds.social.space.security.exception.ActivityAttachmentRefusedException
+   *           when a document it carries belongs to a space keeping its
+   *           documents inside other than the stream's: nothing is stored
+   * @throws io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException
+   *           when its documents could not be checked: nothing is stored
    */
   void saveActivityNoReturn(ExoSocialActivity activity);
 
@@ -99,6 +109,11 @@ public interface ActivityManager {
    * @param activity The activity to be updated.
    * @LevelAPI Platform
    * @since 1.2.0-GA
+   * @throws io.meeds.social.space.security.exception.ActivityAttachmentRefusedException
+   *           when a document it carries belongs to a space keeping its
+   *           documents inside other than the stream's: nothing is stored
+   * @throws io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException
+   *           when its documents could not be checked: nothing is stored
    */
   void updateActivity(ExoSocialActivity activity);
 
@@ -111,6 +126,11 @@ public interface ActivityManager {
    *          event updateActivity * user event listener will be called in the
    *          createUser method.
    * @LevelAPI Platform
+   * @throws io.meeds.social.space.security.exception.ActivityAttachmentRefusedException
+   *           when a document it carries belongs to a space keeping its
+   *           documents inside other than the stream's: nothing is stored
+   * @throws io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException
+   *           when its documents could not be checked: nothing is stored
    */
   default void updateActivity(ExoSocialActivity activity, boolean broadcast) {
     this.updateActivity(activity);
@@ -175,6 +195,11 @@ public interface ActivityManager {
    * @param activity The activity.
    * @param newComment The comment to be saved.
    * @LevelAPI Platform
+   * @throws io.meeds.social.space.security.exception.ActivityAttachmentRefusedException
+   *           when a document it carries belongs to a space keeping its
+   *           documents inside other than the stream's: nothing is stored
+   * @throws io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException
+   *           when its documents could not be checked: nothing is stored
    */
   void saveComment(ExoSocialActivity activity, ExoSocialActivity newComment);
 
@@ -596,6 +621,12 @@ public interface ActivityManager {
    * @throws ObjectNotFoundException when activity or target space not found
    * @throws IllegalAccessException when user can't post on space stream or
    *           can't access activity to share
+   * @throws io.meeds.social.space.security.exception.ActivityAttachmentRefusedException
+   *           when a document a copy would carry, and the activity shared
+   *           does not, belongs to a space keeping its documents inside
+   *           other than the target's: no copy is stored
+   * @throws io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException
+   *           when the documents could not be checked: no copy is stored
    */
   default List<ExoSocialActivity> shareActivity(ExoSocialActivity activityTemplate,
                                                 String activityId,
@@ -617,6 +648,12 @@ public interface ActivityManager {
    * @throws ObjectNotFoundException when activity or target space not found
    * @throws IllegalAccessException when user can't post on space stream or
    *           can't access activity to share
+   * @throws io.meeds.social.space.security.exception.ActivityAttachmentRefusedException
+   *           when a document a copy would carry, and the activity shared
+   *           does not, belongs to a space keeping its documents inside
+   *           other than the target's: no copy is stored
+   * @throws io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException
+   *           when the documents could not be checked: no copy is stored
    */
   default List<ExoSocialActivity> shareActivity(ExoSocialActivity activityTemplate,
                                                 ActivityShareAction activityShareAction,

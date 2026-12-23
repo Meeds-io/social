@@ -179,6 +179,8 @@ public interface SpaceSecurityService {
    *          activity shared; null on a creation
    * @throws ActivityAttachmentRefusedException when a plugin refuses one of its
    *           documents
+   * @throws io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException
+   *           when a plugin fails otherwise: nothing may be stored
    */
   void checkActivityDocuments(Identity streamOwner,
                               ExoSocialActivity activity,

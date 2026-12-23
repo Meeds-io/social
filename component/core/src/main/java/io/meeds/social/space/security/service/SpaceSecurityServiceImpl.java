@@ -47,6 +47,7 @@ import io.meeds.portal.security.service.SecuritySettingService;
 import io.meeds.social.space.constant.SpaceMembershipStatus;
 import io.meeds.social.space.security.SpaceSecurityAudit;
 import io.meeds.social.space.security.exception.ActivityAttachmentRefusedException;
+import io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException;
 import io.meeds.social.space.security.exception.SpaceSecurityChangeNotAppliedException;
 import io.meeds.social.space.security.exception.SpaceSecurityRefusedException;
 import io.meeds.social.space.security.model.SpaceSecuritySettings;
@@ -211,7 +212,19 @@ public class SpaceSecurityServiceImpl implements SpaceSecurityService, Applicati
       return;
     }
     for (ActivityDocumentsGuardPlugin plugin : applicationContext.getBeansOfType(ActivityDocumentsGuardPlugin.class).values()) {
-      plugin.checkActivityDocuments(streamOwner, activity, storedActivity);
+      try {
+        plugin.checkActivityDocuments(streamOwner, activity, storedActivity);
+      } catch (ActivityAttachmentRefusedException e) {
+        throw e;
+      } catch (RuntimeException e) {
+        // Fails closed (TR-S1): a plugin that cannot decide, a bridged bean
+        // whose target cannot be resolved for one, leaves nothing stored
+        LOG.warn("An activity of stream {} not stored: {} failed to check its documents",
+                 streamOwner == null ? null : streamOwner.getId(),
+                 plugin.getClass().getName(),
+                 e);
+        throw new ActivityDocumentsCheckFailedException(e);
+      }
     }
   }
 

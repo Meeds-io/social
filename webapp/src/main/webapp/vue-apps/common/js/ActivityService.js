@@ -120,13 +120,7 @@ export function shareActivity(activityId, message, templateParams, spaces) {
       templateParams: templateParams,
       targetSpaces: spaces
     })
-  }).then(resp => {
-    if (!resp || !resp.ok) {
-      throw new Error('Response code indicates a server error', resp);
-    } else {
-      return resp.json();
-    }
-  });
+  }).then(readSavedActivity);
 }
 
 export function updateActivity(activityId, message, activityType, files, templateParams, publicationStartTime) {

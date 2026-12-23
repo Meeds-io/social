@@ -40,7 +40,10 @@ public class ActivityAttachmentRefusedException extends IllegalArgumentException
   /** The channel recorded for a refusal answered on a REST endpoint */
   public static final String REST_CHANNEL       = "REST";
 
-  /** The channel recorded for a refusal answered to an MCP tool */
+  /**
+   * The channel recorded for a refusal answered to an MCP tool, by the add-ons
+   * whose tools attach a document to an entity
+   */
   public static final String MCP_CHANNEL        = "MCP";
 
   private static final long  serialVersionUID   = 4217360598734162081L;

@@ -87,6 +87,7 @@ import org.exoplatform.social.rest.entity.MetadataItemEntity;
 import org.exoplatform.social.service.rest.api.VersionResources;
 
 import io.meeds.social.space.security.exception.ActivityAttachmentRefusedException;
+import io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -319,6 +320,8 @@ public class ActivityRest implements ResourceContainer {
       }
     } catch (ActivityAttachmentRefusedException e) {
       return refuseAttachment(e, authenticatedUser);
+    } catch (ActivityDocumentsCheckFailedException e) {
+      return documentsCheckFailed(e);
     }
 
     ActivityEntity activityEntity = EntityBuilder.buildEntityFromActivity(activity,
@@ -452,6 +455,8 @@ public class ActivityRest implements ResourceContainer {
       activityManager.updateActivity(activity, true);
     } catch (ActivityAttachmentRefusedException e) {
       return refuseAttachment(e, authenticatedUser);
+    } catch (ActivityDocumentsCheckFailedException e) {
+      return documentsCheckFailed(e);
     }
 
     ActivityEntity activityInfo = EntityBuilder.buildEntityFromActivity(activity, currentUser, uriInfo.getPath(), expand);
@@ -635,6 +640,8 @@ public class ActivityRest implements ResourceContainer {
       activityManager.saveComment(activity, comment);
     } catch (ActivityAttachmentRefusedException e) {
       return refuseAttachment(e, authenticatedUser);
+    } catch (ActivityDocumentsCheckFailedException e) {
+      return documentsCheckFailed(e);
     }
 
     CommentEntity commentEntity = EntityBuilder.buildEntityFromComment(activityManager.getActivity(comment.getId()),
@@ -720,6 +727,8 @@ public class ActivityRest implements ResourceContainer {
       activityManager.updateActivity(comment, true);
     } catch (ActivityAttachmentRefusedException e) {
       return refuseAttachment(e, authenticatedUser);
+    } catch (ActivityDocumentsCheckFailedException e) {
+      return documentsCheckFailed(e);
     }
     CommentEntity commentEntity = EntityBuilder.buildEntityFromComment(activityManager.getActivity(comment.getId()),
                                                                        currentUser,
@@ -799,6 +808,8 @@ public class ActivityRest implements ResourceContainer {
                                                        currentUser);
     } catch (ActivityAttachmentRefusedException e) {
       return refuseAttachment(e, authenticatedUser);
+    } catch (ActivityDocumentsCheckFailedException e) {
+      return documentsCheckFailed(e);
     } catch (IllegalAccessException e) {
       LOG.warn("User {} doesn't have access to share activity {}", authenticatedUser, activityId, e);
       return Response.status(Response.Status.UNAUTHORIZED).entity(e.getMessage()).build();
@@ -1308,6 +1319,14 @@ public class ActivityRest implements ResourceContainer {
   private Response refuseAttachment(ActivityAttachmentRefusedException refusal, String username) {
     refusal.audit(username, ActivityAttachmentRefusedException.REST_CHANNEL);
     return Response.status(Response.Status.FORBIDDEN).entity(refusal.getMessageCode()).build();
+  }
+
+  /**
+   * The documents could not be checked, which the service logged with the
+   * failing plugin: nothing was stored, and the body names the failure
+   */
+  private Response documentsCheckFailed(ActivityDocumentsCheckFailedException failure) {
+    return Response.serverError().entity(failure.getMessageCode()).build();
   }
 
 }

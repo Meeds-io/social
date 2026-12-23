@@ -18,6 +18,7 @@
  */
 package io.meeds.social.space.security.service;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.doThrow;
@@ -43,6 +44,7 @@ import org.exoplatform.social.core.jpa.storage.SpaceStorage;
 import org.exoplatform.social.core.space.spi.SpaceService;
 
 import io.meeds.social.space.security.exception.ActivityAttachmentRefusedException;
+import io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException;
 import io.meeds.social.space.security.plugin.ActivityDocumentsGuardPlugin;
 import io.meeds.social.space.template.service.SpaceTemplateService;
 import io.meeds.social.space.template.storage.SpaceTemplateStorage;
@@ -120,6 +122,30 @@ public class SpaceSecurityServiceActivityDocumentsTest {
 
     assertSame(refusal, thrown);
     verify(secondPlugin, never()).checkActivityDocuments(streamOwner, activity, null);
+  }
+
+  /**
+   * A plugin that fails otherwise than by a refusal, as a bridged bean whose
+   * target cannot be resolved does, refuses the activity with the failure
+   * named, and the plugins after it are not asked (TR-S1: fails closed).
+   * Mutants: the failure let through (fails open), the failure rethrown
+   * unnamed; the refusal wrapped is killed by the test above.
+   */
+  @Test
+  public void aFailingPluginStopsTheActivityWithTheCheckFailure() {
+    when(applicationContext.getBeansOfType(ActivityDocumentsGuardPlugin.class)).thenReturn(plugins());
+    IllegalStateException failure = new IllegalStateException("No shared bean found");
+    doThrow(failure).when(firstPlugin).checkActivityDocuments(streamOwner, activity, stored);
+
+    ActivityDocumentsCheckFailedException thrown =
+                                                 assertThrows(ActivityDocumentsCheckFailedException.class,
+                                                              () -> spaceSecurityService.checkActivityDocuments(streamOwner,
+                                                                                                                activity,
+                                                                                                                stored));
+
+    assertSame(failure, thrown.getCause());
+    assertEquals(ActivityDocumentsCheckFailedException.MESSAGE_CODE, thrown.getMessageCode());
+    verify(secondPlugin, never()).checkActivityDocuments(streamOwner, activity, stored);
   }
 
   private Map<String, ActivityDocumentsGuardPlugin> plugins() {
