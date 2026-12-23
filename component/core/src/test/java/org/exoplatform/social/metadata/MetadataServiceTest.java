@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -1618,6 +1619,25 @@ public class MetadataServiceTest extends AbstractCoreTest {
     assertEquals(0, deletedCount);
   }
 
+  @Test
+  @SneakyThrows
+  public void testDeleteByMetadataItemsTypeAndUntilCreationDateKeepsTheRecentItems() {
+    long creatorId = Long.parseLong(johnIdentity.getId());
+    MetadataKey metadataKey = new MetadataKey(userMetadataType.getName(), "testMetadataUntilDate", creatorId);
+    MetadataObject oldObject = new MetadataObject("objectTypeUntilDate", "oldObject");
+    MetadataObject recentObject = new MetadataObject("objectTypeUntilDate", "recentObject");
+    long now = System.currentTimeMillis();
+    createMetadataItemAt(oldObject, metadataKey, creatorId, now - TimeUnit.DAYS.toMillis(31));
+    createMetadataItemAt(recentObject, metadataKey, creatorId, now - TimeUnit.DAYS.toMillis(29));
+
+    int deletedCount = metadataService.deleteByMetadataItemsTypeAndUntilCreationDate(userMetadataType.getName(),
+                                                                                     now - TimeUnit.DAYS.toMillis(30));
+
+    assertEquals(1, deletedCount);
+    assertTrue(CollectionUtils.isEmpty(metadataService.getMetadataItemsByMetadataAndObject(metadataKey, oldObject)));
+    assertEquals(1, metadataService.getMetadataItemsByMetadataAndObject(metadataKey, recentObject).size());
+  }
+
   public void testFindMetadataNamesByCreator() throws Exception { // NOSONAR
     String objectId = "objectId";
     String parentObjectId = "parentObjectId";
@@ -1947,6 +1967,13 @@ public class MetadataServiceTest extends AbstractCoreTest {
                                                               name,
                                                               audienceId),
                                               creatorId);
+  }
+
+  @SneakyThrows
+  private void createMetadataItemAt(MetadataObject object, MetadataKey metadataKey, long creatorId, long createdDate) {
+    MetadataItem metadataItem = metadataService.createMetadataItem(object, metadataKey, creatorId);
+    metadataItem.setCreatedDate(createdDate);
+    getContainer().getComponentInstanceOfType(MetadataStorage.class).updateMetadataItem(metadataItem);
   }
 
   public void testStartCreatesTheMetadataOfTheOtherPluginsWhenOneFails() {
