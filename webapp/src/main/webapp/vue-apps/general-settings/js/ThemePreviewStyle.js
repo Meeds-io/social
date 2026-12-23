@@ -19,6 +19,7 @@
  */
 
 import {IMAGE_FILE_FIELDS, FILE_SUFFIX, UPLOAD_SUFFIX} from './ThemeSettingsMapper.js';
+import {isHexColor, normalizeColor} from '../../styling-inputs/js/ColorContrast.js';
 
 /**
  * The style the admin preview injects into its iframe: the resolved values of
@@ -141,4 +142,20 @@ export function buildPreviewStyle(resolved, version, theme, themeId) {
   return `:root, :root[data-display-mode="${version}"] {\n  ${declarations(root)}\n}\n`
     + `[data-display-mode="light"]:not(:root) {\n  ${declarations(light)}\n}\n`
     + `body {\n  ${declarations(body, true)}\n}\n`;
+}
+
+// the Topbar colours of a version, at rest and once scrolled
+const TOP_BAR_COLOR_KEYS = Object.freeze(['topBarBackgroundColor', 'topBarBackgroundScrollColor']);
+
+/**
+ * As the server decides it for the page template's body class (portal BrandingServiceImpl#isTopBarTransparent), which
+ * the skin reads to paint the site background under the shared Topbar (platform-ui globalLayout.less)
+ * @param {object} values the resolved values of one version
+ * @returns {boolean} true when a Topbar colour of the version is not fully opaque
+ */
+export function isTopBarTransparent(values) {
+  return TOP_BAR_COLOR_KEYS.some(key => {
+    const color = String(values?.[key] || '').trim();
+    return color === 'transparent' || isHexColor(color) && !normalizeColor(color).endsWith('FF');
+  });
 }
