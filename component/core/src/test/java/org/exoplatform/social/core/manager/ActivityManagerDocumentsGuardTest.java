@@ -263,12 +263,12 @@ public class ActivityManagerDocumentsGuardTest extends AbstractCoreTest {
       return null;
     }).when(spaceSecurityService).checkActivityDocuments(any(), any(), any());
     ExoSocialActivity template = newActivity(Map.of(DOCUMENT_PARAM, "/Groups/spaces/guardstream/Documents/a.docx"));
+    String originalId = original.getId();
+    List<String> targets = List.of(firstTarget.getPrettyName(), secondTarget.getPrettyName());
+    org.exoplatform.services.security.Identity viewer = new org.exoplatform.services.security.Identity("john");
 
     assertThrows(ActivityAttachmentRefusedException.class,
-                 () -> activityManager.shareActivity(template,
-                                                     original.getId(),
-                                                     List.of(firstTarget.getPrettyName(), secondTarget.getPrettyName()),
-                                                     new org.exoplatform.services.security.Identity("john")));
+                 () -> activityManager.shareActivity(template, originalId, targets, viewer));
 
     assertEquals(0, activityManager.getActivitiesOfSpaceWithListAccess(identityManager.getOrCreateSpaceIdentity("guardfirst")).getSize());
     assertEquals(0, activityManager.getActivitiesOfSpaceWithListAccess(identityManager.getOrCreateSpaceIdentity("guardsecond")).getSize());
