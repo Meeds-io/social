@@ -230,6 +230,17 @@ public class CategoryStorage {
                               .toList();
   }
 
+  public Map<Long, List<CategoryObject>> getLinkedObjectsByCategory(List<String> objectTypes) {
+    return metadataService.getMetadataObjectsByMetadataTypeAndObjectTypes(METADATA_TYPE.getName(), objectTypes)
+                          .entrySet()
+                          .stream()
+                          .collect(Collectors.toMap(Map.Entry::getKey,
+                                                    entry -> entry.getValue()
+                                                                  .stream()
+                                                                  .map(CategoryObject::new)
+                                                                  .toList()));
+  }
+
   public boolean isLinked(long categoryId, CategoryObject object) {
     return getMetadataItem(categoryId, object) != null;
   }

@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.junit.Test;
@@ -39,7 +40,9 @@ import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.favorite.FavoriteService;
+import org.exoplatform.social.metadata.favorite.model.Favorite;
 import org.exoplatform.social.metadata.model.Metadata;
+import org.exoplatform.social.metadata.model.MetadataItem;
 import org.exoplatform.social.metadata.model.MetadataType;
 import org.exoplatform.social.metadata.tag.TagService;
 
@@ -264,6 +267,58 @@ public class CategoryLinkServiceTest extends AbstractCategoryConfigurationTest {
                                                          0,
                                                          10);
     assertTrue(linkedObjects.isEmpty());
+  }
+
+  @Test
+  @SneakyThrows
+  public void testGetLinkedObjectsByCategory() {
+    Category rootCategory = categoryService.getRootCategory(getAdminGroupIdentityId());
+    Category secondCategory = new Category();
+    secondCategory.setOwnerId(getAdminGroupIdentityId());
+    secondCategory.setParentId(rootCategory.getId());
+    secondCategory.setIcon("test-icon");
+    secondCategory = categoryService.createCategory(secondCategory, ROOT_USER);
+
+    List<String> types = List.of("news", "notes");
+    for (String objectId : List.of("1", "2", "3")) {
+      categoryLinkService.link(rootCategory.getId(), new CategoryObject("news", objectId, 0));
+      // distinct modification dates, the order under test
+      Thread.sleep(10);
+    }
+    categoryLinkService.link(rootCategory.getId(), new CategoryObject("notes", "4", 0));
+    categoryLinkService.link(secondCategory.getId(), new CategoryObject("notes", "1", 0));
+    categoryLinkService.link(secondCategory.getId(), new CategoryObject("otherType", "5", 0));
+    // a metadata item that is not a category link, on an object of an asked type
+    getContainer().getComponentInstanceOfType(FavoriteService.class)
+                  .createFavorite(new Favorite("news",
+                                               "1",
+                                               null,
+                                               Long.parseLong(identityManager.getOrCreateUserIdentity(ROOT_USER).getId())));
+    // an older link modified last: the order is the modification date one
+    MetadataService metadataService = getContainer().getComponentInstanceOfType(MetadataService.class);
+    MetadataItem oldestLink = metadataService.getMetadataItemsByMetadataTypeAndObject("category", new CategoryObject("news", "1", 0))
+                                             .stream()
+                                             .filter(item -> item.getMetadata().getId() == rootCategory.getId())
+                                             .findFirst()
+                                             .orElseThrow();
+    oldestLink.setUpdatedDate(System.currentTimeMillis() + 60_000);
+    metadataService.updateMetadataItem(oldestLink, oldestLink.getCreatorId(), false);
+
+    Map<Long, List<CategoryObject>> linkedObjects = categoryLinkService.getLinkedObjectsByCategory(types);
+
+    assertEquals(Set.of(rootCategory.getId(), secondCategory.getId()), linkedObjects.keySet());
+    for (Category category : List.of(rootCategory, secondCategory)) {
+      assertEquals(toKeys(categoryLinkService.getLinkedObjects(category.getId(), types, 0, 10)),
+                   toKeys(linkedObjects.get(category.getId())));
+    }
+    assertEquals(List.of("news:1", "notes:4", "news:3", "news:2"), toKeys(linkedObjects.get(rootCategory.getId())));
+    assertEquals(List.of("notes:1"), toKeys(linkedObjects.get(secondCategory.getId())));
+    assertNull(categoryLinkService.getLinkedObjectsByCategory(List.of("unknownType")).get(rootCategory.getId()));
+    assertTrue(categoryLinkService.getLinkedObjectsByCategory(Collections.emptyList()).isEmpty());
+  }
+
+  private List<String> toKeys(List<CategoryObject> objects) {
+    return objects.stream().map(object -> object.getType() + ":" + object.getId()).toList();
   }
 
   @Test
