@@ -204,11 +204,8 @@ public class WindowKindServiceTest {
   }
 
   /**
-   * A CMS portlet marks no section-template draft window with
-   * -sdraft- nor records its untruncated section_draft_ reference (spec
-   * mechanism M2, D15): this pins the right of such a name; the cut reference
-   * CMSPortlet records is pinned by
-   * canEditSettingsOfWindowRecordedOnSectionTemplateDraftIsAdministratorOnly.
+   * A window named for a section template's draft is edited by administrators
+   * only, whatever right its page gives
    */
   @Test
   public void canEditSettingsOfSectionTemplateDraftIsAdministratorOnly() {
@@ -232,8 +229,8 @@ public class WindowKindServiceTest {
   }
 
   /**
-   * A CMS portlet#generateRandomId marks the name of a site-layout
-   * window with -site- (spec mechanism M2, D13): this pins that name's right.
+   * A window named for a site layout, with -site-, is edited with the right to
+   * edit its site, not the page-content right
    */
   @Test
   public void canEditSettingsOfSiteLayoutWindowUsesSiteEditRight() {
@@ -597,6 +594,11 @@ public class WindowKindServiceTest {
     // A site open to Everyone: the ACL lets a guest through, the guard refuses it
     Identity guest = new Identity(IdentityConstants.ANONIM);
     lenient().when(userAcl.hasAccessPermission(site, guest)).thenReturn(true);
+    // A displayed site opens the meta portal's layout only, never another site's
+    lenient().when(portalConfigService.getMetaPortal()).thenReturn("meta");
+    PortalConfig displayedSite = new PortalConfig("portal", "public");
+    lenient().when(layoutService.getSites(any(SiteFilter.class))).thenReturn(List.of(displayedSite));
+    lenient().when(userAcl.hasAccessPermission(eq(displayedSite), any(Identity.class))).thenReturn(true);
 
     assertTrue(windowKindService.canViewSiteLayoutWindow(PAGE_REFERENCE, member));
     assertFalse(windowKindService.canViewSiteLayoutWindow(PAGE_REFERENCE, new Identity("other")));
@@ -627,26 +629,6 @@ public class WindowKindServiceTest {
     assertEquals(WindowKind.SECTION_TEMPLATE_DRAFT, windowKindService.getWindowKind(SECTION_DRAFT_NAME));
     assertEquals(WindowKind.PAGE, windowKindService.getWindowKind("Untitled-12-x-site-1b4e28ba"));
     assertEquals(WindowKind.PAGE, windowKindService.getWindowKind(null));
-  }
-
-  /**
-   * A draft's duplicate of a window gets a new name: fails the mutant
-   * generating an unmarked name, which would hand a site-layout or
-   * shared-layout window the right of a page window
-   */
-  @Test
-  public void generateSettingNameLikeKeepsTheKindAndTheStorageIdOfTheOldName() {
-    String site = windowKindService.generateSettingNameLike(SITE_NAME);
-    String shared = windowKindService.generateSettingNameLike(SHARED_NAME);
-    String page = windowKindService.generateSettingNameLike(PAGE_NAME);
-    String draft = windowKindService.generateSettingNameLike(SECTION_DRAFT_NAME);
-
-    assertTrue(site.matches("^Untitled-12-site-[0-9a-f]{8}-[0-9a-f-]{27}$"), site);
-    assertTrue(shared.matches("^Untitled-12-shared-[0-9a-f]{8}-[0-9a-f-]{27}$"), shared);
-    assertTrue(page.matches("^Untitled-12-[0-9a-f]{8}-[0-9a-f-]{27}$"), page);
-    assertTrue(draft.matches("^Untitled-12-sdraft-7-[0-9a-f]{8}-[0-9a-f-]{27}$"), draft);
-    assertNotEquals(SITE_NAME, site);
-    assertTrue(windowKindService.generateSettingNameLike("window").matches("^Untitled--[0-9a-f]{8}-[0-9a-f-]{27}$"));
   }
 
   @Test

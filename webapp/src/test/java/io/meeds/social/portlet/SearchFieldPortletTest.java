@@ -66,6 +66,7 @@ import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ApplicationState;
 import org.exoplatform.portal.config.model.PersistentApplicationState;
 import org.exoplatform.portal.mop.service.LayoutService;
@@ -187,6 +188,7 @@ class SearchFieldPortletTest {
       invocation.getArgument(3, WindowWrite.class).write();
       return null;
     }).when(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), eq(allowed), any());
+    lenient().when(layoutService.getApplicationModel("12")).thenReturn(new Application());
     when(layoutService.load(any())).thenReturn(storedPreferences);
   }
 
@@ -274,6 +276,11 @@ class SearchFieldPortletTest {
   @Test
   void shouldRemoveTheSelectedSpacesTheEditorCannotSeeWhenAsked() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, "mary")).thenReturn(true);
+    // 13 is kept without the removal, as shouldKeepTheSelectedSpacesTheEditorCannotSee shows
+    when(preferences.getValue("settings", null)).thenReturn("{\"spaceIds\": [13]}");
+    Space other = mock(Space.class);
+    lenient().when(spaceService.getSpaceById(13)).thenReturn(other);
+    lenient().when(spaceService.isMember(other, "mary")).thenReturn(false);
     memberSpace(14);
     when(request.getParameter("settings")).thenReturn("{\"spaceIds\": [14]}");
     when(request.getParameter("other_spaces")).thenReturn("remove");
@@ -345,6 +352,7 @@ class SearchFieldPortletTest {
       invocation.getArgument(3, WindowWrite.class).write();
       return null;
     }).when(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), anyBoolean(), any());
+    lenient().when(layoutService.getApplicationModel("12")).thenReturn(new Application());
     when(layoutService.load(any())).thenReturn(storedPreferences);
 
     portlet.processAction(request, response);
