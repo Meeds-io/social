@@ -154,6 +154,27 @@ public interface AttachmentService {
   void deleteAttachment(String objectType, String objectId, String fileId);
 
   /**
+   * Delete attachment of a given object identified by its type and id, for a
+   * user whom the object's attachment plugin lets change its attachments, as
+   * for a save
+   *
+   * @param  objectType              object type, can be of any type: activity,
+   *                                   comment, notes...
+   * @param  objectId                object technical unique identifier
+   * @param  fileId                  attachment file identifier
+   * @param  userAclIdentity         user ACL identity retrieved used
+   *                                   {@link org.exoplatform.services.security.IdentityRegistry}
+   * @throws ObjectNotFoundException when the object identified by its id
+   *                                   doesn't exists
+   * @throws IllegalAccessException  when the user may not change the object's
+   *                                   attachments
+   */
+  void deleteAttachment(String objectType,
+                        String objectId,
+                        String fileId,
+                        Identity userAclIdentity) throws ObjectNotFoundException, IllegalAccessException;
+
+  /**
    * Retrieves the list of attachments of a given object identified by its id
    *
    * @param  objectType object type, can be of any type: activity, comment,
