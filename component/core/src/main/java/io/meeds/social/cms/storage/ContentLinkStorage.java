@@ -59,13 +59,16 @@ public class ContentLinkStorage {
   public void saveLinks(ContentObject contentObject,
                         List<? extends ContentObjectIdentifier> links) {
     Metadata metadata = metadataService.getMetadataByKey(getMetadataKey(contentObject));
-    if (metadata == null) {
+    if (metadata != null) {
+      deleteLinks(contentObject);
+    } else if (links.isEmpty()) {
+      // Most contents hold no link: they get no metadata
+      return;
+    } else {
       metadata = new Metadata();
       metadata.setType(METADATA_TYPE);
       metadata.setName(getMetadataName(contentObject));
       metadataService.createMetadata(metadata);
-    } else {
-      deleteLinks(contentObject);
     }
     links.forEach(link -> createMetadataItem(contentObject, link));
   }
