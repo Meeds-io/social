@@ -55,6 +55,7 @@
           :field-name="fieldName"
           :field-value="displayedValue"
           :drawer-title="$t('profileSettings.dropdownList.translation.title')"
+          :maxlength="500"
           no-expand-icon
           back-icon
           button

@@ -11,6 +11,7 @@
     </template>
     <template v-if="drawer" #content>
       <v-card
+        :key="contentKey"
         :class="!$root.isMobile && 'pa-4' || ''"
         class="d-flex flex-column page-background"
         min-height="100%"
@@ -27,6 +28,7 @@
             ref="results"
             :connectors="connectors"
             :term="term"
+            :ignore-current-space="!!replacedFilters"
             @loading="loading = $event"
             @favorites-changed="favorites = $event"
             @tags-changed="selectedTags = $event"
@@ -56,6 +58,11 @@ export default {
       type: Array,
       default: () => [],
     },
+    // Search to open the drawer with: {term, types, spaceIds}
+    request: {
+      type: Object,
+      default: null,
+    },
   },
   data: () => ({
     drawer: false,
@@ -65,6 +72,9 @@ export default {
     selectedTags: [],
     selectedSpaces: [],
     standalone: false,
+    // The user's own search, given back when the one another application asked for is closed
+    replacedFilters: null,
+    contentKey: 0,
     companyName: eXo?.env?.portal?.companyName
   }),
   computed: {
@@ -86,7 +96,7 @@ export default {
     },
     term() {
       this.changeURI();
-      if (!this.loading) {
+      if (!this.loading && this.drawer) {
         this.setWindowTitle();
       }
     },
@@ -119,6 +129,10 @@ export default {
         this.$root.$emit('search-closed');
         document.dispatchEvent(new CustomEvent('search-closed'));
         this.releasePage();
+        if (this.replacedFilters) {
+          this.applyFilters(this.replacedFilters);
+          this.replacedFilters = null;
+        }
       }
     },
   },
@@ -175,7 +189,11 @@ export default {
     document.addEventListener('search-metadata-tag', this.open);
   },
   mounted() {
-    this.drawer = true;
+    if (this.request) {
+      this.openRequest(this.request);
+    } else {
+      this.drawer = true;
+    }
   },
   beforeDestroy() {
     if (this.drawer) {
@@ -205,7 +223,37 @@ export default {
       }
       this.drawer = true;
     },
+    async openRequest({term, types, spaceIds}) {
+      this.replacedFilters = this.replacedFilters || {
+        term: this.term,
+        types: this.connectors.filter(connector => connector.enabled).map(connector => connector.name),
+        spaceIds: this.selectedSpaces,
+        favorites: this.favorites,
+        tags: this.selectedTags,
+      };
+      this.applyFilters({term, types, spaceIds, favorites: false, tags: []});
+      if (this.drawer) {
+        // The content reads its filters in the URL when created
+        this.changeURI();
+        this.contentKey++;
+      } else {
+        // The opening saves the page's URL, which the watchers of the filters would change first
+        await this.$nextTick();
+        this.drawer = true;
+      }
+    },
+    applyFilters({term, types, spaceIds, favorites, tags}) {
+      const all = !this.connectors.some(connector => types.includes(connector.name));
+      this.connectors.forEach(connector => connector.enabled = all || types.includes(connector.name));
+      this.term = term;
+      this.selectedSpaces = spaceIds;
+      this.favorites = favorites;
+      this.selectedTags = tags;
+    },
     changeURI() {
+      if (!this.drawer) {
+        return;
+      }
       const term = window.encodeURIComponent(this.term || '');
       const enabledConnectorNames = this.connectors.filter(connector => connector.enabled).map(connector => connector.name);
       let enabledConnectorsParam = '';

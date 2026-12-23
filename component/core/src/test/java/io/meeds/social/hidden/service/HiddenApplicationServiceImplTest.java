@@ -26,6 +26,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -40,11 +41,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.ListResourceBundle;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -227,6 +230,8 @@ public class HiddenApplicationServiceImplTest {
     settings.put(TYPE + ":notViewable", SettingValue.create("60"));
     settings.put(TYPE + ":deleted", SettingValue.create("70"));
     settings.put(TYPE + ":removedWindow", SettingValue.create("75"));
+    settings.put(TYPE + ":notOwnPage", SettingValue.create("76"));
+    settings.put(TYPE + ":unreadable", SettingValue.create("77"));
     settings.put("uninstalled:window", SettingValue.create("80"));
     when(settingService.getSettingsByContextAndScope(Context.USER.getName(),
                                                      USERNAME,
@@ -236,9 +241,12 @@ public class HiddenApplicationServiceImplTest {
     when(plugin.getApplication("second", "fr")).thenReturn(new HiddenApplication(TYPE, "second", "Second", PAGE_REFERENCE, true));
     when(plugin.getApplication("notAllowed", "fr")).thenReturn(new HiddenApplication(TYPE, "notAllowed", null, PAGE_REFERENCE, false));
     when(plugin.getApplication("noPage", "fr")).thenReturn(new HiddenApplication(TYPE, "noPage", null, null, true));
-    when(plugin.getApplication("deletedPage", "fr")).thenReturn(new HiddenApplication(TYPE, "deletedPage", null, "portal::dw::gone", true));
+    when(plugin.getApplication("deletedPage", "fr")).thenReturn(onOwnPage(new HiddenApplication(TYPE, "deletedPage", null, "portal::dw::gone", true)));
     when(plugin.getApplication("notViewable", "fr")).thenReturn(new HiddenApplication(TYPE, "notViewable", null, PAGE_REFERENCE, true));
-    when(plugin.getApplication("removedWindow", "fr")).thenReturn(new HiddenApplication(TYPE, "removedWindow", null, PAGE_REFERENCE, true));
+    when(plugin.getApplication("removedWindow", "fr")).thenReturn(onOwnPage(new HiddenApplication(TYPE, "removedWindow", null, PAGE_REFERENCE, true)));
+    // A plugin that leaves ownPage unset cannot tell whether the window left its page
+    when(plugin.getApplication("notOwnPage", "fr")).thenReturn(new HiddenApplication(TYPE, "notOwnPage", null, PAGE_REFERENCE, true));
+    when(plugin.getApplication("unreadable", "fr")).thenReturn(onOwnPage(new HiddenApplication(TYPE, "unreadable", null, PAGE_REFERENCE, true)));
     when(plugin.canView(anyString(), eq(identity))).thenAnswer(invocation -> !"notViewable".equals(invocation.getArgument(0)));
     Page page = new Page();
     page.setTitle("Overview");
@@ -251,8 +259,14 @@ public class HiddenApplicationServiceImplTest {
     List<HiddenApplication> hiddenApplications;
     try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
       // An editor removed the removedWindow window from its page, whose setting stays
-      blocks.when(() -> PageContentBlockUtils.hasWidgetWithSettingName(eq(layoutService), eq(page), anyString()))
-            .thenAnswer(invocation -> !"removedWindow".equals(invocation.getArgument(2)));
+      blocks.when(() -> PageContentBlockUtils.hasWidgetWithSettingName(eq(layoutService), eq(page), anyString(), eq(true)))
+            .thenAnswer(invocation -> {
+              String name = invocation.getArgument(2);
+              if ("unreadable".equals(name)) {
+                throw new IllegalStateException("Cannot load preferences");
+              }
+              return !"removedWindow".equals(name) && !"notOwnPage".equals(name);
+            });
       hiddenApplications = hiddenApplicationService.getHiddenApplications(USERNAME, "fr");
     }
 
@@ -265,6 +279,23 @@ public class HiddenApplicationServiceImplTest {
     assertEquals("First", first.getTitle());
     assertEquals("Overview", first.getPageTitle());
     assertEquals("Digital Workplace", first.getSiteLabel());
+    verify(settingService).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":removedWindow");
+    verify(settingService).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":deletedPage");
+    // A window its plugin no longer finds, in a layout for instance, goes with its choice
+    verify(settingService).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":deleted");
+    // Hiding turned off keeps the choice, and an uninstalled type may come back
+    verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":notAllowed");
+    verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, "uninstalled:window");
+    verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":notViewable");
+    verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":notOwnPage");
+    // A failed read is not a removed window
+    verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":unreadable");
+    verify(settingService, never()).remove(Context.USER.id(USERNAME), HIDDEN_APPLICATIONS_SCOPE, TYPE + ":first");
+  }
+
+  private static HiddenApplication onOwnPage(HiddenApplication application) {
+    application.setOwnPage(true);
+    return application;
   }
 
   @Test
@@ -290,7 +321,7 @@ public class HiddenApplicationServiceImplTest {
     });
 
     try (MockedStatic<PageContentBlockUtils> blocks = mockStatic(PageContentBlockUtils.class)) {
-      blocks.when(() -> PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, NAME)).thenReturn(true);
+      blocks.when(() -> PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, NAME, true)).thenReturn(true);
       assertEquals("A bundle key label is resolved through the site navigation bundle of the language",
                    "Espace de travail",
                    hiddenApplicationService.getHiddenApplications(USERNAME, "fr").get(0).getSiteLabel());
@@ -378,31 +409,33 @@ public class HiddenApplicationServiceImplTest {
   }
 
   @Test
-  public void copyHiddenChoicesHidesTheCopyForEveryUserWhoHidTheSourcePageAfterPage() {
+  public void copyHiddenChoicesCopiesEveryChoiceWhateverOrderTheDatabaseReturnsThemIn() {
     String copyName = "copy";
     String copyKey = TYPE + ":" + copyName;
-    List<Context> firstPage = IntStream.range(0, 100).mapToObj(i -> Context.USER.id("user" + i)).toList();
-    List<Context> secondPage = List.of(Context.USER.id("last"));
-    when(settingService.getContextsByTypeAndScopeAndSettingName(Context.USER.getName(),
-                                                                HIDDEN_APPLICATIONS_SCOPE.getName(),
-                                                                HIDDEN_APPLICATIONS_SCOPE.getId(),
-                                                                KEY,
-                                                                0,
-                                                                100)).thenReturn(firstPage);
-    when(settingService.getContextsByTypeAndScopeAndSettingName(Context.USER.getName(),
-                                                                HIDDEN_APPLICATIONS_SCOPE.getName(),
-                                                                HIDDEN_APPLICATIONS_SCOPE.getId(),
-                                                                KEY,
-                                                                100,
-                                                                100)).thenReturn(secondPage);
+    List<Context> choices = IntStream.range(0, 150).mapToObj(i -> Context.USER.id("user" + i)).toList();
+    AtomicInteger reads = new AtomicInteger();
+    // A read with no order: each read may return the rows in another order, so pages can overlap
+    when(settingService.getContextsByTypeAndScopeAndSettingName(eq(Context.USER.getName()),
+                                                                eq(HIDDEN_APPLICATIONS_SCOPE.getName()),
+                                                                eq(HIDDEN_APPLICATIONS_SCOPE.getId()),
+                                                                eq(KEY),
+                                                                anyInt(),
+                                                                anyInt())).thenAnswer(invocation -> {
+                                                                  List<Context> rows = new ArrayList<>(choices);
+                                                                  if (reads.getAndIncrement() % 2 == 1) {
+                                                                    Collections.reverse(rows);
+                                                                  }
+                                                                  int offset = invocation.getArgument(4);
+                                                                  int limit = invocation.getArgument(5);
+                                                                  return rows.subList(Math.min(offset, rows.size()),
+                                                                                      (int) Math.min((long) offset + limit, rows.size()));
+                                                                });
     SettingValue<?> hiddenAt = SettingValue.create("123");
     doReturn(hiddenAt).when(settingService).get(any(Context.class), eq(HIDDEN_APPLICATIONS_SCOPE), eq(KEY));
 
     hiddenApplicationService.copyHiddenChoices(TYPE, NAME, copyName);
 
-    verify(settingService).set(Context.USER.id("user0"), HIDDEN_APPLICATIONS_SCOPE, copyKey, hiddenAt);
-    verify(settingService).set(Context.USER.id("last"), HIDDEN_APPLICATIONS_SCOPE, copyKey, hiddenAt);
-    verify(settingService, times(101)).set(any(Context.class), eq(HIDDEN_APPLICATIONS_SCOPE), eq(copyKey), any());
+    choices.forEach(choice -> verify(settingService).set(Context.USER.id(choice.getId()), HIDDEN_APPLICATIONS_SCOPE, copyKey, hiddenAt));
     verify(settingService, never()).remove(any(Context.class), any(), anyString());
   }
 
@@ -412,6 +445,18 @@ public class HiddenApplicationServiceImplTest {
     hiddenApplicationService.copyHiddenChoices(TYPE, NAME, " ");
 
     verifyNoInteractions(settingService);
+  }
+
+  @Test
+  public void canViewAsksThePluginForAKnownTypeAndUserOnly() {
+    when(plugin.canView(NAME, identity)).thenReturn(true);
+
+    assertTrue(hiddenApplicationService.canView(TYPE, NAME, USERNAME));
+    assertFalse(hiddenApplicationService.canView("unknown", NAME, USERNAME));
+    assertFalse(hiddenApplicationService.canView(TYPE, NAME, "nobody"));
+    assertFalse(hiddenApplicationService.canView(TYPE, "", USERNAME));
+    when(plugin.canView(NAME, identity)).thenReturn(false);
+    assertFalse(hiddenApplicationService.canView(TYPE, NAME, USERNAME));
   }
 
   @Test

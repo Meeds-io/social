@@ -75,6 +75,7 @@
               :autofocus="language === defaultLanguage && 'autofocus'"
               :disabled="loading"
               :rules="rules || []"
+              :maxlength="maxLength"
               class="border-box-sizing pt-0"
               type="text"
               outlined
