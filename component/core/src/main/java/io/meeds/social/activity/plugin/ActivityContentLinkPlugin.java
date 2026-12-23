@@ -27,7 +27,6 @@ import org.jsoup.Jsoup;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import io.meeds.social.html.model.HtmlTransformerContext;
 import org.exoplatform.social.core.space.spi.SpaceService;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.activity.model.ActivityStream;
@@ -40,12 +39,13 @@ import org.exoplatform.social.core.jpa.search.ActivitySearchConnector;
 import org.exoplatform.social.core.manager.ActivityManager;
 import org.exoplatform.social.core.manager.IdentityManager;
 
+import io.meeds.social.html.utils.HtmlUtils;
+import io.meeds.social.html.model.HtmlTransformerContext;
 import io.meeds.social.cms.model.ContentLinkExtension;
 import io.meeds.social.cms.model.ContentLinkReaders;
 import io.meeds.social.cms.model.ContentLinkSearchResult;
 import io.meeds.social.cms.plugin.ContentLinkPlugin;
 import io.meeds.social.cms.service.ContentLinkPluginService;
-import io.meeds.social.html.utils.HtmlUtils;
 
 import jakarta.annotation.PostConstruct;
 import lombok.SneakyThrows;
