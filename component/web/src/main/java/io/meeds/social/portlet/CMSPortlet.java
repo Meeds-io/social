@@ -19,6 +19,7 @@
 package io.meeds.social.portlet;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -63,7 +64,6 @@ import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.webui.Utils;
 
-import io.meeds.social.cms.model.CMSSetting;
 import io.meeds.social.cms.model.WindowKind;
 import io.meeds.social.cms.service.CMSService;
 import io.meeds.social.cms.service.WindowKindService;
@@ -167,33 +167,6 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
   }
 
   /**
-   * Creates a setting for a window that shares its one with another window, as
-   * a draft does with the live one. The same users can edit both: the page is
-   * the one of the current setting, never the one the window renders under
-   *
-   * @param name current Setting Name
-   * @return the name of the new setting
-   */
-  protected String duplicateSetting(String name) {
-    CMSSetting setting = getCmsService().getSetting(contentType, name);
-    if (setting == null) {
-      throw new IllegalStateException(String.format("CMS Setting %s/%s doesn't exist", contentType, name));
-    }
-    String newName = generateDuplicateName(name);
-    // As recorded for the current setting, not decided again from where the window renders
-    storeSettingName(newName, setting.getPageReference(), setting.getSpaceId());
-    return newName;
-  }
-
-  /**
-   * @param name Setting Name of the window that gets a duplicate
-   * @return a new setting name for the duplicate, kind of window included
-   */
-  protected String generateDuplicateName(String name) {
-    return generateRandomId();
-  }
-
-  /**
    * @param uiPortlet the rendered window
    * @return where a window is placed: a page window has a page ancestor, a
    *         site-layout window a site one only, a shared-layout window neither
@@ -285,14 +258,20 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
       return siteKey;
     }
     String draftName = siteKey.getName();
-    int nameEnd = draftName.lastIndexOf(DRAFT_SITE_MARKER);
-    // portal_template_foo reads as the template foo or the portal site template_foo: the longest type first
+    List<Integer> nameEnds = new ArrayList<>();
+    for (int end = draftName.lastIndexOf(DRAFT_SITE_MARKER); end > 0; end = draftName.lastIndexOf(DRAFT_SITE_MARKER, end - 1)) {
+      nameEnds.add(end);
+    }
+    // portal_template_foo reads as the template foo or the portal site template_foo, and a user name may hold the
+    // marker too: the longest type first, then the last marker
     List<SiteKey> readings = Arrays.stream(SiteType.values())
-                                   .filter(type -> type != SiteType.DRAFT
-                                                   && draftName.startsWith(type.getName() + "_")
-                                                   && nameEnd > type.getName().length() + 1)
+                                   .filter(type -> type != SiteType.DRAFT && draftName.startsWith(type.getName() + "_"))
                                    .sorted(Comparator.comparingInt((SiteType type) -> type.getName().length()).reversed())
-                                   .map(type -> new SiteKey(type, draftName.substring(type.getName().length() + 1, nameEnd)))
+                                   .flatMap(type -> nameEnds.stream()
+                                                            .filter(end -> end > type.getName().length() + 1)
+                                                            .map(end -> new SiteKey(type,
+                                                                                    draftName.substring(type.getName().length() + 1,
+                                                                                                        end))))
                                    .toList();
     if (readings.isEmpty()) {
       return siteKey;
@@ -397,11 +376,6 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
 
   private String getCurrentPageReference() {
     return Util.getUIPage().getPageId();
-  }
-
-  private String getPageReference(UIPage uiPage) {
-    String pageReference = uiPage.getPageId();
-    return StringUtils.contains(pageReference, DRAFT_SITE_MARKER) ? pageReference.split(DRAFT_SITE_MARKER)[0] : pageReference;
   }
 
   private long getCurrentSpaceId() {

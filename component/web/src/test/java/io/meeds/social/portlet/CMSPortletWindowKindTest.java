@@ -219,6 +219,15 @@ class CMSPortletWindowKindTest {
     assertNull(portlet.getLiveSiteKey(null));
   }
 
+  @Test
+  void shouldFindTheLiveSiteBehindTheDraftOfAUserWhoseNameHoldsTheMarker() {
+    givenTheSitesExist(SiteKey.portal("foo"));
+    assertEquals(SiteKey.portal("foo"), portlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_foo_draft_jo_draft_hn")));
+
+    givenTheSitesExist(SiteKey.portal("foo_draft_jo"));
+    assertEquals(SiteKey.portal("foo_draft_jo"), portlet.getLiveSiteKey(new SiteKey(SiteType.DRAFT, "portal_foo_draft_jo_draft_hn")));
+  }
+
   /**
    * A template's draft names its whole type, which holds an underscore:
    * fails the mutant cutting the name at the first underscore, and the mutant
@@ -259,21 +268,6 @@ class CMSPortletWindowKindTest {
     for (SiteKey site : sites) {
       when(layoutService.getPortalConfig(site)).thenReturn(new PortalConfig());
     }
-  }
-
-  @Test
-  void shouldDuplicateASettingUnderThePageOfTheCurrentOne() throws Exception {
-    assertThrows(IllegalStateException.class, () -> portlet.duplicateSetting("missing"));
-
-    CMSSetting setting = mock(CMSSetting.class);
-    when(setting.getPageReference()).thenReturn(PAGE);
-    when(setting.getSpaceId()).thenReturn(5L);
-    when(cmsService.getSetting(TYPE, "current")).thenReturn(setting);
-
-    String duplicate = portlet.duplicateSetting("current");
-
-    assertTrue(duplicate.startsWith("Untitled-" + STORAGE_ID + "-"));
-    verify(cmsService).saveSettingName(TYPE, duplicate, PAGE, 5L, 1L);
   }
 
   @Test
