@@ -254,7 +254,8 @@ export default {
       return `${eXo.env.portal.context}/s/${this.space.id}`;
     },
     canJoin() {
-      // isParentSpaceMember is absent when the space has no parent or the user is anonymous
+      // isParentSpaceMember is absent when the space has no parent, the user is anonymous
+      // or the entity is built for another user than the signed-in one
       return !this.space.isMember && this.space.isParentSpaceMember !== false;
     },
     publicSiteName() {

@@ -409,9 +409,9 @@ public class SpaceEntity extends BaseEntity {
   }
 
   /**
-   * @return whether the user is a member of the parent space, or
-   *         <code>null</code> when the space has no parent or the user is
-   *         anonymous
+   * @return whether the signed-in user is a member of the parent space, or
+   *         <code>null</code> when the space has no parent, the user is
+   *         anonymous or the entity is built for another user
    */
   public Boolean getIsParentSpaceMember() {
     return (Boolean) getProperty("isParentSpaceMember");
