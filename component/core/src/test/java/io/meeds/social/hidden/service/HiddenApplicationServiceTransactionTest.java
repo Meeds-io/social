@@ -22,6 +22,8 @@ import static io.meeds.social.hidden.service.HiddenApplicationServiceImpl.HIDDEN
 import static io.meeds.social.hidden.service.HiddenApplicationServiceImpl.HIDE_ALLOWED_SCOPE;
 import static org.junit.Assert.assertThrows;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.test.util.ReflectionTestUtils;
@@ -34,11 +36,15 @@ import org.exoplatform.commons.event.impl.EventManagerImpl;
 import org.exoplatform.component.test.ConfigurationUnit;
 import org.exoplatform.component.test.ConfiguredBy;
 import org.exoplatform.component.test.ContainerScope;
-import org.exoplatform.portal.config.UserPortalConfigService;
+import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.PersistentApplicationState;
+import org.exoplatform.portal.config.model.PortalConfig;
+import org.exoplatform.portal.config.model.TransientApplicationState;
 import org.exoplatform.portal.config.model.Page;
+import org.exoplatform.portal.mop.page.PageContext;
 import org.exoplatform.portal.mop.page.PageKey;
+import org.exoplatform.portal.mop.page.PageState;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.settings.jpa.JPASettingServiceImpl;
@@ -64,7 +70,7 @@ public class HiddenApplicationServiceTransactionTest extends AbstractCoreTest {
 
   private static final String TYPE         = "transactionTestApp";
 
-  private static final String WINDOW_PAGE  = "portal::meeds::test3";
+  private static final String SITE         = "hidingTransactionTest";
 
   private static final String PREFERENCE   = "settings";
 
@@ -91,10 +97,8 @@ public class HiddenApplicationServiceTransactionTest extends AbstractCoreTest {
     hiddenApplicationService = new HiddenApplicationServiceImpl();
     ReflectionTestUtils.setField(hiddenApplicationService, "settingService", databaseSettings);
     name = "window-" + UUID.randomUUID();
-    getService(UserPortalConfigService.class).start();
     layoutService = getService(LayoutService.class);
-    Page page = layoutService.getPage(PageKey.parse(WINDOW_PAGE));
-    window = new PersistentApplicationState(((Application) page.getChildren().get(0)).getStorageId());
+    window = new PersistentApplicationState(createWindow());
     writeWindow("before");
     restartTransaction();
   }
@@ -143,6 +147,24 @@ public class HiddenApplicationServiceTransactionTest extends AbstractCoreTest {
     }
     assertTrue(hiddenApplicationService.isHideAllowed(TYPE, name));
     assertEquals("on", readWindow());
+  }
+
+  /** A page of its own: the imported test pages are changed by other tests of the suite */
+  private String createWindow() {
+    if (layoutService.getPortalConfig(SITE) == null) {
+      PortalConfig site = new PortalConfig(PortalConfig.PORTAL_TYPE, SITE);
+      site.setAccessPermissions(new String[] { UserACL.EVERYONE });
+      layoutService.create(site);
+    }
+    String pageName = "page-" + UUID.randomUUID();
+    PageKey pageKey = new PageKey(PortalConfig.PORTAL_TYPE, SITE, pageName);
+    layoutService.save(new PageContext(pageKey, new PageState(pageName, null, false, null, List.of(UserACL.EVERYONE), null)));
+    Page page = layoutService.getPage(pageKey);
+    Application application = Application.createPortletApplication();
+    application.setState(new TransientApplicationState("social-portlet/BannerPortlet"));
+    page.setChildren(new ArrayList<>(List.of(application)));
+    layoutService.save(page);
+    return ((Application) layoutService.getPage(pageKey).getChildren().get(0)).getStorageId();
   }
 
   private void writeWindow(String value) {
