@@ -44,7 +44,8 @@ public class SpaceWebNotificationCleanupJob {
 
   private static final Log            LOG                       = ExoLogger.getLogger(SpaceWebNotificationCleanupJob.class);
 
-  private static final int            DAY_IN_MS                 = 24 * 3600 * 1000;
+  // A long: 25 days or more in milliseconds do not fit in an int
+  private static final long           DAY_IN_MS                 = 24L * 3600 * 1000;
 
   @Autowired
   private SpaceWebNotificationService spaceWebNotificationService;
