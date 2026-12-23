@@ -51,6 +51,7 @@
           v-if="cornersInput && corners === 'CUSTOM' && customCornersValue"
           :key="`corners-${version}`"
           :value="customCornersValue"
+          :max="maxRadius"
           class="mb-4"
           @refresh="updateCustomCorners" />
       </template>
@@ -97,20 +98,23 @@
           class="item-look-icon-size"
           @input="updateIconSize" />
       </setting-option>
-      <number-input
+      <setting-option
         v-if="iconSize === 'CUSTOM'"
-        :key="`iconSize-${version}`"
-        :value="look.iconSize"
-        :min="minIconSize"
-        :max="maxIconSize"
-        :step="1"
-        :icon-size="12"
-        :label="$t('itemLook.iconSize')"
-        :minus-title="$t('itemLook.decrease', {0: $t('itemLook.iconSize')})"
-        :plus-title="$t('itemLook.increase', {0: $t('itemLook.iconSize')})"
-        class="mt-n2 mb-4 ms-n2 justify-start"
-        editable
-        @input="setIconSize" />
+        :label="$t('itemLook.customIconSize')">
+        <number-input
+          :key="`iconSize-${version}`"
+          :value="look.iconSize"
+          :min="minIconSize"
+          :max="maxIconSize"
+          :step="1"
+          :icon-size="12"
+          :label="$t('itemLook.customIconSize')"
+          :minus-title="$t('itemLook.decrease', {0: $t('itemLook.customIconSize')})"
+          :plus-title="$t('itemLook.increase', {0: $t('itemLook.customIconSize')})"
+          class="me-n2"
+          editable
+          @input="setIconSize" />
+      </setting-option>
       <setting-option :label="$t('itemLook.names')">
         <setting-choice
           :label="$t('itemLook.names')"
@@ -202,6 +206,7 @@ export default {
     iconSizeChoices: ['OFF', ...Object.keys(ICON_SIZES), 'CUSTOM'],
     minIconSize: MIN_ICON_SIZE,
     maxIconSize: MAX_ICON_SIZE,
+    maxRadius: MAX_RADIUS,
     // Picked with the value of another choice, which it starts from
     customCorners: false,
     customIconSize: false,

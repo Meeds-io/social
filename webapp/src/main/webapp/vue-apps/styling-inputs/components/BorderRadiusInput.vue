@@ -49,6 +49,7 @@
         </v-list-item-content>
         <number-input
           v-model="radiusTopRight"
+          :max="max"
           :class="choice === 'different' && 'my-auto' || 'mb-auto ms-auto'"
           class="me-n3" />
       </v-list-item>
@@ -61,6 +62,7 @@
         </v-list-item-content>
         <number-input
           v-model="radiusTopLeft"
+          :max="max"
           class="my-auto me-n3" />
       </v-list-item>
       <v-list-item
@@ -72,6 +74,7 @@
         </v-list-item-content>
         <number-input
           v-model="radiusBottomRight"
+          :max="max"
           class="my-auto me-n3" />
       </v-list-item>
       <v-list-item
@@ -83,6 +86,7 @@
         </v-list-item-content>
         <number-input
           v-model="radiusBottomLeft"
+          :max="max"
           class="my-auto me-n3" />
       </v-list-item>
     </div>
@@ -98,6 +102,10 @@ export default {
     pageStyle: {
       type: Boolean,
       default: false,
+    },
+    max: {
+      type: Number,
+      default: 20,
     },
   },
   data: () => ({
