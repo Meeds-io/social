@@ -97,10 +97,18 @@ const WHITE = '#FFFFFF';
 const BLACK = '#000000';
 const MIN_ICON_CONTRAST = 3;
 
-// Read once: a theme change reloads the page
-let brandingIconColor = null;
-const skinIconColors = new WeakMap();
-const skinBackgroundColors = new WeakMap();
+// Read once per display mode: a switch between light and dark renders without a reload, and reading the observable
+// version makes the looks computed from these colors compute again
+const displayMode = window.Vue?.observable ? window.Vue.observable({version: 0}) : {version: 0};
+const colors = {version: -1};
+document.addEventListener('displayModeChanged', () => displayMode.version++);
+
+function getColors() {
+  if (colors.version !== displayMode.version) {
+    Object.assign(colors, {version: displayMode.version, brandingIconColor: null, icons: new WeakMap(), backgrounds: new WeakMap()});
+  }
+  return colors;
+}
 
 /**
  * @param {string} layout a layout
@@ -303,35 +311,38 @@ export function withAlpha(color) {
 
 // The icon color the branding gives to applications, or the skin's default one: the same in a page and in its drawers
 export function getBrandingIconColor() {
-  brandingIconColor = brandingIconColor || readColor(probe => {
+  const cache = getColors();
+  cache.brandingIconColor = cache.brandingIconColor || readColor(probe => {
     probe.className = 'icon-default-color';
     probe.style.setProperty('--allPagesBaseIconColor', 'var(--allPagesAppIconColor)');
   });
-  return brandingIconColor;
+  return cache.brandingIconColor;
 }
 
 // The color of the skin's icon-default-color class where an application is: its page and its own style may set it
 export function getSkinIconColor(appElement) {
   const container = appElement?.parentElement || document.body;
-  if (!skinIconColors.has(container)) {
-    skinIconColors.set(container, readColor(probe => probe.className = 'icon-default-color', container));
+  const icons = getColors().icons;
+  if (!icons.has(container)) {
+    icons.set(container, readColor(probe => probe.className = 'icon-default-color', container));
   }
-  return skinIconColors.get(container);
+  return icons.get(container);
 }
 
 // The color a translucent fill shows over: the first background behind the application, white when none is set
 export function getSkinBackgroundColor(appElement) {
   const container = appElement?.parentElement || document.body;
-  if (!skinBackgroundColors.has(container)) {
+  const backgrounds = getColors().backgrounds;
+  if (!backgrounds.has(container)) {
     let element = container;
     let color = null;
     while (element && !color) {
       color = toHexColor(window.getComputedStyle(element).backgroundColor, true);
       element = element.parentElement;
     }
-    skinBackgroundColors.set(container, color || WHITE);
+    backgrounds.set(container, color || WHITE);
   }
-  return skinBackgroundColors.get(container);
+  return backgrounds.get(container);
 }
 
 // null when the computed color can't be read: the page's own color then stays
