@@ -18,10 +18,18 @@
  */
 package org.exoplatform.social.core.jpa.storage;
 
+import org.exoplatform.commons.persistence.impl.EntityManagerService;
 import org.exoplatform.social.core.jpa.storage.dao.jpa.ProfileLabelDAO;
+import org.exoplatform.social.core.jpa.storage.entity.ProfileLabelEntity;
 import org.exoplatform.social.core.jpa.test.AbstractCoreTest;
 import org.exoplatform.social.core.model.ProfileLabel;
+import org.exoplatform.social.core.profilelabel.storage.CachedProfileLabelStorage;
 import org.exoplatform.social.core.profilelabel.storage.ProfileLabelStorage;
+import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
+import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
+import org.exoplatform.social.core.profileproperty.storage.ProfileSettingStorage;
+
+import jakarta.persistence.EntityManager;
 
 /**
  * Unit Tests for {@link ProfileLabelStorage}
@@ -84,6 +92,58 @@ public class ProfileLabelStorageTest extends AbstractCoreTest {
     assertEquals(5, profileLabelStorage.findLabelByObjectTypeAndObjectId(objectType, objectId).size());
 
   }
+
+  public void testLabelsAreTheValuesCommittedByAnotherSession() {
+    ProfileLabel profileLabel = profileLabelStorage.saveLabel(createLabel("former label", "fr"), true);
+    restartTransaction();
+    ProfileLabelDAO labelDAO = getService(ProfileLabelDAO.class);
+    assertEquals("former label", labelDAO.findLabelByObjectTypeAndObjectId(objectType, objectId).get(0).getLabel());
+
+    EntityManager otherSession = getService(EntityManagerService.class).getEntityManager()
+                                                                       .getEntityManagerFactory()
+                                                                       .createEntityManager();
+    try {
+      otherSession.getTransaction().begin();
+      otherSession.find(ProfileLabelEntity.class, profileLabel.getId()).setLabel("new label");
+      otherSession.getTransaction().commit();
+    } finally {
+      otherSession.close();
+    }
+
+    assertEquals("new label", labelDAO.findLabelByObjectTypeAndObjectId(objectType, objectId).get(0).getLabel());
+  }
+
+  public void testLabelsOfAPropertyAreRightAfterAnUpdate() {
+    assertTrue(profileLabelStorage instanceof CachedProfileLabelStorage);
+    ProfileSettingStorage profileSettingStorage = getService(ProfileSettingStorage.class);
+    ProfilePropertySetting setting = new ProfilePropertySetting();
+    setting.setPropertyName("labelledProperty");
+    setting.setPropertyType("text");
+    setting = profileSettingStorage.saveProfilePropertySetting(setting, true);
+    String propertyId = String.valueOf(setting.getId());
+    try {
+      ProfileLabel profileLabel = createLabel("former label", "fr");
+      profileLabel.setObjectType(ProfilePropertyService.LABELS_OBJECT_TYPE);
+      profileLabel.setObjectId(propertyId);
+      profileLabel = profileLabelStorage.saveLabel(profileLabel, true);
+      assertEquals("former label", findPropertyLabel(propertyId));
+
+      profileLabel.setLabel("new label");
+      profileLabelStorage.saveLabel(profileLabel, false);
+      assertEquals("new label", findPropertyLabel(propertyId));
+
+      profileLabelStorage.deleteLabel(profileLabel.getId());
+    } finally {
+      profileSettingStorage.deleteProfilePropertySetting(setting.getId());
+    }
+  }
+
+  private String findPropertyLabel(String propertyId) {
+    return profileLabelStorage.findLabelByObjectTypeAndObjectId(ProfilePropertyService.LABELS_OBJECT_TYPE, propertyId)
+                              .get(0)
+                              .getLabel();
+  }
+
   @Override
   protected void tearDown() throws Exception {
     deleteAllLabels();

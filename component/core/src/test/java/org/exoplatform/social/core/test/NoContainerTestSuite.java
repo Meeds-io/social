@@ -40,6 +40,7 @@ import io.meeds.social.upgrade.RemoveProfilePropertyUpgradePlugin;
 import io.meeds.social.space.plugin.SpaceGroupDecoratorPluginTest;
 import io.meeds.social.space.template.listener.SpaceTemplateMembershipListenerTest;
 import io.meeds.social.space.template.plugin.decorator.SpaceTemplateGroupDecoratorPluginTest;
+import org.exoplatform.social.core.profilelabel.CachedProfileLabelStorageTest;
 import org.exoplatform.social.core.space.spi.SpaceServiceMockTest;
 import io.meeds.social.core.profileproperty.service.ProfileFormFieldServiceTest;
 import io.meeds.social.core.profileproperty.service.ProfileFormFieldServiceWiringTest;
@@ -255,7 +256,8 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     WelcomeMessageSettingsTest.class,
     WelcomeMessageHiddenApplicationPluginTest.class,
     WindowKindServiceTest.class,
-    PageContentBlockUtilsTest.class
+    PageContentBlockUtilsTest.class,
+    CachedProfileLabelStorageTest.class
 })
 public class NoContainerTestSuite {
 
