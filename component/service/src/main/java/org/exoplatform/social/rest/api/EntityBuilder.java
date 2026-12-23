@@ -1080,6 +1080,11 @@ public class EntityBuilder {
       spaceEntity.setIsPending(spaceService.isPendingUser(space, userId));
       spaceEntity.setIsInvited(spaceService.isInvitedUser(space, userId));
       spaceEntity.setIsMember(spaceService.isMember(space, userId));
+      if (space.getParentSpaceId() != null
+          && space.getParentSpaceId() > 0
+          && StringUtils.equals(userId, getCurrentUserName())) {
+        spaceEntity.setIsParentSpaceMember(spaceService.isMember(String.valueOf(space.getParentSpaceId()), userId));
+      }
       spaceEntity.setCanEdit(canEdit);
       spaceEntity.setCanDelete(spaceService.canDeleteSpace(space, userId));
       spaceEntity.setCanManagePublicSite(spaceService.canManageSpacePublicSite(space, userId));
