@@ -40,9 +40,12 @@ import jakarta.persistence.Table;
 )
 @NamedQuery(
   name = "SocProfileLabelEntity.findLabelByObjectTypeAndObjectId",
-  query = "SELECT c FROM SocProfileLabelEntity c"
-      + " WHERE objectType = :objectType"
-      + " AND objectId = :objectId"
+  // Selects values: an entity already held by the persistence context would be
+  // returned as it was first read
+  query = "SELECT new org.exoplatform.social.core.model.ProfileLabel(c.id, c.objectId, c.objectType, c.label, c.language)"
+      + " FROM SocProfileLabelEntity c"
+      + " WHERE c.objectType = :objectType"
+      + " AND c.objectId = :objectId"
       // ORDER BY for pagiination
 )
 

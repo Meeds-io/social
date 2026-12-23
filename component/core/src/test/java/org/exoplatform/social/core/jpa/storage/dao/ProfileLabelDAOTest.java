@@ -23,6 +23,7 @@ import java.util.List;
 import org.exoplatform.social.core.jpa.storage.dao.jpa.ProfileLabelDAO;
 import org.exoplatform.social.core.jpa.storage.entity.ProfileLabelEntity;
 import org.exoplatform.social.core.jpa.test.BaseCoreTest;
+import org.exoplatform.social.core.model.ProfileLabel;
 
 public class ProfileLabelDAOTest extends BaseCoreTest {
   private ProfileLabelDAO labelDAO;
@@ -70,7 +71,7 @@ public class ProfileLabelDAOTest extends BaseCoreTest {
     assertNotNull(result);
     assertEquals(result.getId(), profileLabelEntityFr.getId());
 
-    List<ProfileLabelEntity> results = labelDAO.findLabelByObjectTypeAndObjectId(objectType, objectId);
+    List<ProfileLabel> results = labelDAO.findLabelByObjectTypeAndObjectId(objectType, objectId);
     assertNotNull(results);
     assertEquals(3, results.size());
   }
@@ -90,7 +91,7 @@ public class ProfileLabelDAOTest extends BaseCoreTest {
 
     restartTransaction();
 
-    List<ProfileLabelEntity> results = labelDAO.findLabelByObjectTypeAndObjectId(objectType, objectId);
+    List<ProfileLabel> results = labelDAO.findLabelByObjectTypeAndObjectId(objectType, objectId);
     assertNotNull(results);
     assertEquals(2, results.size());
   }
