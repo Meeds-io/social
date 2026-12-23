@@ -27,6 +27,10 @@ import org.jsoup.Jsoup;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import io.meeds.social.html.model.HtmlTransformerContext;
+import org.exoplatform.social.core.space.spi.SpaceService;
+import org.exoplatform.social.core.space.model.Space;
+import org.exoplatform.social.core.activity.model.ActivityStream;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.core.activity.filter.ActivitySearchFilter;
@@ -37,6 +41,7 @@ import org.exoplatform.social.core.manager.ActivityManager;
 import org.exoplatform.social.core.manager.IdentityManager;
 
 import io.meeds.social.cms.model.ContentLinkExtension;
+import io.meeds.social.cms.model.ContentLinkReaders;
 import io.meeds.social.cms.model.ContentLinkSearchResult;
 import io.meeds.social.cms.plugin.ContentLinkPlugin;
 import io.meeds.social.cms.service.ContentLinkPluginService;
@@ -76,6 +81,9 @@ public class ActivityContentLinkPlugin implements ContentLinkPlugin {
   private ActivityManager                   activityManager;
 
   @Autowired
+  private SpaceService                      spaceService;
+
+  @Autowired
   private ActivitySearchConnector           activitySearchConnector;
 
   @PostConstruct
@@ -101,6 +109,27 @@ public class ActivityContentLinkPlugin implements ContentLinkPlugin {
                   .map(searchResult -> toContentLink(searchResult, identity))
                   .filter(Objects::nonNull)
                   .toList();
+  }
+
+  /**
+   * The members of its space, for a post of a space's stream whose access no
+   * type decides. Its title is its text, every content it links shown as
+   * restricted, whoever the thread runs as.
+   */
+  @Override
+  public ContentLinkReaders getReaders(String objectId, Locale locale) {
+    ExoSocialActivity activity = activityManager.getActivity(objectId);
+    if (activity == null || activity.isComment() || activityManager.isActivityViewDecidedByType(activity)) {
+      return ContentLinkReaders.UNKNOWN;
+    }
+    ActivityStream stream = activity.getActivityStream();
+    Space space = stream != null && ActivityStream.Type.SPACE.equals(stream.getType()) ? spaceService.getSpaceByPrettyName(stream.getPrettyId()) : null;
+    if (space == null) {
+      return ContentLinkReaders.UNKNOWN;
+    }
+    String content = HtmlUtils.transform(activityManager.getActivityTitle(activity), new HtmlTransformerContext(true, locale));
+    return ContentLinkReaders.ofGroup(space.getGroupId(),
+                                      content == null ? "" : StringUtils.abbreviate(Jsoup.parse(content).text(), MAX_TITLE_LENGTH));
   }
 
   @Override

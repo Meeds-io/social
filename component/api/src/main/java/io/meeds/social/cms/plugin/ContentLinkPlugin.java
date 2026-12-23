@@ -26,6 +26,7 @@ import org.exoplatform.services.security.Identity;
 
 import io.meeds.social.cms.model.ContentLink;
 import io.meeds.social.cms.model.ContentLinkExtension;
+import io.meeds.social.cms.model.ContentLinkReaders;
 import io.meeds.social.cms.model.ContentLinkSearchResult;
 
 public interface ContentLinkPlugin {
@@ -58,6 +59,20 @@ public interface ContentLinkPlugin {
    * @return corresponding {@link ContentLink} if found, else null
    */
   String getContentTitle(String objectId, Locale locale);
+
+  /**
+   * Who may open a content and the title to show them, in one answer built for
+   * no particular reader: neither the user nor the locale of the thread it runs
+   * on has a part in it.
+   *
+   * @param objectId Object identifier
+   * @param locale the language of the title
+   * @return {@link ContentLinkReaders}, unknown by default and for a missing
+   *         content: nobody is then told anything of it
+   */
+  default ContentLinkReaders getReaders(String objectId, Locale locale) {
+    return ContentLinkReaders.UNKNOWN;
+  }
 
   /**
    * @param keyword Keyword Determines whether the given keyword represents an
