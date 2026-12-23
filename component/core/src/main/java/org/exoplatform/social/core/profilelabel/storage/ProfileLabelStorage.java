@@ -38,8 +38,7 @@ public class ProfileLabelStorage {
   }
 
   public List<ProfileLabel> findLabelByObjectTypeAndObjectId(String objectType, String objectId) {
-    List<ProfileLabelEntity> labelEntities = labelDAO.findLabelByObjectTypeAndObjectId(objectType, objectId);
-    return labelEntities.stream().map(this::convertFromEntity).toList();
+    return labelDAO.findLabelByObjectTypeAndObjectId(objectType, objectId);
   }
 
   public ProfileLabel saveLabel(ProfileLabel profileLabel, boolean isNew) {
