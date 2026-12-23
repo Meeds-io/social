@@ -179,8 +179,8 @@
     </createIndex>
   </changeSet>
 
-  <!-- MySQL and HSQLDB index a foreign key by themselves, PostgreSQL and Oracle don't -->
-  <changeSet author="metadata" id="1.0.0-exo-98212-01" dbms="postgresql,oracle">
+  <!-- MySQL and HSQLDB index a foreign key by themselves, PostgreSQL doesn't -->
+  <changeSet author="metadata" id="1.0.0-exo-98212-01" dbms="postgresql">
     <preConditions onFail="MARK_RAN">
       <not>
         <indexExists tableName="SOC_METADATA_ITEMS_PROPERTIES" columnNames="METADATA_ITEM_ID" />
@@ -191,7 +191,7 @@
     </createIndex>
   </changeSet>
 
-  <changeSet author="metadata" id="1.0.0-exo-98212-02" dbms="postgresql,oracle">
+  <changeSet author="metadata" id="1.0.0-exo-98212-02" dbms="postgresql">
     <preConditions onFail="MARK_RAN">
       <not>
         <indexExists tableName="SOC_METADATA_PROPERTIES" columnNames="METADATA_ID" />
