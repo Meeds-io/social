@@ -46,8 +46,9 @@
             class="item-look-corners"
             @input="updateCorners" />
         </setting-option>
-        <item-look-corners-input
-          v-if="corners === 'CUSTOM' && customCornersValue"
+        <component
+          :is="cornersInput"
+          v-if="cornersInput && corners === 'CUSTOM' && customCornersValue"
           :key="`corners-${version}`"
           :value="customCornersValue"
           class="mb-4"
@@ -160,16 +161,8 @@
 <script>
 import {CORNERS, HOVER_EFFECTS, ICON_SIZES, MAX_ICON_SIZE, MAX_RADIUS, MIN_ICON_SIZE, STYLES, SUGGESTED_SWATCHES, getCorners, getItemColor, getSkinIconColor, isCircle, isNameBelow, withAlpha} from '../js/ItemLook.js';
 
-// The radius input of the styling inputs, which only editors need: its module loads when custom corners are picked
-const stylingRadiusInput = () => new Promise((resolve, reject) => window.require(['SHARED/stylingInputs'], () => {
-  window.stylingInputsI18n.finally(() => resolve(Vue.options.components['styling-border-radius-input']));
-}, reject));
-
 // The choices of a look, as ItemLook.js defines it: emits update with the values to change
 export default {
-  components: {
-    'item-look-corners-input': stylingRadiusInput,
-  },
   props: {
     look: {
       type: Object,
@@ -214,6 +207,8 @@ export default {
     customIconSize: false,
     // The corners as the radius input edits them
     customCornersValue: null,
+    // The radius input of the styling inputs, which only editors need: its module loads when custom corners are picked
+    cornersInput: null,
   }),
   computed: {
     cards() {
@@ -292,12 +287,26 @@ export default {
     },
     corners: {
       immediate: true,
-      handler() {
+      handler(corners) {
         this.setCustomCornersValue();
+        if (corners === 'CUSTOM') {
+          this.loadCornersInput();
+        }
       },
     },
   },
   methods: {
+    loadCornersInput() {
+      if (this.cornersInput) {
+        return;
+      }
+      window.require(['SHARED/stylingInputs'], () => {
+        window.stylingInputsI18n.finally(() => this.cornersInput = Vue.options.components['styling-border-radius-input']);
+      }, () => {
+        // RequireJS keeps a failed load: without this, custom corners would stay out of reach until a reload
+        window.require.undef?.('SHARED/stylingInputs');
+      });
+    },
     toOptions(setting, values) {
       return values.map(value => ({value, label: this.$t(`itemLook.${setting}.${value}`)}));
     },
