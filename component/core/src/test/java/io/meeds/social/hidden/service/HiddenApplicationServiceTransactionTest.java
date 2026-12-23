@@ -30,8 +30,17 @@ import org.exoplatform.commons.api.event.EventManager;
 import org.exoplatform.commons.api.persistence.DataInitializer;
 import org.exoplatform.commons.api.settings.SettingValue;
 import org.exoplatform.commons.api.settings.data.Context;
-import org.exoplatform.commons.api.settings.data.Scope;
 import org.exoplatform.commons.event.impl.EventManagerImpl;
+import org.exoplatform.component.test.ConfigurationUnit;
+import org.exoplatform.component.test.ConfiguredBy;
+import org.exoplatform.component.test.ContainerScope;
+import org.exoplatform.portal.config.UserPortalConfigService;
+import org.exoplatform.portal.config.model.Application;
+import org.exoplatform.portal.config.model.PersistentApplicationState;
+import org.exoplatform.portal.config.model.Page;
+import org.exoplatform.portal.mop.page.PageKey;
+import org.exoplatform.portal.mop.service.LayoutService;
+import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.settings.jpa.JPASettingServiceImpl;
 import org.exoplatform.settings.jpa.dao.SettingContextDAO;
 import org.exoplatform.settings.jpa.dao.SettingScopeDAO;
@@ -40,13 +49,24 @@ import org.exoplatform.social.core.jpa.test.AbstractCoreTest;
 
 /**
  * Allow hiding and the window's settings are saved in one transaction, on the
- * real database: a window write that fails rolls the option back
+ * real database: a window written through the layout service and a write that
+ * fails roll back together. The three saves of the option share this path.
  */
+@ConfiguredBy({
+  @ConfigurationUnit(scope = ContainerScope.ROOT, path = "conf/configuration.xml"),
+  @ConfigurationUnit(scope = ContainerScope.ROOT, path = "conf/exo.social.component.core-local-root-configuration.xml"),
+  @ConfigurationUnit(scope = ContainerScope.PORTAL, path = "conf/portal/configuration.xml"),
+  @ConfigurationUnit(scope = ContainerScope.PORTAL, path = "conf/exo.social.component.core-local-configuration.xml"),
+  @ConfigurationUnit(scope = ContainerScope.PORTAL, path = "conf/social.component.core-local-portal-configuration.xml"),
+  @ConfigurationUnit(scope = ContainerScope.PORTAL, path = "conf/exo.portal.component.portal-configuration-local.xml"),
+})
 public class HiddenApplicationServiceTransactionTest extends AbstractCoreTest {
 
   private static final String TYPE         = "transactionTestApp";
 
-  private static final Scope  WINDOW_SCOPE = Scope.APPLICATION.id("TransactionTestWindow");
+  private static final String WINDOW_PAGE  = "portal::meeds::test3";
+
+  private static final String PREFERENCE   = "settings";
 
   private static final String USER         = "john";
 
@@ -55,6 +75,10 @@ public class HiddenApplicationServiceTransactionTest extends AbstractCoreTest {
   private HiddenApplicationServiceImpl hiddenApplicationService;
 
   private String               name;
+
+  private LayoutService        layoutService;
+
+  private PersistentApplicationState window;
 
   @Override
   protected void setUp() throws Exception {
@@ -67,6 +91,12 @@ public class HiddenApplicationServiceTransactionTest extends AbstractCoreTest {
     hiddenApplicationService = new HiddenApplicationServiceImpl();
     ReflectionTestUtils.setField(hiddenApplicationService, "settingService", databaseSettings);
     name = "window-" + UUID.randomUUID();
+    getService(UserPortalConfigService.class).start();
+    layoutService = getService(LayoutService.class);
+    Page page = layoutService.getPage(PageKey.parse(WINDOW_PAGE));
+    window = new PersistentApplicationState(((Application) page.getChildren().get(0)).getStorageId());
+    writeWindow("before");
+    restartTransaction();
   }
 
   public void testAWindowWriteThatFailsRollsBackTheOptionTurnedOn() {
@@ -82,7 +112,7 @@ public class HiddenApplicationServiceTransactionTest extends AbstractCoreTest {
       begin();
     }
     assertFalse(hiddenApplicationService.isHideAllowed(TYPE, name));
-    assertNull(databaseSettings.get(Context.GLOBAL, WINDOW_SCOPE, name));
+    assertEquals("before", readWindow());
   }
 
   public void testAWindowWriteThatFailsKeepsTheOptionAndTheChoicesATurnOffCleared() {
@@ -93,6 +123,7 @@ public class HiddenApplicationServiceTransactionTest extends AbstractCoreTest {
     try {
       assertThrows(IllegalStateException.class,
                    () -> hiddenApplicationService.setHideAllowed(TYPE, name, false, () -> {
+                     writeWindow("off");
                      throw new IllegalStateException("window write refused");
                    }));
     } finally {
@@ -100,6 +131,7 @@ public class HiddenApplicationServiceTransactionTest extends AbstractCoreTest {
     }
     assertTrue(hiddenApplicationService.isHideAllowed(TYPE, name));
     assertTrue(hiddenApplicationService.isHidden(TYPE, name, USER));
+    assertEquals("before", readWindow());
   }
 
   public void testTheOptionAndTheWindowWriteCommitTogether() {
@@ -110,11 +142,21 @@ public class HiddenApplicationServiceTransactionTest extends AbstractCoreTest {
       begin();
     }
     assertTrue(hiddenApplicationService.isHideAllowed(TYPE, name));
-    assertNotNull(databaseSettings.get(Context.GLOBAL, WINDOW_SCOPE, name));
+    assertEquals("on", readWindow());
   }
 
   private void writeWindow(String value) {
-    databaseSettings.set(Context.GLOBAL, WINDOW_SCOPE, name, SettingValue.create(value));
+    Portlet preferences = layoutService.load(window);
+    if (preferences == null) {
+      preferences = new Portlet();
+    }
+    preferences.setValue(PREFERENCE, value);
+    layoutService.save(window, preferences);
+  }
+
+  private String readWindow() {
+    Portlet preferences = layoutService.load(window);
+    return preferences == null ? null : preferences.getValue(PREFERENCE);
   }
 
 }
