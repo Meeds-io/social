@@ -54,6 +54,7 @@ import org.exoplatform.social.core.service.LinkProvider;
 import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
+import org.exoplatform.social.rest.api.EntityBuilder;
 import org.exoplatform.social.rest.entity.CollectionEntity;
 import org.exoplatform.social.rest.entity.DataEntity;
 import org.exoplatform.social.rest.entity.ProfileEntity;
@@ -779,6 +780,35 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
     assertNull(spaceService.getSpaceById(subSpace.getId()).getParentSpaceId());
   }
 
+  public void testGetSpacesReturnsParentSpaceMembership() throws Exception {
+    Space parentSpace = getSpaceInstance(22, "root");
+    Space subSpace = getSpaceInstance(23, "root");
+    subSpace.setParentSpaceId(parentSpace.getSpaceId());
+    subSpace = spaceService.updateSpace(subSpace);
+    spaceService.addMember(parentSpace, "john");
+    restartTransaction();
+
+    try {
+      startSessionAs("john");
+      assertEquals(Boolean.TRUE, getListedSpace(subSpace.getId()).get("isParentSpaceMember"));
+      assertEquals(Boolean.FALSE, getListedSpace(subSpace.getId()).get("isMember"));
+
+      startSessionAs("demo");
+      assertEquals(Boolean.FALSE, getListedSpace(subSpace.getId()).get("isParentSpaceMember"));
+      assertFalse(getListedSpace(parentSpace.getId()).containsKey("isParentSpaceMember"));
+
+      // the property is set for the signed-in user only
+      assertEquals(Boolean.FALSE, EntityBuilder.buildEntityFromSpace(subSpace, "demo", "/v1/social/spaces", null).getIsParentSpaceMember());
+      assertNull(EntityBuilder.buildEntityFromSpace(subSpace, "john", "/v1/social/spaces", null).getIsParentSpaceMember());
+    } finally {
+      // a parent space can't be deleted by the tests cleanup while a subspace references it
+      subSpace = spaceService.getSpaceById(subSpace.getId());
+      subSpace.setParentSpaceId(null);
+      spaceService.updateSpace(subSpace);
+      restartTransaction();
+    }
+  }
+
   public void testUpdateSpaceByManagerKeepsExtendedProperties() throws Exception {
     Space space = createSpaceWithAdministrationProperties(30, "mary");
 
@@ -969,6 +999,16 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
     spaceService.updateSpace(space);
     restartTransaction();
     return spaceService.getSpaceById(space.getId());
+  }
+
+  private DataEntity getListedSpace(String spaceId) throws Exception {
+    ContainerResponse response = service("GET", getURLResource("spaces?limit=50&offset=0"), "", null, null);
+    assertEquals(200, response.getStatus());
+    return ((CollectionEntity) response.getEntity()).getEntities()
+                                                    .stream()
+                                                    .filter(space -> spaceId.equals(space.get("id")))
+                                                    .findFirst()
+                                                    .orElseThrow();
   }
 
   private Space getSpaceInstance(int number, String creator) throws Exception {
