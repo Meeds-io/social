@@ -148,6 +148,22 @@ public class ActivityRestAttachmentRefusalTest extends AbstractResourceTest {
     assertCheckFailed(share(checkFailure()));
   }
 
+  /**
+   * Unhiding cannot be refused, the stored version carrying the same
+   * documents, but a failed check answers as on the other paths. Mutant: the
+   * unhide's catch removed
+   */
+  public void testAnUnhideWhoseDocumentsCannotBeCheckedFails() throws Exception {
+    ExoSocialActivity activity = new ExoSocialActivityImpl();
+    activity.setId(ACTIVITY_ID);
+    activity.isHidden(true);
+    when(activityManager.getActivity(ACTIVITY_ID)).thenReturn(activity);
+    when(activityManager.isActivityEditable(any(), any())).thenReturn(true);
+    doThrow(checkFailure()).when(activityManager).updateActivity(any(ExoSocialActivity.class), eq(true));
+
+    assertCheckFailed(getResponse("PUT", getURLResource("activities/" + ACTIVITY_ID + "/unhide"), ""));
+  }
+
   private ContainerResponse postInASpace(String spaceName, RuntimeException failure) throws Exception {
     Space space = new Space();
     space.setDisplayName(spaceName);

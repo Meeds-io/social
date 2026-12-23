@@ -854,7 +854,11 @@ public class ActivityRest implements ResourceContainer {
       return Response.status(Response.Status.BAD_REQUEST).entity("activity.scheduledActivityCannotBeUnhidden").build();
     }
     activity.isHidden(false);
-    activityManager.updateActivity(activity, true);
+    try {
+      activityManager.updateActivity(activity, true);
+    } catch (ActivityDocumentsCheckFailedException e) {
+      return documentsCheckFailed(e);
+    }
     return Response.noContent().build();
   }
 
