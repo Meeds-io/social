@@ -27,6 +27,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -188,6 +189,57 @@ public class AttachmentRestTest {
 
       assertEquals(400, response.getStatus());
       assertEquals("attachment.image.invalidFrameSize", response.getEntity());
+    }
+  }
+
+  /**
+   * The object's attachment plugin decides a deletion as it decides a save:
+   * an administrator, whom the endpoint admits, deletes no attachment of an
+   * object the plugin lets them write nothing of
+   */
+  @Test
+  public void testDeleteAttachmentIsRefusedWhereTheObjectsPluginRefusesTheWrite() throws Exception {
+    Identity identity = ConversationState.getCurrent().getIdentity();
+    when(attachmentService.getAttachment(OBJECT_TYPE, OBJECT_ID, "5")).thenReturn(new ObjectAttachmentDetail());
+    doThrow(new IllegalAccessException("refused")).when(attachmentService).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5", identity);
+    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
+      restUtils.when(RestUtils::getCurrentUserAclIdentity).thenReturn(identity);
+
+      Response response = attachmentRest.deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
+
+      assertEquals(403, response.getStatus());
+      verify(attachmentService, never()).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
+    }
+  }
+
+  @Test
+  public void testDeleteAttachmentDeletesWhereTheObjectsPluginAdmitsTheWrite() throws Exception {
+    Identity identity = ConversationState.getCurrent().getIdentity();
+    when(attachmentService.getAttachment(OBJECT_TYPE, OBJECT_ID, "5")).thenReturn(new ObjectAttachmentDetail());
+    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
+      restUtils.when(RestUtils::getCurrentUserAclIdentity).thenReturn(identity);
+
+      Response response = attachmentRest.deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
+
+      assertEquals(204, response.getStatus());
+      // The deletion the user's rights decide, never the unchecked one
+      verify(attachmentService).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5", identity);
+      verify(attachmentService, never()).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
+    }
+  }
+
+  @Test
+  public void testDeleteAttachmentOfAnObjectThatIsGoneOrOfNoAttachmentDeletesNothing() throws Exception {
+    Identity identity = ConversationState.getCurrent().getIdentity();
+    try (MockedStatic<RestUtils> restUtils = mockStatic(RestUtils.class)) {
+      restUtils.when(RestUtils::getCurrentUserAclIdentity).thenReturn(identity);
+
+      assertEquals(404, attachmentRest.deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5").getStatus());
+
+      when(attachmentService.getAttachment(OBJECT_TYPE, OBJECT_ID, "5")).thenReturn(new ObjectAttachmentDetail());
+      doThrow(new ObjectNotFoundException("gone")).when(attachmentService).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5", identity);
+      assertEquals(404, attachmentRest.deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5").getStatus());
+      verify(attachmentService, never()).deleteAttachment(OBJECT_TYPE, OBJECT_ID, "5");
     }
   }
 
