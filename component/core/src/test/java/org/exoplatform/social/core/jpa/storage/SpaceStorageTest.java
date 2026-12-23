@@ -54,7 +54,12 @@ import org.exoplatform.web.security.security.RemindPasswordTokenService;
 import org.exoplatform.social.core.storage.api.IdentityStorage;
 import org.exoplatform.social.core.storage.cache.CachedSpaceStorage;
 import org.exoplatform.social.core.storage.cache.SocialStorageCacheService;
+import org.exoplatform.social.core.storage.cache.model.data.IntegerData;
+import org.exoplatform.social.core.storage.cache.model.data.ListActivitiesData;
 import org.exoplatform.social.core.storage.cache.model.data.ListSpacesData;
+import org.exoplatform.social.core.storage.cache.model.key.ActivityListKey;
+import org.exoplatform.social.core.storage.cache.model.key.ActivityType;
+import org.exoplatform.social.core.storage.cache.model.key.ListActivitiesKey;
 import org.exoplatform.social.core.storage.cache.model.key.ListSpacesKey;
 import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKey;
 
@@ -1132,6 +1137,29 @@ public class SpaceStorageTest extends AbstractCoreTest {
     spaceStorage.saveSpace(space, true);
     persist();
     spaceStorage.deleteSpace(space.getId());
+  }
+
+  /**
+   * The deletion of a space clears neither the activity list cache nor the
+   * activity count cache, which hold no entry of the platform
+   */
+  public void testDeleteSpaceClearsNoActivityListCache() {
+    Space space = this.getSpaceInstance(1);
+    spaceStorage.saveSpace(space, true);
+    persist();
+    ActivityListKey key = new ActivityListKey("1", ActivityType.SPACE);
+    ListActivitiesKey listKey = new ListActivitiesKey(key, 0, 10);
+    cacheService.getActivitiesCountCache().putLocal(key, new IntegerData(1));
+    cacheService.getActivitiesCache().putLocal(listKey, new ListActivitiesData(Collections.emptyList()));
+    try {
+      spaceStorage.deleteSpace(space.getId());
+
+      assertNotNull(cacheService.getActivitiesCountCache().get(key));
+      assertNotNull(cacheService.getActivitiesCache().get(listKey));
+    } finally {
+      cacheService.getActivitiesCountCache().clearCache();
+      cacheService.getActivitiesCache().clearCache();
+    }
   }
 
   /**

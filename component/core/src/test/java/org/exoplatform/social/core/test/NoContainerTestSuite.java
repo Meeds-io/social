@@ -67,6 +67,7 @@ import org.exoplatform.social.core.relationship.RelationshipTest;
 import org.exoplatform.social.core.service.GettingStartedServiceTest;
 import org.exoplatform.social.core.storage.StorageUtilsTest;
 import org.exoplatform.social.core.metadata.storage.MetadataStorageCacheTest;
+import org.exoplatform.social.core.storage.cache.CachedActivityStorageClusterTest;
 import org.exoplatform.social.core.storage.cache.CachedActivityStorageTest;
 
 import io.meeds.social.activity.plugin.ActivityAclPluginTest;
@@ -166,6 +167,7 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     RelationshipTest.class,
     StorageUtilsTest.class,
     CachedActivityStorageTest.class,
+    CachedActivityStorageClusterTest.class,
     ActivityIteratorTest.class,
     IdentityResultTest.class,
     SocialUserSearchServiceImplTest.class,

@@ -31,8 +31,6 @@ import java.util.SortedSet;
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.cache.future.FutureExoCache;
-import org.exoplatform.services.cache.CacheListener;
-import org.exoplatform.services.cache.CacheListenerContext;
 import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
@@ -70,10 +68,8 @@ public class CachedActivityStorage implements ActivityStorage {
    * tests with &&, so two distinct keys of the same type are never equal and an
    * entry keyed by it is never read back. Correcting equals alone is not enough:
    * equals and hashCode cover different fields, the key holds a filter the
-   * storage mutates, and hiding, pinning, unpinning, updating or sharing an
-   * activity clears these caches only when that activity is in the activity
-   * cache. Both caches are only cleared here, as other storages sharing them
-   * also do.
+   * storage mutates, and no activity write invalidates these caches. The
+   * platform neither fills nor clears them.
    */
   private final ExoCache<ActivityListKey, IntegerData>                                                   exoActivitiesCountCache;
 
@@ -83,6 +79,10 @@ public class CachedActivityStorage implements ActivityStorage {
 
   private ActivityStorage                                                                                 storage;
 
+  /**
+   * Empties the activity list and count caches on the whole cluster. The
+   * platform does not call it, since no list or count is kept there.
+   */
   public void clearCache() {
 
     try {
@@ -102,8 +102,6 @@ public class CachedActivityStorage implements ActivityStorage {
       LOG.error(e);
     }
 
-    clearCache();
-
   }
 
   /**
@@ -117,8 +115,6 @@ public class CachedActivityStorage implements ActivityStorage {
     } catch (Exception e) {
       LOG.error(e);
     }
-
-    clearCache();
   }
 
   /**
@@ -130,7 +126,6 @@ public class CachedActivityStorage implements ActivityStorage {
   public void clearActivityCached(String activityId) {
     ActivityKey key = new ActivityKey(activityId);
     exoActivityCache.remove(key);
-    clearCache();
   }
 
   /**
@@ -183,9 +178,6 @@ public class CachedActivityStorage implements ActivityStorage {
     this.exoActivitiesCountCache = cacheService.getActivitiesCountCache();
     this.exoActivitiesCache = cacheService.getActivitiesCache();
 
-    this.exoActivityCache.addCacheListener(new CacheActivityListener());
-
-    //
     this.activityCache = CacheType.ACTIVITY.createFutureCache(exoActivityCache);
 
   }
@@ -273,7 +265,6 @@ public class CachedActivityStorage implements ActivityStorage {
     exoActivityCache.put(new ActivityKey(comment.getId()), new ActivityData(getActivity(comment.getId())));
     ActivityKey activityKey = new ActivityKey(activity.getId());
     exoActivityCache.remove(activityKey);
-    clearCache();
   }
 
   /**
@@ -287,7 +278,6 @@ public class CachedActivityStorage implements ActivityStorage {
     //
     ActivityKey key = new ActivityKey(a.getId());
     exoActivityCache.remove(key);
-    clearCache();
 
     //
     return getActivity(a.getId());
@@ -308,7 +298,6 @@ public class CachedActivityStorage implements ActivityStorage {
     if (a != null) {
       ActivityKey key = new ActivityKey(a.getId());
       exoActivityCache.remove(key);
-      clearCache();
     }
     return a;
   }
@@ -945,43 +934,6 @@ public class CachedActivityStorage implements ActivityStorage {
   @Override
   public List<ExoSocialActivity> getAllActivities(int index, int limit) {
     return storage.getAllActivities(index, limit);
-  }
-
-  /**
-   * Cache activity listener to clean related local cache onPut an remove
-   * operation
-   */
-  private class CacheActivityListener implements CacheListener<ActivityKey, ActivityData> {
-
-    @Override
-    public void onExpire(CacheListenerContext context, ActivityKey key, ActivityData obj) throws Exception {
-
-    }
-
-    @Override
-    public void onRemove(CacheListenerContext context, ActivityKey key, ActivityData obj) throws Exception {
-      clearCache();
-    }
-
-    @Override
-    public void onPut(CacheListenerContext context, ActivityKey key, ActivityData obj) throws Exception {
-      clearCache();
-    }
-
-    @Override
-    public void onPutLocal(CacheListenerContext context, ActivityKey key, ActivityData obj) throws Exception {
-      // nothing
-    }
-
-    @Override
-    public void onGet(CacheListenerContext context, ActivityKey key, ActivityData obj) throws Exception {
-
-    }
-
-    @Override
-    public void onClearCache(CacheListenerContext context) throws Exception {
-
-    }
   }
 
   /**
