@@ -20,6 +20,7 @@ package io.meeds.social.cms.service;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -34,6 +35,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.security.Identity;
+import org.exoplatform.social.metadata.MetadataService;
+import org.exoplatform.social.metadata.model.MetadataKey;
 
 import io.meeds.portal.permlink.model.PermanentLinkObject;
 import io.meeds.portal.permlink.plugin.PermanentLinkPlugin;
@@ -84,6 +87,9 @@ public class ContentLinkServiceTest extends AbstractSpringConfigurationTest {
 
   @Autowired
   private UserACL                           userAcl;
+
+  @Autowired
+  private MetadataService                   metadataService;
 
   private ContentLinkPlugin                 contentLinkPlugin;
 
@@ -182,6 +188,22 @@ public class ContentLinkServiceTest extends AbstractSpringConfigurationTest {
 
     this.hasLinkPermission = true;
     contentLinkService.saveLinks(new ContentObject(CONTENT_TYPE, CONTENT_ID1), links, TEST_USER);
+  }
+
+  @Test
+  public void testAContentWithoutLinksGetsNoMetadata() {
+    ContentObject content = new ContentObject(CONTENT_TYPE, "contentWithoutLinks");
+    MetadataKey metadataKey = new MetadataKey("contentLink", CONTENT_TYPE + ":contentWithoutLinks", 0);
+
+    contentLinkService.saveLinks(content, Collections.emptyList());
+    assertNull(metadataService.getMetadataByKey(metadataKey));
+
+    contentLinkService.saveLinks(content, Collections.singletonList(new ContentObjectIdentifier(LINK_OBJECT_TYPE, LINK_OBJECT_ID)));
+    assertNotNull(metadataService.getMetadataByKey(metadataKey));
+    assertEquals(1, contentLinkService.getLinkIdentifiers(content).size());
+
+    contentLinkService.saveLinks(content, Collections.emptyList());
+    assertTrue(contentLinkService.getLinkIdentifiers(content).isEmpty());
   }
 
   @Test
