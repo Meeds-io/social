@@ -29,6 +29,8 @@
     :no-external-overlay="docked || standaloneShell || stuckElsewhere"
     :autofocus="autofocus && !docked && !standaloneShell"
     :hide-close="docked || standaloneShell"
+    :is-branding-layout="isBrandingLayout && !embedded"
+    :class="embedded && 'transparent application-body layout-embedded-drawer'"
     @opened="onStandaloneOpened"
     @closed="onStandaloneClosed"
     @expand-updated="expandState = $event">
@@ -184,6 +186,10 @@ export default {
       type: Boolean,
       default: false,
     },
+    isBrandingLayout: {
+      type: Boolean,
+      default: true,
+    },
     autofocus: {
       type: Boolean,
       default: true,
@@ -217,6 +223,10 @@ export default {
     },
     standaloneShell() {
       return (this.standalone || !!this.standaloneContainer) && !this.noDock;
+    },
+    // shown in an application window of a page (the Application Viewer): the window's layout styles paint it
+    embedded() {
+      return this.standaloneShell && !!this.standaloneContainer;
     },
     docked() {
       return !this.noDock && !!this.stuckSide && this.stuckAllowed && !this.standaloneContainer;
