@@ -169,6 +169,11 @@
   </component>
 
   <component>
+    <key>io.meeds.social.cms.service.WindowKindService</key>
+    <type>io.meeds.social.cms.service.WindowKindServiceImpl</type>
+  </component>
+
+  <component>
     <key>io.meeds.social.translation.service.TranslationService</key>
     <type>io.meeds.social.translation.service.TranslationServiceImpl</type>
   </component>

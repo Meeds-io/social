@@ -60,8 +60,16 @@ public class HiddenApplication {
   /** Title of the page holding the window, computed by the service */
   private String  pageTitle;
 
+  /**
+   * Whether the page reference is the page the window is put on, so that a
+   * page no longer holding it means it was removed; false when the reference
+   * may name another page, the one where a layout window was first shown for
+   * instance
+   */
+  private boolean ownPage;
+
   public HiddenApplication(String type, String name, String title, String pageReference, boolean allowHide) {
-    this(type, name, title, pageReference, allowHide, null, null);
+    this(type, name, title, pageReference, allowHide, null, null, false);
   }
 
 }

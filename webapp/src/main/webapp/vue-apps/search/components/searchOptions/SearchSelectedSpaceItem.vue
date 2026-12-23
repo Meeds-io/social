@@ -23,6 +23,7 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
     color="primary"
     class="mx-1 text-body border-color width-fit-content">
     <v-avatar
+      v-if="spaceAvatarUrl"
       :size="10"
       tile
       class="my-auto me-2 spaceAvatar">
