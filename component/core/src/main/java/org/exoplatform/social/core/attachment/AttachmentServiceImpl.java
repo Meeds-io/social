@@ -308,7 +308,21 @@ public class AttachmentServiceImpl implements AttachmentService {
   public void deleteAttachment(String objectType,
                                String objectId,
                                String fileId) {
-    deleteAttachment(objectType, objectId, fileId, null);
+    deleteAttachment(objectType, objectId, fileId, (String) null);
+  }
+
+  @Override
+  public void deleteAttachment(String objectType,
+                               String objectId,
+                               String fileId,
+                               Identity userAclIdentity) throws ObjectNotFoundException, IllegalAccessException {
+    if (userAclIdentity == null || !hasEditPermission(userAclIdentity, objectType, objectId)) {
+      throw new IllegalAccessException(String.format("The attachments of %s %s can't be changed by %s",
+                                                     objectType,
+                                                     objectId,
+                                                     userAclIdentity == null ? null : userAclIdentity.getUserId()));
+    }
+    deleteAttachment(objectType, objectId, fileId, (String) null);
   }
 
   @Override
