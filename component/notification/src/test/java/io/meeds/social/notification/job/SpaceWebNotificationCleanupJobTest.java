@@ -25,6 +25,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.util.Date;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -37,8 +39,8 @@ import org.mockito.junit.MockitoJUnitRunner;
 import org.exoplatform.social.notification.service.SpaceWebNotificationService;
 
 /**
- * The cleanup job is glue: it asks the service once, with one limit date, to
- * mark the old unread items as read, and nothing else.
+ * The cleanup job is glue: it asks the service once, with the date the kept
+ * days start from, to mark the older unread items as read, and nothing else.
  */
 @RunWith(MockitoJUnitRunner.class)
 public class SpaceWebNotificationCleanupJobTest {
@@ -60,14 +62,18 @@ public class SpaceWebNotificationCleanupJobTest {
   }
 
   @Test
-  public void testRunAsksTheServiceOnceWithOneLimitDate() {
+  public void testRunAsksTheServiceOnceWithTheDateOfThirtyDaysAgo() {
     when(spaceWebNotificationService.markAllAsReadUntil(anyLong())).thenReturn(3);
 
+    long before = System.currentTimeMillis();
     job.run();
+    long after = System.currentTimeMillis();
 
     ArgumentCaptor<Long> untilDate = ArgumentCaptor.forClass(Long.class);
     verify(spaceWebNotificationService, times(1)).markAllAsReadUntil(untilDate.capture());
-    assertTrue(untilDate.getValue() > 0);
+    long keptMillis = TimeUnit.DAYS.toMillis(KEEP_ALIVE_DAYS);
+    assertTrue("The limit date must be 30 days before the run, it is " + new Date(untilDate.getValue()),
+               untilDate.getValue() >= before - keptMillis && untilDate.getValue() <= after - keptMillis);
   }
 
   @Test
