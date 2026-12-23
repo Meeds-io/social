@@ -7,6 +7,7 @@
       :all-enabled="allEnabled"
       :sorted-connectors="sortedConnectors"
       :enabled-connectors="enabledConnectors"
+      :ignore-current-space="ignoreCurrentSpace"
       @select-favorites="selectFavorites"
       @select-tags="selectTags"
       @select-all-connector="selectAllConnector"
@@ -74,6 +75,10 @@ export default {
     connectors: {
       type: Array,
       default: () => [],
+    },
+    ignoreCurrentSpace: {
+      type: Boolean,
+      default: false,
     },
   },
   data: () => ({

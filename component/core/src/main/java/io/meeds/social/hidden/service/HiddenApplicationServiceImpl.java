@@ -53,6 +53,7 @@ import org.exoplatform.services.resources.ResourceBundleManager;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.services.security.IdentityRegistry;
 
+import io.meeds.common.ContainerTransactional;
 import io.meeds.social.cms.utils.PageContentBlockUtils;
 import io.meeds.social.hidden.model.HiddenApplication;
 import io.meeds.social.hidden.plugin.HiddenApplicationPlugin;
@@ -169,26 +170,20 @@ public class HiddenApplicationServiceImpl implements HiddenApplicationService {
     if (StringUtils.isBlank(fromName) || StringUtils.isBlank(toName) || fromKey.equals(toKey)) {
       return;
     }
-    int offset = 0;
-    List<Context> contexts;
-    do {
-      // Reading only: the choices of the source stay, so the pages are read
-      // one after the other
-      contexts = settingService.getContextsByTypeAndScopeAndSettingName(Context.USER.getName(),
-                                                                        HIDDEN_APPLICATIONS_SCOPE.getName(),
-                                                                        HIDDEN_APPLICATIONS_SCOPE.getId(),
-                                                                        fromKey,
-                                                                        offset,
-                                                                        CLEAR_PAGE_SIZE);
-      for (Context context : contexts) {
-        Context userContext = Context.USER.id(context.getId());
-        SettingValue<?> hiddenAt = settingService.get(userContext, HIDDEN_APPLICATIONS_SCOPE, fromKey);
-        if (hiddenAt != null) {
-          settingService.set(userContext, HIDDEN_APPLICATIONS_SCOPE, toKey, hiddenAt);
-        }
+    // One read: the query has no order, so two pages may overlap and miss a choice
+    List<Context> contexts = settingService.getContextsByTypeAndScopeAndSettingName(Context.USER.getName(),
+                                                                                    HIDDEN_APPLICATIONS_SCOPE.getName(),
+                                                                                    HIDDEN_APPLICATIONS_SCOPE.getId(),
+                                                                                    fromKey,
+                                                                                    0,
+                                                                                    Integer.MAX_VALUE);
+    for (Context context : contexts) {
+      Context userContext = Context.USER.id(context.getId());
+      SettingValue<?> hiddenAt = settingService.get(userContext, HIDDEN_APPLICATIONS_SCOPE, fromKey);
+      if (hiddenAt != null) {
+        settingService.set(userContext, HIDDEN_APPLICATIONS_SCOPE, toKey, hiddenAt);
       }
-      offset += contexts.size();
-    } while (contexts.size() == CLEAR_PAGE_SIZE);
+    }
   }
 
   @Override
@@ -207,8 +202,25 @@ public class HiddenApplicationServiceImpl implements HiddenApplicationService {
   }
 
   @Override
+  @ContainerTransactional(atomic = true)
+  public <E extends Exception> void setHideAllowed(String type,
+                                                   String name,
+                                                   boolean allowed,
+                                                   WindowWrite<E> windowWrite) throws E {
+    setHideAllowed(type, name, allowed);
+    windowWrite.write();
+  }
+
+  @Override
   public boolean isHideAllowed(String type, String name) {
     return settingService.get(Context.GLOBAL, HIDE_ALLOWED_SCOPE, toKey(type, name)) != null;
+  }
+
+  @Override
+  public boolean canView(String type, String name, String username) {
+    HiddenApplicationPlugin plugin = getPlugin(type);
+    Identity identity = getIdentity(username);
+    return plugin != null && identity != null && StringUtils.isNotBlank(name) && plugin.canView(name, identity);
   }
 
   /**
@@ -233,8 +245,11 @@ public class HiddenApplicationServiceImpl implements HiddenApplicationService {
       return null;
     }
     HiddenApplication application = plugin.getApplication(name, language);
-    if (application == null
-        || !application.isAllowHide()
+    if (application == null) {
+      // The window is gone: the choice goes with it, and a window put back shows again
+      settingService.remove(Context.USER.id(identity.getUserId()), HIDDEN_APPLICATIONS_SCOPE, key);
+      return null;
+    } else if (!application.isAllowHide()
         || !plugin.canView(name, identity)) {
       return null;
     }
@@ -244,8 +259,15 @@ public class HiddenApplicationServiceImpl implements HiddenApplicationService {
     // a site for instance: its plugin answers for it
     if (StringUtils.isNotBlank(application.getPageReference())) {
       Page page = layoutService.getPage(PageKey.parse(application.getPageReference()));
-      // A setting outlives the window an editor removed from its page
-      if (page == null || !PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, name)) {
+      // A setting outlives the window an editor removed from its own page: the
+      // choice goes with the window, which shows again if it is put back. A
+      // window whose preferences cannot be read fails the listing, its choice kept
+      boolean onPage = page != null && PageContentBlockUtils.hasWidgetWithSettingName(layoutService, page, name, true);
+      if (!onPage && application.isOwnPage()) {
+        settingService.remove(Context.USER.id(identity.getUserId()), HIDDEN_APPLICATIONS_SCOPE, key);
+        return null;
+      } else if (!onPage) {
+        // A plugin that cannot tell the window's own page keeps the choice, unlisted
         return null;
       }
       application.setPageTitle(page.getTitle());

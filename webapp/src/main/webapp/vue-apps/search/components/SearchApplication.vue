@@ -1,6 +1,7 @@
 <template>
   <v-app role="search">
     <v-btn
+      v-if="!$root.buttonHidden"
       :title="tooltip"
       :aria-label="tooltip"
       icon
@@ -11,6 +12,7 @@
     <search-drawer
       ref="drawer"
       :connectors="connectors"
+      :request="$root.request"
       :skin-urls="skinUrls" />
   </v-app>
 </template>
@@ -29,6 +31,17 @@ export default {
   computed: {
     tooltip() {
       return `${this.$t('Search.button.tooltip')} ${this.$t('Search.button.tooltip.shortcut')}`;
+    },
+  },
+  created() {
+    document.addEventListener('search-request', this.openRequest);
+  },
+  beforeDestroy() {
+    document.removeEventListener('search-request', this.openRequest);
+  },
+  methods: {
+    openRequest(event) {
+      this.$refs.drawer.openRequest(event.detail);
     },
   },
 };
