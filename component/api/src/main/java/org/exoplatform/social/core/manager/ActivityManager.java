@@ -110,8 +110,9 @@ public interface ActivityManager {
    * @LevelAPI Platform
    * @since 1.2.0-GA
    * @throws io.meeds.social.space.security.exception.ActivityAttachmentRefusedException
-   *           when a document it carries belongs to a space keeping its
-   *           documents inside other than the stream's: nothing is stored
+   *           when a document it carries, and its stored version does not,
+   *           belongs to a space keeping its documents inside other than the
+   *           stream's: nothing is stored
    * @throws io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException
    *           when its documents could not be checked: nothing is stored
    */
@@ -127,8 +128,9 @@ public interface ActivityManager {
    *          createUser method.
    * @LevelAPI Platform
    * @throws io.meeds.social.space.security.exception.ActivityAttachmentRefusedException
-   *           when a document it carries belongs to a space keeping its
-   *           documents inside other than the stream's: nothing is stored
+   *           when a document it carries, and its stored version does not,
+   *           belongs to a space keeping its documents inside other than the
+   *           stream's: nothing is stored
    * @throws io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException
    *           when its documents could not be checked: nothing is stored
    */
@@ -196,8 +198,9 @@ public interface ActivityManager {
    * @param newComment The comment to be saved.
    * @LevelAPI Platform
    * @throws io.meeds.social.space.security.exception.ActivityAttachmentRefusedException
-   *           when a document it carries belongs to a space keeping its
-   *           documents inside other than the stream's: nothing is stored
+   *           when a document it carries, and its stored version does not,
+   *           belongs to a space keeping its documents inside other than the
+   *           stream's: nothing is stored
    * @throws io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException
    *           when its documents could not be checked: nothing is stored
    */
