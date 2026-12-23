@@ -360,6 +360,12 @@ public class MetadataServiceImpl implements MetadataService, Startable {
   }
 
   @Override
+  public Map<Long, List<MetadataObject>> getMetadataObjectsByMetadataTypeAndObjectTypes(String metadataType,
+                                                                                        List<String> objectTypes) {
+    return this.metadataStorage.getMetadataObjectsByMetadataTypeAndObjectTypes(metadataType, objectTypes);
+  }
+
+  @Override
   public List<MetadataItem> getMetadataItemsByMetadataNameAndTypeAndObject(String metadataName,
                                                                            String metadataTypeName,
                                                                            String objectType,

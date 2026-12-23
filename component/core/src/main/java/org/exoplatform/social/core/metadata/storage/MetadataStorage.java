@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -471,6 +472,22 @@ public class MetadataStorage {
       return Collections.emptyList();
     }
     return metadataItemEntities.stream().map(this::fromEntity).toList();
+  }
+
+  public Map<Long, List<MetadataObject>> getMetadataObjectsByMetadataTypeAndObjectTypes(String metadataTypeName,
+                                                                                        List<String> objectTypes) {
+    if (CollectionUtils.isEmpty(objectTypes)) {
+      return Collections.emptyMap();
+    }
+    MetadataType metadataType = getMetadataTypeWithCheck(metadataTypeName);
+    return metadataItemDAO.getMetadataObjectsByMetadataTypeAndObjectTypes(metadataType.getId(), objectTypes)
+                          .stream()
+                          .collect(Collectors.groupingBy(row -> row.get(0, Long.class),
+                                                         Collectors.mapping(row -> new MetadataObject(row.get(1, String.class),
+                                                                                                      row.get(2, String.class),
+                                                                                                      null,
+                                                                                                      0),
+                                                                            Collectors.toList())));
   }
 
   public Set<String> getMetadataNamesByObject(MetadataObject object) {
