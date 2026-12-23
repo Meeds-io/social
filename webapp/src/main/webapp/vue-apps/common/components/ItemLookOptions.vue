@@ -108,9 +108,9 @@
           :max="maxIconSize"
           :step="1"
           :icon-size="12"
-          :label="$t('itemLook.customIconSize')"
-          :minus-title="$t('itemLook.decrease', {0: $t('itemLook.customIconSize')})"
-          :plus-title="$t('itemLook.increase', {0: $t('itemLook.customIconSize')})"
+          :label="$t('itemLook.iconSize')"
+          :minus-title="$t('itemLook.decrease', {0: $t('itemLook.iconSize')})"
+          :plus-title="$t('itemLook.increase', {0: $t('itemLook.iconSize')})"
           class="me-n2"
           editable
           @input="setIconSize" />
