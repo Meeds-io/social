@@ -25,7 +25,7 @@
     :aria-label="$t('menu.spaces.openSideMenuLabel')"
     :aria-expanded="expanded ? 'true' : 'false'"
     aria-controls="HamburgerMenuNavigation"
-    class="HamburgerNavigationMenuLink border-box-sizing rounded-0 layout-top-bar"
+    class="HamburgerNavigationMenuLink border-box-sizing rounded-0"
     height="54"
     width="69"
     text
