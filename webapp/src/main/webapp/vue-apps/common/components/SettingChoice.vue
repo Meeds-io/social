@@ -31,7 +31,7 @@
       :aria-pressed="String(option.value === value)"
       :class="option.value === value && 'primary--text'"
       :data-value="option.value"
-      class="px-2 text-none"
+      class="px-2 text-none text-font-size"
       height="32"
       min-width="32"
       small
