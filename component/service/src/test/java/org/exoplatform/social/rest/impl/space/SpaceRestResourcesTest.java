@@ -20,10 +20,16 @@ package org.exoplatform.social.rest.impl.space;
 
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +37,8 @@ import java.util.Map;
 import javax.imageio.ImageIO;
 import javax.ws.rs.core.EntityTag;
 import javax.ws.rs.core.MultivaluedMap;
+
+import org.mockito.ArgumentCaptor;
 
 import io.meeds.portal.security.constant.UserRegistrationType;
 import org.exoplatform.portal.config.model.PortalConfig;
@@ -61,6 +69,7 @@ import org.exoplatform.social.rest.entity.ProfileEntity;
 import org.exoplatform.social.rest.entity.SpaceEntity;
 import org.exoplatform.social.service.test.AbstractResourceTest;
 import org.exoplatform.upload.UploadService;
+import org.exoplatform.web.login.recovery.PasswordRecoveryService;
 
 import io.meeds.portal.security.service.SecuritySettingService;
 import io.meeds.social.space.service.SpaceDirectoryService;
@@ -150,6 +159,54 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
     assertEquals(200, response.getStatus());
     response = getResponse("PUT", getURLResource("spaces/" + space.getId()), inputWithAndCharacter);
     assertEquals(200, response.getStatus());
+  }
+
+  public void testExternalInvitationLinksToTheConfiguredAddress() throws Exception {
+    startSessionAs("root");
+    Space space = getSpaceInstance(1, "root");
+    SecuritySettingService externalRegistration = mock(SecuritySettingService.class);
+    when(externalRegistration.isRegistrationExternalUser()).thenReturn(true);
+    removeResource(SpaceRest.class);
+    registry(new SpaceRest(spaceService,
+                           getContainer().getComponentInstanceOfType(SpaceDirectoryService.class),
+                           getContainer().getComponentInstanceOfType(SpaceLayoutService.class),
+                           identityManager,
+                           uploadService,
+                           imageThumbnailService,
+                           externalRegistration));
+    PasswordRecoveryService previousService = getContainer().getComponentInstanceOfType(PasswordRecoveryService.class);
+    PasswordRecoveryService recoveryService = mock(PasswordRecoveryService.class);
+    when(recoveryService.sendExternalRegisterEmail(any(), any(), any(), any(), any())).thenReturn("token");
+    getContainer().unregisterComponent(PasswordRecoveryService.class);
+    getContainer().registerComponentInstance(PasswordRecoveryService.class, recoveryService);
+    String previousDomain = System.getProperty("gatein.email.domain.url");
+    System.setProperty("gatein.email.domain.url", "https://platform.example/");
+    try {
+      byte[] input = "{\"externalInvitedUsers\":[\"guest@acme.com\"]}".getBytes(StandardCharsets.UTF_8);
+      MultivaluedMap<String, String> headers = new MultivaluedMapImpl();
+      headers.putSingle("content-type", "application/json");
+      headers.putSingle("content-length", "" + input.length);
+      ContainerResponse response = service("PUT",
+                                           "http://other.example/portal/rest" + getURLResource("spaces/" + space.getId()),
+                                           "http://other.example/portal/rest",
+                                           headers,
+                                           input);
+      assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+    } finally {
+      System.setProperty("gatein.email.domain.url", previousDomain);
+      getContainer().unregisterComponent(PasswordRecoveryService.class);
+      if (previousService != null) {
+        getContainer().registerComponentInstance(PasswordRecoveryService.class, previousService);
+      }
+    }
+
+    ArgumentCaptor<StringBuilder> url = ArgumentCaptor.forClass(StringBuilder.class);
+    verify(recoveryService).sendExternalRegisterEmail(eq("root"),
+                                                      eq("guest@acme.com"),
+                                                      any(),
+                                                      eq(space.getDisplayName()),
+                                                      url.capture());
+    assertEquals("https://platform.example/portal", url.getValue().toString());
   }
 
   public void testSpaceVisibilityUpdateWithDifferentCases() throws Exception {

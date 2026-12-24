@@ -3069,12 +3069,8 @@ public class UserRest implements ResourceContainer, Startable {
   private String getUrl(HttpServletRequest request) {
     StringBuilder url = new StringBuilder();
     if (request != null) {
-      url.append(request.getScheme()).append("://").append(request.getServerName());
-      if (request.getServerPort() != 80 && request.getServerPort() != 443) {
-        url.append(':').append(request.getServerPort());
-      }
       PortalContainer container = PortalContainer.getCurrentInstance(request.getServletContext());
-      url.append(container.getPortalContext().getContextPath());
+      url.append(RestUtils.getConfiguredDomain()).append(container.getPortalContext().getContextPath());
     }
     return url.toString();
   }
