@@ -3912,6 +3912,48 @@ public class ActivityManagerTest extends AbstractCoreTest {
   }
 
   /**
+   * A person only a reply to a comment mentions stays mentioned by the post
+   */
+  public void testEditKeepsAPersonAReplyMentions() {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello @demo");
+    ExoSocialActivity comment = new ExoSocialActivityImpl();
+    comment.setTitle("a comment");
+    comment.setUserId(johnIdentity.getId());
+    activityManager.saveComment(activity, comment);
+    ExoSocialActivity reply = new ExoSocialActivityImpl();
+    reply.setTitle("see @mary");
+    reply.setUserId(johnIdentity.getId());
+    reply.setParentCommentId(comment.getId());
+    activityManager.saveComment(activity, reply);
+    assertMentions("The reply mentions mary", activity.getId(), "hello @demo", demoIdentity, maryIdentity);
+
+    ExoSocialActivity edited = activityManager.getActivity(activity.getId());
+    edited.setTitle("hello");
+    activityManager.updateActivity(edited);
+
+    assertMentions("The reply still mentions mary", activity.getId(), "hello", maryIdentity);
+  }
+
+  /**
+   * Removing a mention keeps the people a role still in the text named, one who
+   * left the space since included
+   */
+  public void testRemovedMentionKeepsTheRoleOfTheText() {
+    Space space = createSpace("MentionKeptRoleSpace", "john", "john", "demo");
+    Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+    String title = "hello @member:" + spaceIdentity.getId();
+    ExoSocialActivity activity = createMentioningActivity(spaceIdentity, title + " @mary");
+    spaceService.removeMember(spaceService.getSpaceById(space.getId()), "demo");
+    restartTransaction();
+
+    ExoSocialActivity edited = activityManager.getActivity(activity.getId());
+    edited.setTitle(title);
+    activityManager.updateActivity(edited);
+
+    assertMentions("Only mary is removed", activity.getId(), title, johnIdentity, demoIdentity);
+  }
+
+  /**
    * An edit that takes a role out of the text removes the people it named, one
    * who left the space since included
    */

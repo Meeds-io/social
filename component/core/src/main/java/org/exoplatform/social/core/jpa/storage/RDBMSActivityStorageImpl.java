@@ -428,36 +428,70 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
                                       String ownerId,
                                       String title,
                                       Map<String, String> templateParams) {
-    Map<String, String> storedMentions = getMentionTexts(activityEntity.getTitle(), activityEntity.getTemplateParams());
-    Map<String, String> addedMentions = getMentionTexts(title, templateParams);
-    boolean mentionRemoved = !addedMentions.keySet().containsAll(storedMentions.keySet());
-    addedMentions.keySet().removeAll(storedMentions.keySet());
-    if (!mentionRemoved && addedMentions.isEmpty()) {
+    Map<String, String> newMentions = getMentionTexts(title, templateParams);
+    Map<String, String> removedMentions = getMentionTexts(activityEntity.getTitle(), activityEntity.getTemplateParams());
+    Map<String, String> addedMentions = new HashMap<>(newMentions);
+    addedMentions.keySet().removeAll(removedMentions.keySet());
+    removedMentions.keySet().removeAll(newMentions.keySet());
+    if (removedMentions.isEmpty() && addedMentions.isEmpty()) {
       return;
     }
     Set<String> mentionedIds = new HashSet<>(activityEntity.getMentionerIds());
-    if (mentionRemoved) {
-      Set<String> remainingIds = getMentionedIdentityIds(ownerId, title, templateParams);
-      if (activityEntity.getComments() != null) {
-        activityEntity.getComments()
-                      .forEach(comment -> remainingIds.addAll(getMentionedIdentityIds(ownerId,
-                                                                                      comment.getTitle(),
-                                                                                      comment.getTemplateParams())));
-      }
-      mentionedIds.stream().filter(mentionedId -> !remainingIds.contains(mentionedId)).forEach(mentionedId -> {
+    if (!removedMentions.isEmpty()) {
+      List<ActivityEntity> comments = getCommentsAndReplies(activityEntity);
+      boolean mentionRemains = !newMentions.isEmpty()
+                               || comments.stream()
+                                          .anyMatch(comment -> !getMentionTexts(comment.getTitle(),
+                                                                                comment.getTemplateParams()).isEmpty());
+      // once nothing mentions anyone, nobody stays, even who the removed
+      // mention doesn't name anymore, as a former member of the space
+      Set<String> removedIds = mentionRemains ? getMentionedIdentityIds(ownerId, toText(removedMentions), null)
+                                              : new HashSet<>(mentionedIds);
+      removedIds.removeAll(getMentionedIdentityIds(ownerId, title, templateParams));
+      comments.forEach(comment -> removedIds.removeAll(getMentionedIdentityIds(ownerId,
+                                                                               comment.getTitle(),
+                                                                               comment.getTemplateParams())));
+      removedIds.forEach(mentionedId -> {
         StreamItemEntity item = new StreamItemEntity(StreamType.MENTIONER);
         item.setOwnerId(Long.parseLong(mentionedId));
         activityEntity.removeStreamItem(item);
       });
-      mentionedIds.retainAll(remainingIds);
+      mentionedIds.removeAll(removedIds);
     }
     if (!addedMentions.isEmpty()) {
-      String addedText = addedMentions.values().stream().map(mention -> "@" + mention).collect(Collectors.joining(" "));
-      Set<String> addedIds = getMentionedIdentityIds(ownerId, addedText, null);
+      Set<String> addedIds = getMentionedIdentityIds(ownerId, toText(addedMentions), null);
       mention(activityEntity, addedIds.toArray(new String[0]));
       mentionedIds.addAll(addedIds);
     }
     activityEntity.setMentionerIds(mentionedIds);
+  }
+
+  /**
+   * Gives the comments of an activity with their replies, which the activity's
+   * own comments don't hold.
+   *
+   * @param activityEntity the activity or comment
+   * @return its comments, at every level
+   */
+  private List<ActivityEntity> getCommentsAndReplies(ActivityEntity activityEntity) {
+    List<ActivityEntity> comments = new ArrayList<>();
+    if (activityEntity.getComments() != null) {
+      activityEntity.getComments().forEach(comment -> {
+        comments.add(comment);
+        comments.addAll(getCommentsAndReplies(comment));
+      });
+    }
+    return comments;
+  }
+
+  /**
+   * Writes mentions as a text that holds nothing else.
+   *
+   * @param mentions the mentions
+   * @return the text
+   */
+  private String toText(Map<String, String> mentions) {
+    return mentions.values().stream().map(mention -> "@" + mention).collect(Collectors.joining(" "));
   }
 
   /**

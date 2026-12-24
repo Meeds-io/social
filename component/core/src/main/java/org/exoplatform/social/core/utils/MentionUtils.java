@@ -267,7 +267,6 @@ public class MentionUtils {
     Matcher link = LINK_PATTERN.matcher(message);
     int copied = 0;
     int from = 0;
-    boolean restored = false;
     while (link.find(from)) {
       from = link.end();
       int linkEnd = message.indexOf(LINK_END, link.end());
@@ -278,12 +277,11 @@ public class MentionUtils {
       String mention = linkedMention == null ? null : storedMentions.get(linkedMention.toLowerCase(Locale.ROOT));
       if (mention != null) {
         text.append(message, copied, link.start());
-        if (restored && copied == link.start()) {
-          // two links side by side would be read as a single name
+        if (endsWithMention(text)) {
+          // two mentions side by side would be read as a single name
           text.append(' ');
         }
         text.append('@').append(mention);
-        restored = true;
         copied = linkEnd + LINK_END.length();
         from = copied;
         // any character but a whitespace or a tag would be read as part of the
@@ -483,6 +481,25 @@ public class MentionUtils {
     }
     Matcher profile = PROFILE_PATTERN.matcher(StringUtils.defaultString(attributes.get("href")));
     return profile.find() ? profile.group(1) : null;
+  }
+
+  /**
+   * Tells whether a text ends inside a mention: what follows would be read as
+   * part of the name.
+   *
+   * @param text the text
+   * @return true when a mention is still open at the end of the text
+   */
+  private static boolean endsWithMention(StringBuilder text) {
+    for (int i = text.length() - 1; i >= 0; i--) {
+      char character = text.charAt(i);
+      if (character == '@') {
+        return true;
+      } else if (character > 127 || isMentionSpace(character) || "<>/%'\"=".indexOf(character) >= 0) {
+        return false;
+      }
+    }
+    return false;
   }
 
   /**

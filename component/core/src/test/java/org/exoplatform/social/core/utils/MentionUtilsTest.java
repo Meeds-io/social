@@ -272,6 +272,9 @@ public class MentionUtilsTest { // NOSONAR
     assertEquals("two links side by side stay two mentions",
                  "@john @root",
                  MentionUtils.restoreMentions(john + profileLink("root"), "hi @john @root"));
+    assertEquals("a link right after a typed mention stays another mention",
+                 "hi @bob @john",
+                 MentionUtils.restoreMentions("hi @bob" + john, "hi @john"));
     String johnTag = john.substring(0, john.indexOf('>') + 1);
     assertEquals("a link inside a link is part of it",
                  "@john</a> end",
