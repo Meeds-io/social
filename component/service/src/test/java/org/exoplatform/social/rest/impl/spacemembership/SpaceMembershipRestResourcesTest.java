@@ -34,6 +34,7 @@ import org.apache.commons.lang3.ArrayUtils;
 
 import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.services.rest.impl.ContainerResponse;
+import org.exoplatform.social.core.jpa.storage.SpaceStorage;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
@@ -45,8 +46,10 @@ import org.exoplatform.social.rest.entity.DataEntity;
 import org.exoplatform.social.service.test.AbstractResourceTest;
 
 import static org.junit.Assert.assertNotEquals;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 public class SpaceMembershipRestResourcesTest extends AbstractResourceTest {
@@ -852,6 +855,134 @@ public class SpaceMembershipRestResourcesTest extends AbstractResourceTest {
     assertTrue(spaceService.isPendingUser(space, "john"));
     assertFalse(spaceService.isMember(space, "john"));
     assertFalse(spaceService.isInvitedUser(space, "john"));
+  }
+
+  public void testAUserOutsideTheParentIsNotAllowedToJoinASubspace() throws Exception {
+    Space subspace = createSubspace(Space.OPEN);
+    try {
+      String invitationToken = generateInvitationToken(subspace);
+      startSessionAs("demo");
+
+      // Asking to join an open sub-space
+      assertParentMembershipRequired(getJsonStatusInput(subspace.getId(), "demo", "pending"));
+      // Joining as a member
+      assertParentMembershipRequired(String.format("{\"space\":\"%s\", \"user\":\"demo\", \"role\":\"member\", \"invitationToken\":\"%s\"}",
+                                                   subspace.getId(),
+                                                   invitationToken));
+      // Asking to join a sub-space under validation
+      setRegistration(subspace, Space.VALIDATION);
+      assertParentMembershipRequired(String.format("{\"space\":\"%s\", \"user\":\"demo\", \"status\":\"pending\", \"invitationToken\":\"%s\"}",
+                                                   subspace.getId(),
+                                                   invitationToken));
+
+      subspace = spaceService.getSpaceById(subspace.getId());
+      assertFalse(spaceService.isMember(subspace, "demo"));
+      assertFalse(spaceService.isPendingUser(subspace, "demo"));
+      verify(spaceInvitationLinkStorage, never()).saveInvitationLink(any());
+    } finally {
+      deleteSubspace(subspace);
+    }
+  }
+
+  public void testAParentMemberJoinsASubspace() throws Exception {
+    Space subspace = createSubspace(Space.OPEN);
+    try {
+      spaceService.addMember(spaceService.getSpaceByPrettyName("space8"), "demo");
+      startSessionAs("demo");
+
+      assertEquals(204, addMembership(getJsonStatusInput(subspace.getId(), "demo", "pending")).getStatus());
+
+      assertTrue(spaceService.isMember(spaceService.getSpaceById(subspace.getId()), "demo"));
+    } finally {
+      deleteSubspace(subspace);
+    }
+  }
+
+  public void testAnInvitedUserJoinsASubspace() throws Exception {
+    Space subspace = createSubspace(Space.VALIDATION);
+    try {
+      spaceService.addInvitedUser(subspace, "demo");
+      startSessionAs("demo");
+
+      assertEquals(204, addMembership(getJsonRoleInput(subspace.getId(), "demo", "member")).getStatus());
+
+      assertTrue(spaceService.isMember(spaceService.getSpaceById(subspace.getId()), "demo"));
+    } finally {
+      deleteSubspace(subspace);
+    }
+  }
+
+  public void testAMemberOfASubspaceWhoJoinsItAgainStaysAMember() throws Exception {
+    Space subspace = createSubspace(Space.OPEN);
+    try {
+      // Added by a manager: not a member of the parent space
+      spaceService.addMember(subspace, "demo");
+      startSessionAs("demo");
+
+      assertEquals(204, addMembership(getJsonRoleInput(subspace.getId(), "demo", "member")).getStatus());
+
+      assertTrue(spaceService.isMember(spaceService.getSpaceById(subspace.getId()), "demo"));
+    } finally {
+      deleteSubspace(subspace);
+    }
+  }
+
+  public void testAManagerAddsAUserOutsideTheParentToASubspace() throws Exception {
+    Space subspace = createSubspace(Space.OPEN);
+    try {
+      startSessionAs("mary");
+
+      assertEquals(204, addMembership(getJsonRoleInput(subspace.getId(), "demo", "member")).getStatus());
+
+      assertTrue(spaceService.isMember(spaceService.getSpaceById(subspace.getId()), "demo"));
+    } finally {
+      deleteSubspace(subspace);
+    }
+  }
+
+  private Space createSubspace(String registration) throws Exception {
+    createSpaceIfNotExist(7, "mary");
+    createSpaceIfNotExist(8, "john");
+    Space subspace = spaceService.getSpaceByPrettyName("space7");
+    subspace.setParentSpaceId(spaceService.getSpaceByPrettyName("space8").getSpaceId());
+    setRegistration(subspace, registration);
+    return spaceService.getSpaceById(subspace.getId());
+  }
+
+  private void setRegistration(Space subspace, String registration) {
+    subspace.setRegistration(registration);
+    getContainer().getComponentInstanceOfType(SpaceStorage.class).saveSpace(subspace, false);
+    restartTransaction();
+  }
+
+  private void deleteSubspace(Space subspace) throws Exception {
+    // the sub-space goes first: its parent can't be deleted while it references it
+    spaceService.deleteSpace(spaceService.getSpaceById(subspace.getId()));
+    spaceService.deleteSpace(spaceService.getSpaceByPrettyName("space8"));
+    restartTransaction();
+  }
+
+  private String generateInvitationToken(Space space) throws Exception {
+    startSessionAs("mary");
+    ContainerResponse response = service(HttpMethod.GET,
+                                         getURLResource(SPACES_MEMBERSHIPS_URL + "/invitationLink?spaceId=" + space.getId()),
+                                         "",
+                                         null,
+                                         null);
+    assertEquals(200, response.getStatus());
+    String invitationUrl = (String) response.getEntity();
+    return URLDecoder.decode(invitationUrl.substring(invitationUrl.indexOf("invitation_id=") + "invitation_id=".length()),
+                             StandardCharsets.UTF_8);
+  }
+
+  private ContainerResponse addMembership(String jsonInput) throws Exception {
+    return getResponse(HttpMethod.POST, getURLResource(SPACES_MEMBERSHIPS_URL), jsonInput);
+  }
+
+  private void assertParentMembershipRequired(String jsonInput) throws Exception {
+    ContainerResponse response = addMembership(jsonInput);
+    assertEquals(403, response.getStatus());
+    assertEquals(SpaceService.PARENT_MEMBERSHIP_REQUIRED, response.getEntity());
   }
 
   private void createSpaceIfNotExist(int index, String creator) throws Exception {

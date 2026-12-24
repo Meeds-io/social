@@ -195,6 +195,8 @@ public class SpaceRestServices implements ResourceContainer {
                   continue;
                 if (spaceService.isIgnored(space, identity.getRemoteId()))
                   continue;
+                if (!spaceService.canJoinSubspace(space, identity.getRemoteId()))
+                  continue;
                 JSONObject json = buildJSONObject(space, 0);
                 json.put("username", userId);
                 jsonArray.put(json);

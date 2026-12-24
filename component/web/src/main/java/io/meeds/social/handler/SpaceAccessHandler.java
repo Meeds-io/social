@@ -66,7 +66,7 @@ public class SpaceAccessHandler extends WebRequestHandler {
 
   public static final QualifiedName INVITATION_ID            = QualifiedName.create("invitation_id");
 
-  public static final String       IS_PARENT_SPACE_MEMBER    = "isParentSpaceMember";
+  public static final String       CAN_JOIN_SUBSPACE         = "canJoinSubspace";
 
   private static final String INVITATION_DI_QUERY_STRING     = "?invitation_id=";
 
@@ -224,11 +224,11 @@ public class SpaceAccessHandler extends WebRequestHandler {
     }
 
     if (space != null && space.getParentSpaceId() != null) {
-      boolean isParentSpaceMember = spaceService.isMember(String.valueOf(space.getParentSpaceId()), username);
+      boolean canJoinSubspace = spaceService.canJoinSubspace(space, username);
       redirectUrl.append(hasQuery ? "&" : "?")
-                 .append(IS_PARENT_SPACE_MEMBER)
+                 .append(CAN_JOIN_SUBSPACE)
                  .append("=")
-                 .append(URLEncoder.encode(String.valueOf(isParentSpaceMember), StandardCharsets.UTF_8));
+                 .append(URLEncoder.encode(String.valueOf(canJoinSubspace), StandardCharsets.UTF_8));
     }
 
     controllerContext.getResponse().sendRedirect(redirectUrl.toString());

@@ -62,6 +62,7 @@
           <%=space != null && username != null && spaceService.canViewSpace(space, username)%>,
           <%=space != null && username != null && spaceService.isPendingUser(space, username)%>,
           <%=space != null && username != null && spaceService.isInvitedUser(space, username)%>,
+          <%=space != null && username != null && spaceService.canJoinSubspace(space, username)%>,
           spaceInvitationToken
         )
       );

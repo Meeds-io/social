@@ -31,8 +31,11 @@ import java.util.Map;
 import javax.imageio.ImageIO;
 import javax.ws.rs.core.EntityTag;
 import javax.ws.rs.core.MultivaluedMap;
+import javax.ws.rs.core.Response;
+import javax.ws.rs.core.SecurityContext;
 
 import io.meeds.portal.security.constant.UserRegistrationType;
+import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.services.organization.OrganizationService;
@@ -59,12 +62,16 @@ import org.exoplatform.social.rest.entity.CollectionEntity;
 import org.exoplatform.social.rest.entity.DataEntity;
 import org.exoplatform.social.rest.entity.ProfileEntity;
 import org.exoplatform.social.rest.entity.SpaceEntity;
+import org.exoplatform.social.rest.suggest.SpaceRestServices;
 import org.exoplatform.social.service.test.AbstractResourceTest;
 import org.exoplatform.upload.UploadService;
 
 import io.meeds.portal.security.service.SecuritySettingService;
 import io.meeds.social.space.service.SpaceDirectoryService;
 import io.meeds.social.space.service.SpaceLayoutService;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class SpaceRestResourcesTest extends AbstractResourceTest {
 
@@ -780,26 +787,32 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
     assertNull(spaceService.getSpaceById(subSpace.getId()).getParentSpaceId());
   }
 
-  public void testGetSpacesReturnsParentSpaceMembership() throws Exception {
+  public void testGetSpacesReturnsWhetherASubspaceCanBeJoined() throws Exception {
     Space parentSpace = getSpaceInstance(22, "root");
     Space subSpace = getSpaceInstance(23, "root");
     subSpace.setParentSpaceId(parentSpace.getSpaceId());
     subSpace = spaceService.updateSpace(subSpace);
-    spaceService.addMember(parentSpace, "john");
+    spaceService.addMember(parentSpace, "mary");
     restartTransaction();
+    assertFalse(spaceService.isSuperManager("mary"));
 
     try {
-      startSessionAs("john");
-      assertEquals(Boolean.TRUE, getListedSpace(subSpace.getId()).get("isParentSpaceMember"));
+      startSessionAs("mary");
+      assertEquals(Boolean.TRUE, getListedSpace(subSpace.getId()).get("canJoinSubspace"));
       assertEquals(Boolean.FALSE, getListedSpace(subSpace.getId()).get("isMember"));
 
       startSessionAs("demo");
-      assertEquals(Boolean.FALSE, getListedSpace(subSpace.getId()).get("isParentSpaceMember"));
-      assertFalse(getListedSpace(parentSpace.getId()).containsKey("isParentSpaceMember"));
+      assertEquals(Boolean.FALSE, getListedSpace(subSpace.getId()).get("canJoinSubspace"));
+      assertFalse(getListedSpace(parentSpace.getId()).containsKey("canJoinSubspace"));
 
       // the property is set for the signed-in user only
-      assertEquals(Boolean.FALSE, EntityBuilder.buildEntityFromSpace(subSpace, "demo", "/v1/social/spaces", null).getIsParentSpaceMember());
-      assertNull(EntityBuilder.buildEntityFromSpace(subSpace, "john", "/v1/social/spaces", null).getIsParentSpaceMember());
+      assertEquals(Boolean.FALSE, EntityBuilder.buildEntityFromSpace(subSpace, "demo", "/v1/social/spaces", null).getCanJoinSubspace());
+      assertNull(EntityBuilder.buildEntityFromSpace(subSpace, "mary", "/v1/social/spaces", null).getCanJoinSubspace());
+
+      // an invited user can join without the parent membership
+      spaceService.addInvitedUser(spaceService.getSpaceById(subSpace.getId()), "demo");
+      restartTransaction();
+      assertEquals(Boolean.TRUE, getListedSpace(subSpace.getId()).get("canJoinSubspace"));
     } finally {
       // a parent space can't be deleted by the tests cleanup while a subspace references it
       subSpace = spaceService.getSpaceById(subSpace.getId());
@@ -807,6 +820,41 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
       spaceService.updateSpace(subSpace);
       restartTransaction();
     }
+  }
+
+  public void testSuggestionsLeaveOutASubspaceTheUserCannotJoin() throws Exception {
+    // suggestions are computed for a user who has a space
+    Space memberSpace = getSpaceInstance(24, "root");
+    spaceService.addMember(memberSpace, "demo");
+    Space parentSpace = getSpaceInstance(25, "root");
+    Space subSpace = getSpaceInstance(26, "root");
+    subSpace.setParentSpaceId(parentSpace.getSpaceId());
+    subSpace = spaceService.updateSpace(subSpace);
+    restartTransaction();
+
+    try {
+      startSessionAs("demo");
+      assertFalse(getSuggestedSpaceNames("demo").contains(subSpace.getPrettyName()));
+
+      spaceService.addMember(spaceService.getSpaceById(parentSpace.getId()), "demo");
+      restartTransaction();
+      assertTrue(getSuggestedSpaceNames("demo").contains(subSpace.getPrettyName()));
+    } finally {
+      // a parent space can't be deleted by the tests cleanup while a subspace references it
+      subSpace = spaceService.getSpaceById(subSpace.getId());
+      subSpace.setParentSpaceId(null);
+      spaceService.updateSpace(subSpace);
+      restartTransaction();
+    }
+  }
+
+  private String getSuggestedSpaceNames(String username) {
+    SecurityContext securityContext = mock(SecurityContext.class);
+    when(securityContext.getUserPrincipal()).thenReturn(() -> username);
+    Response response = new SpaceRestServices(new ExoContainerContext(getContainer())).getSuggestions(securityContext, null);
+    String suggestions = (String) response.getEntity();
+    assertTrue(suggestions.contains("items"));
+    return suggestions;
   }
 
   public void testUpdateSpaceByManagerKeepsExtendedProperties() throws Exception {
