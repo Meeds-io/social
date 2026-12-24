@@ -159,6 +159,8 @@ class WelcomeMessagePortletTest {
     lenient().when(request.getPreferences()).thenReturn(preferences);
     lenient().when(preferences.getValue("name", null)).thenReturn(NAME);
     when(config.getInitParameter("portlet-view-dispatched-file-path")).thenReturn("/view.jsp");
+    // Stubbed for the save checks to report this call: strict stubs would fail it before them
+    lenient().doNothing().when(hiddenApplicationService).setHideAllowed(any(), any(), anyBoolean());
     portlet.init(config);
   }
 
@@ -178,6 +180,12 @@ class WelcomeMessagePortletTest {
     assertEquals(JsonUtils.toJsonString(WelcomeMessageSettings.parse(settings)), storedPreferences.getValue("settings"));
     verify(preferences, never()).setValue(any(), any());
     verify(preferences, never()).store();
+    verifyNoHidingWriteOutsideTheSave();
+  }
+
+  /** A save writes Allow hiding in the transaction of the window write, which the three-argument call is outside */
+  private void verifyNoHidingWriteOutsideTheSave() {
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
   }
 
   @AfterEach
@@ -229,6 +237,7 @@ class WelcomeMessagePortletTest {
 
     assertThrows(IllegalStateException.class, () -> portlet.processAction(request, response));
     verify(layoutService, never()).save(any(ApplicationState.class), any(Portlet.class));
+    verifyNoHidingWriteOutsideTheSave();
   }
 
   /** A failing save writes the window nowhere else: the portal stages nothing for its own store */
@@ -244,6 +253,7 @@ class WelcomeMessagePortletTest {
     verify(preferences, never()).setValue(any(), any());
     verify(preferences, never()).store();
     verifyNoInteractions(layoutService);
+    verifyNoHidingWriteOutsideTheSave();
   }
 
   /** Turned off, the service clears every user's choice, so the block is back for everyone */
