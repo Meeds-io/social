@@ -4135,6 +4135,24 @@ public class ActivityManagerTest extends AbstractCoreTest {
   }
 
   /**
+   * The body read with its links is stored with its mentions
+   */
+  public void testUpdatedBodyKeepsItsMentions() {
+    ExoSocialActivity activity = new ExoSocialActivityImpl();
+    activity.setTitle("hello");
+    activity.setBody("look @demo");
+    activity.setUserId(johnIdentity.getId());
+    activityManager.saveActivityNoReturn(johnIdentity, activity);
+
+    ExoSocialActivity loaded = activityManager.getActivity(activity.getId());
+    assertTrue("The body is read with a link", loaded.getBody().contains("<a "));
+    activityManager.updateActivity(loaded);
+    restartTransaction();
+
+    assertEquals("look @demo", getService(ActivityDAO.class).find(Long.parseLong(activity.getId())).getBody());
+  }
+
+  /**
    * An update that gives some template params only keeps the mentions of the
    * others, and a listed param read with its links keeps its own
    */
