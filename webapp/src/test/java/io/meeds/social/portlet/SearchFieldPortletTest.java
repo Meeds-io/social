@@ -178,6 +178,8 @@ class SearchFieldPortletTest {
     lenient().when(request.getPreferences()).thenReturn(preferences);
     lenient().when(preferences.getValue("name", null)).thenReturn(NAME);
     when(config.getInitParameter("portlet-view-dispatched-file-path")).thenReturn("/view.jsp");
+    // Stubbed for the save checks to report this call: strict stubs would fail it before them
+    lenient().doNothing().when(hiddenApplicationService).setHideAllowed(any(), any(), anyBoolean());
     portlet.init(config);
   }
 
@@ -197,6 +199,12 @@ class SearchFieldPortletTest {
     assertEquals(JsonUtils.toJsonString(SearchFieldSettings.parse(settings)), storedPreferences.getValue("settings"));
     verify(preferences, never()).setValue(any(), any());
     verify(preferences, never()).store();
+    verifyNoHidingWriteOutsideTheSave();
+  }
+
+  /** A save writes Allow hiding in the transaction of the window write, which the three-argument call is outside */
+  private void verifyNoHidingWriteOutsideTheSave() {
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
   }
 
   @AfterEach
@@ -335,6 +343,7 @@ class SearchFieldPortletTest {
     verify(preferences, never()).setValue(any(), any());
     verify(preferences, never()).store();
     verify(layoutService, never()).save(any(ApplicationState.class), any(Portlet.class));
+    verifyNoHidingWriteOutsideTheSave();
   }
 
   /**
@@ -364,6 +373,7 @@ class SearchFieldPortletTest {
     assertEquals(JsonUtils.toJsonString(SearchFieldSettings.parse("{\"allowHiding\": false}")), storedPreferences.getValue("settings"));
     verify(layoutService, times(2)).save(any(), eq(storedPreferences));
     verify(preferences, never()).store();
+    verifyNoHidingWriteOutsideTheSave();
   }
 
   /** A new window, a copy or a shared-layout window takes the option its settings carry, at its first display */
