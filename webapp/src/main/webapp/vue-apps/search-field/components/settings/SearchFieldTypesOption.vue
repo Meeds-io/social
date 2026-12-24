@@ -33,18 +33,28 @@
       ref="types"
       :aria-label="$t('searchField.settings.types')"
       class="no-border ma-0 pa-0">
-      <v-checkbox
+      <v-tooltip
         v-for="type in options"
         :key="type.name"
-        :input-value="types.includes(type.name)"
-        class="ma-0 pa-0"
-        hide-details
-        dense
-        @change="toggle(type.name, $event)">
-        <template #label>
-          <span class="text-body">{{ type.label }}</span>
+        :disabled="!notInSpaces(type)"
+        bottom>
+        <template #activator="{ on, attrs }">
+          <div v-bind="attrs" v-on="on">
+            <v-checkbox
+              :input-value="types.includes(type.name)"
+              :disabled="notInSpaces(type)"
+              class="ma-0 pa-0"
+              hide-details
+              dense
+              @change="toggle(type.name, $event)">
+              <template #label>
+                <span class="text-body">{{ type.label }}</span>
+              </template>
+            </v-checkbox>
+          </div>
         </template>
-      </v-checkbox>
+        <span>{{ $t('searchField.settings.types.notInSpaces') }}</span>
+      </v-tooltip>
     </fieldset>
     <div v-if="ignoredTypes" class="text-subtitle text-start mt-2">
       {{ $t('searchField.settings.types.ignored', {0: ignoredTypes}) }}
@@ -97,6 +107,10 @@ export default {
     },
   },
   methods: {
+    // A checked type stays enabled, so that it can be unchecked
+    notInSpaces(type) {
+      return this.inSpaces && !type.spaceFilterEnabled && !this.types.includes(type.name);
+    },
     toggle(name, checked) {
       const types = this.types.filter(type => type !== name);
       this.$emit('update:types', checked ? [...types, name] : types);

@@ -37,7 +37,7 @@
         :aria-label="$t('searchField.search')"
         :disabled="preview"
         :loading="loading"
-        class="flex-shrink-0 ms-n1"
+        class="focus-overlay-on-keyboard flex-shrink-0 ms-n1"
         type="submit"
         small
         icon>
@@ -49,6 +49,7 @@
         :placeholder="placeholder"
         :aria-label="placeholder"
         :disabled="preview"
+        :class="preview && 'not-clickable'"
         class="ignore-vuetify-classes no-border no-box-shadow transparent min-width-0 fill-height text-overflow-ellipsis text-body flex-grow-1 my-0 mx-2 pa-0"
         enterkeyhint="search"
         autocomplete="off"
@@ -73,9 +74,9 @@
           <button
             :aria-label="filtersTitle"
             type="button"
-            class="d-flex align-center flex-shrink-0 ps-3"
+            class="not-clickable d-flex align-center flex-shrink-0 ps-3"
             v-on="on">
-            <v-icon size="16" class="icon-default-color">fa-filter</v-icon>
+            <v-icon size="16" class="primary--text">fa-filter</v-icon>
           </button>
         </template>
         <span>{{ filtersTitle }}</span>

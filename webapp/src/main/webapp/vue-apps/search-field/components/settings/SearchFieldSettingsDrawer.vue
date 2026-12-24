@@ -64,9 +64,11 @@
           no-expand-icon
           back-icon />
         <setting-option
-          v-model="draft.showFilterIcon"
+          :value="prefiltered && draft.showFilterIcon"
           :label="$t('searchField.settings.showFilterIcon')"
-          :hint="$t('searchField.settings.showFilterIcon.hint')" />
+          :hint="$t(prefiltered ? 'searchField.settings.showFilterIcon.hint' : 'searchField.settings.showFilterIcon.noFilter')"
+          :disabled="!prefiltered"
+          @input="draft.showFilterIcon = $event" />
         <setting-option
           v-model="draft.allowHiding"
           :label="$t('searchField.settings.allowHiding')" />
@@ -102,6 +104,10 @@ export default {
     version: 0,
   }),
   computed: {
+    // The filter icon shows only on a prefiltered search
+    prefiltered() {
+      return this.draft.inSpaces || this.draft.byTypes;
+    },
     placeholderChoices() {
       return ['default', 'custom'].map(value => ({
         value,
