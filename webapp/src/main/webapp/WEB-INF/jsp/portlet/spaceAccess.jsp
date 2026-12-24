@@ -64,8 +64,8 @@
       const data = JSON.parse(
         decodeURIComponent(document.getElementById('<%=valueDomId%>').value)
       );
-      if (urlParams.has('isParentSpaceMember')) {
-        data.isParentSpaceMember = urlParams.get('isParentSpaceMember') === 'true';
+      if (urlParams.has('canJoinSubspace')) {
+        data.canJoinSubspace = urlParams.get('canJoinSubspace') === 'true';
       }
       data.spaceInvitationToken = spaceInvitationToken;
       require(['PORTLET/social/SpaceAccessPortlet'],

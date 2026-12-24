@@ -409,7 +409,10 @@ export function join(spaceId, invitationToken) {
     }),
   }).then(resp => {
     if (!resp?.ok) {
-      throw new Error('Response code indicates a server error', resp);
+      // the body of a refusal holds its message code
+      return resp.text().then(messageCode => {
+        throw new Error(messageCode || 'Response code indicates a server error');
+      });
     }
   });
 }
@@ -429,7 +432,10 @@ export function requestJoin(spaceId, invitationToken) {
     }),
   }).then(resp => {
     if (!resp?.ok) {
-      throw new Error('Response code indicates a server error', resp);
+      // the body of a refusal holds its message code
+      return resp.text().then(messageCode => {
+        throw new Error(messageCode || 'Response code indicates a server error');
+      });
     }
   });
 }

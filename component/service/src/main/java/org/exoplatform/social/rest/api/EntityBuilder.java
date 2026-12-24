@@ -1083,7 +1083,7 @@ public class EntityBuilder {
       if (space.getParentSpaceId() != null
           && space.getParentSpaceId() > 0
           && StringUtils.equals(userId, getCurrentUserName())) {
-        spaceEntity.setIsParentSpaceMember(spaceService.isMember(String.valueOf(space.getParentSpaceId()), userId));
+        spaceEntity.setCanJoinSubspace(spaceService.canJoinSubspace(space, userId));
       }
       spaceEntity.setCanEdit(canEdit);
       spaceEntity.setCanDelete(spaceService.canDeleteSpace(space, userId));
