@@ -53,6 +53,7 @@ import org.exoplatform.social.core.listeners.ActivityTagMetadataListenerTest;
 import org.exoplatform.social.core.listeners.GroupSynchronizationSocialProfileListenerTest;
 import org.exoplatform.social.core.listeners.ManagerPropertySettingUpdatedListenerTest;
 import org.exoplatform.social.core.listeners.ProfilePropertySettingOptionTranslationListenerTest;
+import org.exoplatform.social.core.manager.ActivityManagerDocumentsGuardTest;
 import org.exoplatform.social.core.manager.ActivityManagerTest;
 import org.exoplatform.social.core.manager.IdentityManagerTest;
 import org.exoplatform.social.core.manager.RelationshipManagerTest;
@@ -118,6 +119,7 @@ import org.exoplatform.social.core.storage.cache.CachedSpaceStorageCommittedRead
   SearchServiceTest.class,
   ActivityStorageTest.class,
   ActivityManagerTest.class,
+  ActivityManagerDocumentsGuardTest.class,
   IdentityManagerTest.class,
   SpaceServiceTest.class,
   UserSpacesServiceTest.class,

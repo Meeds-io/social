@@ -27,15 +27,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Validate;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.utils.PropertyManager;
+import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.log.ExoLogger;
@@ -64,6 +67,8 @@ import org.exoplatform.social.core.space.spi.SpaceService;
 import org.exoplatform.social.core.storage.ActivityStorageException;
 import org.exoplatform.social.core.storage.api.ActivityStorage;
 
+import io.meeds.social.space.security.service.SpaceSecurityService;
+
 /**
  * Class ActivityManagerImpl implements ActivityManager without caching.
  *
@@ -85,6 +90,12 @@ public class ActivityManagerImpl implements ActivityManager {
 
   /** spaceService */
   protected SpaceService                  spaceService;
+
+  /**
+   * Resolved at first use: a Spring bean, not yet published when the Kernel
+   * builds this component
+   */
+  private SpaceSecurityService            spaceSecurityService;
 
   protected ActivityLifeCycle             activityLifeCycle              = new ActivityLifeCycle();
 
@@ -203,36 +214,7 @@ public class ActivityManagerImpl implements ActivityManager {
    * {@inheritDoc}
    */
   public void saveActivityNoReturn(Identity streamOwner, ExoSocialActivity newActivity) {
-    if (!streamOwner.isEnable()) {
-      LOG.warn("Activity could not be saved. Owner has been disabled.");
-      return;
-    }
-
-    if (newActivity.getType() != null && activityTypesRegistry.get(newActivity.getType()) != null
-        && !activityTypesRegistry.get(newActivity.getType()).booleanValue()) {
-      if (LOG.isDebugEnabled()) {
-        LOG.debug("Activity could not be saved. Activity Type {} has been disabled.", newActivity.getType());
-      }
-      return;
-    }
-
-    if (newActivity.getPublicationStartTime() != null) {
-      if (newActivity.getPublicationStartTime() <= System.currentTimeMillis()) {
-        throw new IllegalArgumentException("activity.publicationStartTimeMustBeInFuture");
-      }
-      // A scheduled activity stays hidden from streams, search and
-      // notifications until its publication time
-      newActivity.isHidden(true);
-    }
-
-    ExoSocialActivity savedActivity = activityStorage.saveActivity(streamOwner, newActivity);
-    newActivity.setId(savedActivity.getId());
-    if (newActivity.getPublicationStartTime() == null) {
-      // The creation lifecycle event of a scheduled activity is broadcasted
-      // only once, at publication time, so that notifications and other
-      // listeners process the activity when it becomes visible
-      activityLifeCycle.saveActivity(newActivity);
-    }
+    saveActivity(streamOwner, newActivity, true);
   }
 
   /**
@@ -437,6 +419,7 @@ public class ActivityManagerImpl implements ActivityManager {
     boolean contentChanged = (activity.getTitle() != null && !StringUtils.equals(activity.getTitle(),
                                                                                  existingActivity.getTitle()))
         || (activity.getBody() != null && !StringUtils.equals(activity.getBody(), existingActivity.getBody()));
+    checkActivityDocuments(() -> getActivityStreamOwnerIdentity(activityId), activity, existingActivity);
     activityStorage.updateActivity(activity);
 
     if (previousMentions.length > 0) {
@@ -555,7 +538,9 @@ public class ActivityManagerImpl implements ActivityManager {
     // pass the previous mentions in the activity, since there is no way to do
     // so,
     // as a solution we pass them throw the activity's template params
-    String[] previousMentions = StringUtils.isEmpty(commentId) ? new String[0] : getActivity(commentId).getMentionedIds();
+    ExoSocialActivity storedComment = StringUtils.isEmpty(commentId) ? null : getActivity(commentId);
+    String[] previousMentions = StringUtils.isEmpty(commentId) ? new String[0] : storedComment.getMentionedIds();
+    checkActivityDocuments(() -> getActivityStreamOwnerIdentity(existingActivity.getId()), comment, storedComment);
     activityStorage.saveComment(existingActivity, comment);
 
     if (StringUtils.isEmpty(commentId)) {
@@ -1159,18 +1144,30 @@ public class ActivityManagerImpl implements ActivityManager {
       title = activityShareAction.getMessage();
     }
 
+    List<Identity> targets = new ArrayList<>();
     List<ExoSocialActivity> sharedActivities = new ArrayList<>();
     for (Long spaceId : activityShareAction.getSpaceIds()) {
       Space space = spaceService.getSpaceById(String.valueOf(spaceId));
-      Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+      targets.add(identityManager.getOrCreateSpaceIdentity(space.getPrettyName()));
       ExoSocialActivity sharedActivity = new ExoSocialActivityImpl();
       sharedActivity.setTitle(title);
       sharedActivity.setBody(activity != null ? activity.getTitle() : null);
       sharedActivity.setType(type);
       sharedActivity.setUserId(viewerIdentityId);
       sharedActivity.setTemplateParams(templateParams);
-      saveActivityNoReturn(spaceIdentity, sharedActivity);
       sharedActivities.add(sharedActivity);
+    }
+    // Each copy is decided against the activity shared, so that the documents
+    // it already carries are not decided again: the share proceeds, and the
+    // access it gives them is their space's decision (eXip 7.3.0.51, row #10).
+    // Every copy is decided before the first is stored: a refused one stores
+    // none.
+    for (int i = 0; i < targets.size(); i++) {
+      Identity target = targets.get(i);
+      checkActivityDocuments(() -> target, sharedActivities.get(i), activity);
+    }
+    for (int i = 0; i < targets.size(); i++) {
+      saveActivity(targets.get(i), sharedActivities.get(i), false);
     }
     return sharedActivities;
   }
@@ -1197,8 +1194,84 @@ public class ActivityManagerImpl implements ActivityManager {
     }
   }
 
+  private void saveActivity(Identity streamOwner, ExoSocialActivity newActivity, boolean decideDocuments) {
+    if (!streamOwner.isEnable()) {
+      LOG.warn("Activity could not be saved. Owner has been disabled.");
+      return;
+    }
+
+    if (newActivity.getType() != null && activityTypesRegistry.get(newActivity.getType()) != null
+        && !activityTypesRegistry.get(newActivity.getType()).booleanValue()) {
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("Activity could not be saved. Activity Type {} has been disabled.", newActivity.getType());
+      }
+      return;
+    }
+
+    if (newActivity.getPublicationStartTime() != null) {
+      if (newActivity.getPublicationStartTime() <= System.currentTimeMillis()) {
+        throw new IllegalArgumentException("activity.publicationStartTimeMustBeInFuture");
+      }
+      // A scheduled activity stays hidden from streams, search and
+      // notifications until its publication time
+      newActivity.isHidden(true);
+    }
+
+    if (decideDocuments) {
+      checkActivityDocuments(() -> streamOwner, newActivity, null);
+    }
+    ExoSocialActivity savedActivity = activityStorage.saveActivity(streamOwner, newActivity);
+    newActivity.setId(savedActivity.getId());
+    if (newActivity.getPublicationStartTime() == null) {
+      // The creation lifecycle event of a scheduled activity is broadcasted
+      // only once, at publication time, so that notifications and other
+      // listeners process the activity when it becomes visible
+      activityLifeCycle.saveActivity(newActivity);
+    }
+  }
+
   private ActivityTypePlugin getActivityTypePlugin(String type) {
     return activityTypePlugins.containsKey(type) ? activityTypePlugins.get(type) : null;
+  }
+
+  /**
+   * Refuses, before anything is stored, an activity or a comment whose files
+   * or template parameters would carry a document of a space keeping its
+   * documents inside into another stream (eXip 7.3.0.51, D-19). One that
+   * carries neither names no document, and its stream is not resolved.
+   *
+   * @param streamOwner resolves the owner of the stream the activity is in;
+   *          for a comment, the stream of its activity
+   * @param activity the activity or the comment about to be stored
+   * @param storedActivity its stored version on an update; on a share, the
+   *          activity shared; null on a creation
+   */
+  private void checkActivityDocuments(Supplier<Identity> streamOwner,
+                                      ExoSocialActivity activity,
+                                      ExoSocialActivity storedActivity) {
+    if (CollectionUtils.isEmpty(activity.getFiles()) && MapUtils.isEmpty(activity.getTemplateParams())) {
+      return;
+    }
+    SpaceSecurityService securityService = getSpaceSecurityService();
+    if (securityService != null) {
+      securityService.checkActivityDocuments(streamOwner.get(), activity, storedActivity);
+    }
+  }
+
+  private SpaceSecurityService getSpaceSecurityService() {
+    if (spaceSecurityService == null) {
+      spaceSecurityService = ExoContainerContext.getService(SpaceSecurityService.class);
+    }
+    return spaceSecurityService;
+  }
+
+  /**
+   * Sets the service a test asks instead of the container's
+   *
+   * @param spaceSecurityService the space security service
+   */
+  void setSpaceSecurityService(SpaceSecurityService spaceSecurityService) {
+    this.spaceSecurityService = spaceSecurityService;
   }
 
 }

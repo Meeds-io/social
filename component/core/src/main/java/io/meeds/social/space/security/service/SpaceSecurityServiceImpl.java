@@ -36,6 +36,8 @@ import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
+import org.exoplatform.social.core.activity.model.ExoSocialActivity;
+import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.jpa.storage.SpaceStorage;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
@@ -44,11 +46,14 @@ import io.meeds.portal.security.constant.UserRegistrationType;
 import io.meeds.portal.security.service.SecuritySettingService;
 import io.meeds.social.space.constant.SpaceMembershipStatus;
 import io.meeds.social.space.security.SpaceSecurityAudit;
+import io.meeds.social.space.security.exception.ActivityAttachmentRefusedException;
+import io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException;
 import io.meeds.social.space.security.exception.SpaceSecurityChangeNotAppliedException;
 import io.meeds.social.space.security.exception.SpaceSecurityRefusedException;
 import io.meeds.social.space.security.model.SpaceSecuritySettings;
 import io.meeds.social.space.security.model.SpaceSettingsChange;
 import io.meeds.social.space.security.model.SpaceSettingsChangeResult;
+import io.meeds.social.space.security.plugin.ActivityDocumentsGuardPlugin;
 import io.meeds.social.space.security.plugin.SpaceSecuritySettingsPlugin;
 import io.meeds.social.space.service.SpaceExtendedPropertiesNotifier;
 import io.meeds.social.space.template.service.SpaceTemplateService;
@@ -197,6 +202,30 @@ public class SpaceSecurityServiceImpl implements SpaceSecurityService, Applicati
   @Override
   public boolean isExternalMemberAllowed(SpaceSecuritySettings settings) {
     return !isExternalFeatureEnabled() || settings == null || !Boolean.FALSE.equals(settings.getExternalMembersAllowed());
+  }
+
+  @Override
+  public void checkActivityDocuments(Identity streamOwner,
+                                     ExoSocialActivity activity,
+                                     ExoSocialActivity storedActivity) throws ActivityAttachmentRefusedException {
+    if (applicationContext == null) {
+      return;
+    }
+    for (ActivityDocumentsGuardPlugin plugin : applicationContext.getBeansOfType(ActivityDocumentsGuardPlugin.class).values()) {
+      try {
+        plugin.checkActivityDocuments(streamOwner, activity, storedActivity);
+      } catch (ActivityAttachmentRefusedException e) {
+        throw e;
+      } catch (RuntimeException e) {
+        // Fails closed (TR-S1): a plugin that cannot decide, a bridged bean
+        // whose target cannot be resolved for one, leaves nothing stored
+        LOG.warn("An activity of stream {} not stored: {} failed to check its documents",
+                 streamOwner == null ? null : streamOwner.getId(),
+                 plugin.getClass().getName(),
+                 e);
+        throw new ActivityDocumentsCheckFailedException(e);
+      }
+    }
   }
 
   private Space getExistingSpace(long spaceId) throws ObjectNotFoundException {

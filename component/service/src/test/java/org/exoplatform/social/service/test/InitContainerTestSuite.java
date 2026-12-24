@@ -72,6 +72,7 @@ import io.meeds.social.space.rest.SpaceSecurityRestTest;
   NotificationsRestServiceTest.class,
   ActivityRestResourcesTest.class,
   org.exoplatform.social.rest.impl.activity.ActivityRestKeptInsideFilesTest.class,
+  org.exoplatform.social.rest.impl.activity.ActivityRestAttachmentRefusalTest.class,
   IdentityRestResourcesTest.class,
   RelationshipsRestResourcesTest.class,
   SpaceRestResourcesTest.class,

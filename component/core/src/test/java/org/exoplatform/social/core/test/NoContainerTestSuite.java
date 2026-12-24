@@ -138,6 +138,7 @@ import io.meeds.social.people.service.PeopleDirectoryFilterServiceTest;
 import io.meeds.social.people.service.PeopleDirectoryGroupFilterServiceTest;
 import io.meeds.social.people.service.PeopleDirectoryServiceTest;
 import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
+import io.meeds.social.space.security.service.SpaceSecurityServiceActivityDocumentsTest;
 import io.meeds.social.space.security.service.SpaceSecurityServiceImplTest;
 import io.meeds.social.space.security.service.SpaceSecurityServiceTemplateAdministrationTest;
 
@@ -259,6 +260,7 @@ import io.meeds.social.space.security.service.SpaceSecurityServiceTemplateAdmini
     WindowKindServiceTest.class,
     PageContentBlockUtilsTest.class,
     SpaceSecurityServiceImplTest.class,
+    SpaceSecurityServiceActivityDocumentsTest.class,
     SpaceSecurityServiceTemplateAdministrationTest.class
 })
 public class NoContainerTestSuite {

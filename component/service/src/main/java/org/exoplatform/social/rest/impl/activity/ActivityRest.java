@@ -86,6 +86,9 @@ import org.exoplatform.social.rest.entity.DataEntity;
 import org.exoplatform.social.rest.entity.MetadataItemEntity;
 import org.exoplatform.social.service.rest.api.VersionResources;
 
+import io.meeds.social.space.security.exception.ActivityAttachmentRefusedException;
+import io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -253,6 +256,7 @@ public class ActivityRest implements ResourceContainer {
       value = {
           @ApiResponse(responseCode = "200", description = "Request fulfilled"),
           @ApiResponse(responseCode = "500", description = "Internal server error"),
+          @ApiResponse(responseCode = "403", description = "A document it attaches belongs to a space keeping its documents inside: the body is the message code"),
           @ApiResponse(responseCode = "400", description = "Invalid query input") }
   )
   public Response postActivity(
@@ -308,10 +312,16 @@ public class ActivityRest implements ResourceContainer {
 
     EntityBuilder.buildActivityParamsFromEntity(activity, model.getTemplateParams());
 
-    if (StringUtils.isBlank(spaceId)) {
-      activityManager.saveActivityNoReturn(authenticatedUserIdentity, activity);
-    } else {
-      activityManager.saveActivityNoReturn(spaceIdentity, activity);
+    try {
+      if (StringUtils.isBlank(spaceId)) {
+        activityManager.saveActivityNoReturn(authenticatedUserIdentity, activity);
+      } else {
+        activityManager.saveActivityNoReturn(spaceIdentity, activity);
+      }
+    } catch (ActivityAttachmentRefusedException e) {
+      return refuseAttachment(e, authenticatedUser);
+    } catch (ActivityDocumentsCheckFailedException e) {
+      return documentsCheckFailed(e);
     }
 
     ActivityEntity activityEntity = EntityBuilder.buildEntityFromActivity(activity,
@@ -396,6 +406,7 @@ public class ActivityRest implements ResourceContainer {
       value = {
           @ApiResponse(responseCode = "200", description = "Request fulfilled"),
           @ApiResponse(responseCode = "500", description = "Internal server error"),
+          @ApiResponse(responseCode = "403", description = "A document it attaches belongs to a space keeping its documents inside: the body is the message code"),
           @ApiResponse(responseCode = "400", description = "Invalid query input") }
   )
   public Response updateActivityById(
@@ -440,7 +451,13 @@ public class ActivityRest implements ResourceContainer {
       }
       activity.setPublicationStartTime(model.getPublicationStartTime());
     }
-    activityManager.updateActivity(activity, true);
+    try {
+      activityManager.updateActivity(activity, true);
+    } catch (ActivityAttachmentRefusedException e) {
+      return refuseAttachment(e, authenticatedUser);
+    } catch (ActivityDocumentsCheckFailedException e) {
+      return documentsCheckFailed(e);
+    }
 
     ActivityEntity activityInfo = EntityBuilder.buildEntityFromActivity(activity, currentUser, uriInfo.getPath(), expand);
     return EntityBuilder.getResponse(activityInfo.getDataEntity(), uriInfo, RestUtils.getJsonMediaType(), Response.Status.OK);
@@ -572,6 +589,7 @@ public class ActivityRest implements ResourceContainer {
       value = {
           @ApiResponse(responseCode = "200", description = "Request fulfilled"),
           @ApiResponse(responseCode = "500", description = "Internal server error"),
+          @ApiResponse(responseCode = "403", description = "A document it attaches belongs to a space keeping its documents inside: the body is the message code"),
           @ApiResponse(responseCode = "400", description = "Invalid query input") }
   )
   public Response postComment(
@@ -618,7 +636,13 @@ public class ActivityRest implements ResourceContainer {
     comment.setUserId(currentUser.getId());
     comment.setFiles(model.getFiles());
     EntityBuilder.buildActivityFromEntity(model, comment);
-    activityManager.saveComment(activity, comment);
+    try {
+      activityManager.saveComment(activity, comment);
+    } catch (ActivityAttachmentRefusedException e) {
+      return refuseAttachment(e, authenticatedUser);
+    } catch (ActivityDocumentsCheckFailedException e) {
+      return documentsCheckFailed(e);
+    }
 
     CommentEntity commentEntity = EntityBuilder.buildEntityFromComment(activityManager.getActivity(comment.getId()),
                                                                        currentUser,
@@ -644,6 +668,7 @@ public class ActivityRest implements ResourceContainer {
       value = {
           @ApiResponse(responseCode = "200", description = "Request fulfilled"),
           @ApiResponse(responseCode = "500", description = "Internal server error"),
+          @ApiResponse(responseCode = "403", description = "A document it attaches belongs to a space keeping its documents inside: the body is the message code"),
           @ApiResponse(responseCode = "400", description = "Invalid query input") }
   )
   public Response updateComment(
@@ -698,7 +723,13 @@ public class ActivityRest implements ResourceContainer {
       comment.setTitle(model.getTitle());
     }
     comment.setUpdated(System.currentTimeMillis());
-    activityManager.updateActivity(comment, true);
+    try {
+      activityManager.updateActivity(comment, true);
+    } catch (ActivityAttachmentRefusedException e) {
+      return refuseAttachment(e, authenticatedUser);
+    } catch (ActivityDocumentsCheckFailedException e) {
+      return documentsCheckFailed(e);
+    }
     CommentEntity commentEntity = EntityBuilder.buildEntityFromComment(activityManager.getActivity(comment.getId()),
                                                                        currentUser,
                                                                        uriInfo.getPath(),
@@ -724,6 +755,7 @@ public class ActivityRest implements ResourceContainer {
           @ApiResponse(responseCode = "200", description = "Request fulfilled"),
           @ApiResponse(responseCode = "401", description = "Unauthorized"),
           @ApiResponse(responseCode = "500", description = "Internal server error"),
+          @ApiResponse(responseCode = "403", description = "A document its template names, and the activity shared does not carry, belongs to a space keeping its documents inside: the body is the message code; no copy is stored"),
           @ApiResponse(responseCode = "400", description = "Invalid query input") }
   )
   public Response shareActivity(
@@ -774,6 +806,10 @@ public class ActivityRest implements ResourceContainer {
                                                        activityId,
                                                        targetSpaces,
                                                        currentUser);
+    } catch (ActivityAttachmentRefusedException e) {
+      return refuseAttachment(e, authenticatedUser);
+    } catch (ActivityDocumentsCheckFailedException e) {
+      return documentsCheckFailed(e);
     } catch (IllegalAccessException e) {
       LOG.warn("User {} doesn't have access to share activity {}", authenticatedUser, activityId, e);
       return Response.status(Response.Status.UNAUTHORIZED).entity(e.getMessage()).build();
@@ -818,7 +854,11 @@ public class ActivityRest implements ResourceContainer {
       return Response.status(Response.Status.BAD_REQUEST).entity("activity.scheduledActivityCannotBeUnhidden").build();
     }
     activity.isHidden(false);
-    activityManager.updateActivity(activity, true);
+    try {
+      activityManager.updateActivity(activity, true);
+    } catch (ActivityDocumentsCheckFailedException e) {
+      return documentsCheckFailed(e);
+    }
     return Response.noContent().build();
   }
 
@@ -1274,6 +1314,23 @@ public class ActivityRest implements ResourceContainer {
       lastUpdate = posterIdentity.getCacheTime() > lastUpdate ? posterIdentity.getCacheTime() : lastUpdate;
     }
     return lastUpdate;
+  }
+
+  /**
+   * Answers a refused attachment with its message code, which the UI shows as
+   * a label, and records the refusal
+   */
+  private Response refuseAttachment(ActivityAttachmentRefusedException refusal, String username) {
+    refusal.audit(username, ActivityAttachmentRefusedException.REST_CHANNEL);
+    return Response.status(Response.Status.FORBIDDEN).entity(refusal.getMessageCode()).build();
+  }
+
+  /**
+   * The documents could not be checked, which the service logged with the
+   * failing plugin: nothing was stored, and the body names the failure
+   */
+  private Response documentsCheckFailed(ActivityDocumentsCheckFailedException failure) {
+    return Response.serverError().entity(failure.getMessageCode()).build();
   }
 
 }

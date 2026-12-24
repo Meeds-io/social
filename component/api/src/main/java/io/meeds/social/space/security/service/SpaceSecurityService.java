@@ -22,9 +22,12 @@ import java.util.Collection;
 import java.util.Set;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.social.core.activity.model.ExoSocialActivity;
+import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.space.model.Space;
 
 import io.meeds.social.space.constant.SpaceMembershipStatus;
+import io.meeds.social.space.security.exception.ActivityAttachmentRefusedException;
 import io.meeds.social.space.security.model.SpaceSecuritySettings;
 
 /**
@@ -161,5 +164,26 @@ public interface SpaceSecurityService {
    *         of "External users can join this space" (ID 2)
    */
   boolean isExternalMemberAllowed(SpaceSecuritySettings settings);
+
+  /**
+   * Asks every
+   * {@link io.meeds.social.space.security.plugin.ActivityDocumentsGuardPlugin},
+   * collected at call time,
+   * whether the documents an activity or a comment is given may be carried
+   * into its stream.
+   *
+   * @param streamOwner the owner of the stream the activity is posted in; for
+   *          a comment, the stream of its activity
+   * @param activity the activity or the comment about to be stored
+   * @param storedActivity its stored version on an update; on a share, the
+   *          activity shared; null on a creation
+   * @throws ActivityAttachmentRefusedException when a plugin refuses one of its
+   *           documents
+   * @throws io.meeds.social.space.security.exception.ActivityDocumentsCheckFailedException
+   *           when a plugin fails otherwise: nothing may be stored
+   */
+  void checkActivityDocuments(Identity streamOwner,
+                              ExoSocialActivity activity,
+                              ExoSocialActivity storedActivity) throws ActivityAttachmentRefusedException;
 
 }
