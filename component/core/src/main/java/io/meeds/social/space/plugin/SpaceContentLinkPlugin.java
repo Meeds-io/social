@@ -37,6 +37,7 @@ import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
 
 import io.meeds.social.cms.model.ContentLinkExtension;
+import io.meeds.social.cms.model.ContentLinkReaders;
 import io.meeds.social.cms.model.ContentLinkSearchResult;
 import io.meeds.social.cms.plugin.ContentLinkPlugin;
 import io.meeds.social.cms.service.ContentLinkPluginService;
@@ -102,6 +103,12 @@ public class SpaceContentLinkPlugin implements ContentLinkPlugin {
                    .map(this::toContentLink)
                    .toList();
     }
+  }
+
+  @Override
+  public ContentLinkReaders getReaders(String objectId, Locale locale) {
+    Space space = spaceService.getSpaceById(objectId);
+    return space == null ? ContentLinkReaders.UNKNOWN : ContentLinkReaders.ofGroup(space.getGroupId(), space.getDisplayName());
   }
 
   @Override
