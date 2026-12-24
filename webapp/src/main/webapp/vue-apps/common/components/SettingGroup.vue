@@ -19,18 +19,19 @@
 -->
 <template>
   <div>
-    <v-btn
+    <div
       v-if="collapsible"
       :aria-expanded="String(opened)"
-      class="d-flex mt-3 mb-5 px-0 text-none text-header"
-      width="100%"
-      height="auto"
-      text
-      @click="opened = !opened">
-      <span class="text-header">{{ label }}</span>
+      class="d-flex align-center mt-3 mb-5 text-header text-start clickable"
+      role="button"
+      tabindex="0"
+      @click="opened = !opened"
+      @keydown.enter.prevent="opened = !opened"
+      @keydown.space.prevent="opened = !opened">
+      <span>{{ label }}</span>
       <v-spacer />
       <v-icon size="14" class="icon-default-color">{{ opened ? 'fa-chevron-up' : 'fa-chevron-down' }}</v-icon>
-    </v-btn>
+    </div>
     <div v-else class="text-header text-start mt-3 mb-5">{{ label }}</div>
     <div v-show="opened">
       <slot></slot>
