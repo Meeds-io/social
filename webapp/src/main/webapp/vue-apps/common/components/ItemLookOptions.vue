@@ -55,7 +55,9 @@
           class="mb-4"
           @refresh="updateCustomCorners" />
       </template>
-      <setting-option :label="$t('itemLook.colors')">
+      <setting-option
+        :label="$t('itemLook.colors')"
+        :hint="look.ownColors && ownColorsHint || null">
         <setting-choice
           :label="$t('itemLook.colors')"
           :value="look.ownColors ? 'OWN' : 'ONE'"
@@ -174,6 +176,11 @@ export default {
     },
     // How the items' own colors are called, such as 'Link colors'
     ownColorsLabel: {
+      type: String,
+      default: null,
+    },
+    // What the swatch colors when each item takes its own color: the items without one
+    ownColorsHint: {
       type: String,
       default: null,
     },
