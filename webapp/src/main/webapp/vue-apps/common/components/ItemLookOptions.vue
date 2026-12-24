@@ -87,6 +87,12 @@
           </template>
         </color-picker>
       </setting-option>
+      <!-- Under the row, so that the choice stays where the pointer is when the hint shows -->
+      <div
+        v-if="look.ownColors && ownColorsHint"
+        class="text-subtitle text-start mt-n3 mb-4">
+        {{ ownColorsHint }}
+      </div>
     </setting-group>
     <setting-group :label="$t('itemLook.group.content')">
       <setting-option :label="$t('itemLook.iconSize')">
@@ -174,6 +180,11 @@ export default {
     },
     // How the items' own colors are called, such as 'Link colors'
     ownColorsLabel: {
+      type: String,
+      default: null,
+    },
+    // What the swatch colors when each item takes its own color: the items without one
+    ownColorsHint: {
       type: String,
       default: null,
     },
