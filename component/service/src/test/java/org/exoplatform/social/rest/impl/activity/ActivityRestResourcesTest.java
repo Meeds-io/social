@@ -18,6 +18,8 @@
  */
 package org.exoplatform.social.rest.impl.activity;
 
+import static org.exoplatform.social.core.jpa.test.AbstractCoreTest.waitForNextMillisecond;
+
 import java.lang.reflect.Field;
 import java.util.*;
 
@@ -551,6 +553,7 @@ public class ActivityRestResourcesTest extends AbstractResourceTest {
 
     //root posts another activity
     String input = "{\"title\":title6}";
+    waitForNextMillisecond();
     response = getResponse("POST", getURLResource("activities?spaceId=" + space.getId()), input);
     assertNotNull(response);
     assertEquals(200, response.getStatus());
