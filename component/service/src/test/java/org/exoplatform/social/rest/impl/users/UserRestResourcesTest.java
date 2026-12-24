@@ -774,6 +774,42 @@ public class UserRestResourcesTest extends AbstractResourceTest {
 
   }
 
+  public void testGetUserAvatarAtAListedSize() throws Exception {
+    String user = "john";
+
+    uploadUserAvatar(user, "user.png");
+
+    startSessionAs("mary");
+
+    Identity identity = identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, user);
+    String avatarUrl = identity.getProfile().getAvatarUrl().replace("/portal/rest", "");
+
+    ContainerResponse response = service("GET", avatarUrl + "&size=35x35", "", null, null);
+    assertNotNull(response);
+    assertEquals(200, response.getStatus());
+
+    BufferedImage receivedImage = ImageIO.read(new ByteArrayInputStream((byte[]) response.getEntity()));
+    assertEquals(50, receivedImage.getWidth());
+    assertEquals(50, receivedImage.getHeight());
+  }
+
+  public void testGetUserAvatarWithAnUnusableSize() throws Exception {
+    String user = "john";
+
+    uploadUserAvatar(user, "user.png");
+
+    startSessionAs("mary");
+
+    Identity identity = identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, user);
+    String avatarUrl = identity.getProfile().getAvatarUrl().replace("/portal/rest", "");
+
+    for (String size : new String[] { "-100x100", "100x-100", "0x-1", "-1x0", "axb", "100x" + "9".repeat(20) }) {
+      ContainerResponse response = service("GET", avatarUrl + "&size=" + size, "", null, null);
+      assertNotNull(response);
+      assertEquals(size, 400, response.getStatus());
+    }
+  }
+
   public void testGetUserBannerForAnonymous() throws Exception {
     String user = "john";
 
