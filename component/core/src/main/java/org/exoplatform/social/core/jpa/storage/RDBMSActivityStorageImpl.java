@@ -438,19 +438,15 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     }
     Set<String> mentionedIds = new HashSet<>(activityEntity.getMentionerIds());
     if (!removedMentions.isEmpty()) {
-      List<ActivityEntity> comments = getCommentsAndReplies(activityEntity);
-      boolean mentionRemains = !newMentions.isEmpty()
-                               || comments.stream()
-                                          .anyMatch(comment -> !getMentionTexts(comment.getTitle(),
-                                                                                comment.getTemplateParams()).isEmpty());
-      // once nothing mentions anyone, nobody stays, even who the removed
-      // mention doesn't name anymore, as a former member of the space
-      Set<String> removedIds = mentionRemains ? getMentionedIdentityIds(ownerId, toText(removedMentions), null)
-                                              : new HashSet<>(mentionedIds);
-      removedIds.removeAll(getMentionedIdentityIds(ownerId, title, templateParams));
-      comments.forEach(comment -> removedIds.removeAll(getMentionedIdentityIds(ownerId,
-                                                                               comment.getTitle(),
-                                                                               comment.getTemplateParams())));
+      Set<String> remainingIds = getMentionedIdentityIds(ownerId, title, templateParams);
+      getCommentsAndReplies(activityEntity).forEach(comment -> remainingIds.addAll(getMentionedIdentityIds(ownerId,
+                                                                                                           comment.getTitle(),
+                                                                                                           comment.getTemplateParams())));
+      // once nobody is named, nobody stays, even who the removed mention
+      // doesn't name anymore, as a former member of the space
+      Set<String> removedIds = remainingIds.isEmpty() ? new HashSet<>(mentionedIds)
+                                                      : getRemovedIdentityIds(ownerId, removedMentions);
+      removedIds.removeAll(remainingIds);
       removedIds.forEach(mentionedId -> {
         StreamItemEntity item = new StreamItemEntity(StreamType.MENTIONER);
         item.setOwnerId(Long.parseLong(mentionedId));
@@ -464,6 +460,24 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
       mentionedIds.addAll(addedIds);
     }
     activityEntity.setMentionerIds(mentionedIds);
+  }
+
+  /**
+   * Gives the identities removed mentions name, a user disabled since included.
+   *
+   * @param ownerId the identity id of the stream owner, whose roles can be
+   *          mentioned
+   * @param removedMentions the mentions the new text doesn't hold
+   * @return the identity ids
+   */
+  private Set<String> getRemovedIdentityIds(String ownerId, Map<String, String> removedMentions) {
+    Set<String> removedIds = getMentionedIdentityIds(ownerId, toText(removedMentions), null);
+    removedMentions.values()
+                   .stream()
+                   .map(username -> identityStorage.findIdentity(OrganizationIdentityProvider.NAME, username))
+                   .filter(Objects::nonNull)
+                   .forEach(identity -> removedIds.add(identity.getId()));
+    return removedIds;
   }
 
   /**

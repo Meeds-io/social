@@ -3912,6 +3912,24 @@ public class ActivityManagerTest extends AbstractCoreTest {
   }
 
   /**
+   * A person whose account was disabled since is removed with their name
+   */
+  public void testRemovedMentionOfADisabledUser() {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello @demo @mary");
+    identityManager.processEnabledIdentity("demo", false);
+    try {
+      restartTransaction();
+      ExoSocialActivity edited = activityManager.getActivity(activity.getId());
+      edited.setTitle("hello @mary");
+      activityManager.updateActivity(edited);
+
+      assertMentions("Only mary stays", activity.getId(), "hello @mary", maryIdentity);
+    } finally {
+      identityManager.processEnabledIdentity("demo", true);
+    }
+  }
+
+  /**
    * A person only a reply to a comment mentions stays mentioned by the post
    */
   public void testEditKeepsAPersonAReplyMentions() {
@@ -3961,16 +3979,16 @@ public class ActivityManagerTest extends AbstractCoreTest {
     Space space = createSpace("MentionLeftSpace", "john", "john", "demo", "mary");
     Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
     String title = "hello @member:" + spaceIdentity.getId();
-    ExoSocialActivity activity = createMentioningActivity(spaceIdentity, title);
-    assertMentions("Mary is mentioned", activity.getId(), title, johnIdentity, demoIdentity, maryIdentity);
+    ExoSocialActivity activity = createMentioningActivity(spaceIdentity, title + " me@acme.com");
+    assertMentions("Mary is mentioned", activity.getId(), title + " me@acme.com", johnIdentity, demoIdentity, maryIdentity);
     spaceService.removeMember(spaceService.getSpaceById(space.getId()), "mary");
     restartTransaction();
 
     ExoSocialActivity edited = activityManager.getActivity(activity.getId());
-    edited.setTitle("hello");
+    edited.setTitle("hello me@acme.com");
     activityManager.updateActivity(edited);
 
-    assertMentions("Nobody is mentioned", activity.getId(), "hello");
+    assertMentions("Nobody is mentioned", activity.getId(), "hello me@acme.com");
   }
 
   /**
