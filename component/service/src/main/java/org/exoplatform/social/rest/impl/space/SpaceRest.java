@@ -1301,13 +1301,9 @@ public class SpaceRest implements ResourceContainer {
     if (model.getExternalInvitedUsers() != null
         && (securitySettingService.getRegistrationType() == UserRegistrationType.OPEN
             || securitySettingService.isRegistrationExternalUser())) {
-      String uri = uriInfo.getBaseUri()
-                          .toString()
-                          .substring(0,
-                                     uriInfo.getBaseUri()
-                                            .toString()
-                                            .lastIndexOf("/"));
-      StringBuilder url = new StringBuilder(uri);
+      // The path of the portal's context: the base URI's without its last segment
+      String path = uriInfo.getBaseUri().getRawPath();
+      StringBuilder url = new StringBuilder(RestUtils.getConfiguredDomain()).append(path, 0, path.lastIndexOf('/'));
 
       PasswordRecoveryService passwordRecoveryService = CommonsUtils.getService(PasswordRecoveryService.class);
       LocaleConfigService localeConfigService = CommonsUtils.getService(LocaleConfigService.class);
