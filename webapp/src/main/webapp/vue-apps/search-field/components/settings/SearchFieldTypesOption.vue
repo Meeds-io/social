@@ -37,6 +37,7 @@
         v-for="type in options"
         :key="type.name"
         :input-value="types.includes(type.name)"
+        :disabled="notInSpaces(type)"
         class="ma-0 pa-0"
         hide-details
         dense
@@ -72,6 +73,12 @@ export default {
       default: false,
     },
   },
+  data() {
+    return {
+      // The types checked when the drawer opened or since
+      keptTypes: [...this.types],
+    };
+  },
   computed: {
     choices() {
       return ['all', 'selected'].map(value => ({
@@ -88,16 +95,22 @@ export default {
         }))
         .sort((type1, type2) => type1.label.localeCompare(type2.label));
     },
-    // The search drawer searches these types only when no space is selected
+    // The search drawer searches these types only when no space is selected; also why they are disabled
     ignoredTypes() {
       return this.inSpaces && this.options
-        .filter(({name, spaceFilterEnabled}) => !spaceFilterEnabled && (!this.selected || this.types.includes(name)))
+        .filter(({spaceFilterEnabled}) => !spaceFilterEnabled)
         .map(({label}) => label)
         .join(', ');
     },
   },
   methods: {
+    // A type checked once stays enabled: unchecking it must not take the keyboard focus away
+    notInSpaces(type) {
+      return this.inSpaces && !type.spaceFilterEnabled
+        && !this.types.includes(type.name) && !this.keptTypes.includes(type.name);
+    },
     toggle(name, checked) {
+      this.keptTypes.push(name);
       const types = this.types.filter(type => type !== name);
       this.$emit('update:types', checked ? [...types, name] : types);
       // The browser restores the native state once the click is over, which a screen reader announces
