@@ -38,7 +38,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.api.persistence.ExoTransactional;
@@ -1052,12 +1051,13 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     if (commentMentioners.length == 0)
       return mentioners;
     //
+    Set<String> remainingMentions = isAdded ? Collections.emptySet() : getRemainingMentions(activityEntity, commentEntity);
     for (String mentioner : commentMentioners) {
       if (!mentioners.contains(mentioner) && isAdded) {
         mentioners.add(mentioner);
       }
       if (mentioners.contains(mentioner) && !isAdded
-          && isAllowedToRemove(activityEntity, commentEntity, mentioner)) {
+          && !remainingMentions.contains(mentioner)) {
         mentioners.remove(mentioner);
         // remove stream item
         StreamItemEntity item = new StreamItemEntity(StreamType.MENTIONER);
@@ -1069,18 +1069,22 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
 
   }
 
-  private boolean isAllowedToRemove(ActivityEntity activity, ActivityEntity comment, String mentioner) {
-    if (ArrayUtils.contains(processMentions((Space) null, activity.getTitle(), activity.getTemplateParams()), mentioner)) {
-      return false;
-    }
-    List<ActivityEntity> comments = activity.getComments();
-    comments.remove(comment);
-    for (ActivityEntity cmt : comments) {
-      if (ArrayUtils.contains(processMentions((Space) null, cmt.getTitle(), cmt.getTemplateParams()), mentioner)) {
-        return false;
-      }
-    }
-    return true;
+  /**
+   * Gives the identities an activity, its comments and their replies mention,
+   * by their name or their role, once a comment is deleted.
+   *
+   * @param activity the activity
+   * @param deletedComment the deleted comment or reply
+   * @return the identity ids still mentioned
+   */
+  private Set<String> getRemainingMentions(ActivityEntity activity, ActivityEntity deletedComment) {
+    Map<String, String> mentions = getMentionTexts(activity.getTitle(), activity.getTemplateParams());
+    activityDAO.findCommentsAndSubCommentsOfActivity(activity.getId())
+               .stream()
+               .filter(comment -> !Objects.equals(comment.getId(), deletedComment.getId())
+                                  && !Objects.equals(comment.getParent().getId(), deletedComment.getId()))
+               .forEach(comment -> mentions.putAll(getMentionTexts(comment.getTitle(), comment.getTemplateParams())));
+    return getNamedIdentityIds(activity.getOwnerId(), mentions);
   }
 
   @Override
@@ -1426,9 +1430,10 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
                                                      comment,
                                                      activity.getMentionerIds()
                                                              .toArray(new String[activity.getMentionerIds().size()]),
-                                                     processMentionsByIdentityId(activity.getOwnerId(),
-                                                                                 comment.getTitle(),
-                                                                                 comment.getTemplateParams()),
+                                                     getNamedIdentityIds(activity.getOwnerId(),
+                                                                         getMentionTexts(comment.getTitle(),
+                                                                                         comment.getTemplateParams()))
+                                                                                       .toArray(new String[0]),
                                                      false));
     //
     if (!hasOtherComment(activity, comment.getPosterId())) {

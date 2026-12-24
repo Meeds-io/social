@@ -4243,6 +4243,51 @@ public class ActivityManagerTest extends AbstractCoreTest {
                  Arrays.stream(activityManager.getActivity(activity.getId()).getMentionedIds()).sorted().toList());
   }
 
+  /**
+   * A person a reply under another comment mentions too stays mentioned; a
+   * person only the deleted comment and its own reply mention doesn't
+   */
+  public void testDeletedCommentCountsTheRepliesLeft() {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello");
+    ExoSocialActivity kept = saveComment(activity, null, "a comment");
+    saveComment(activity, kept.getId(), "see @mary");
+    ExoSocialActivity deleted = saveComment(activity, null, "hi @mary @demo");
+    saveComment(activity, deleted.getId(), "yes @demo");
+    assertMentions("Both are mentioned", activity.getId(), "hello", demoIdentity, maryIdentity);
+
+    activityManager.deleteComment(activity.getId(), deleted.getId());
+
+    assertMentions("The reply left still mentions mary", activity.getId(), "hello", maryIdentity);
+  }
+
+  /**
+   * A person only the deleted comment mentions goes, their account disabled
+   * since or not
+   */
+  public void testDeletedCommentRemovesADisabledUser() {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello");
+    ExoSocialActivity comment = saveComment(activity, null, "hi @demo");
+    assertMentions("Demo is mentioned", activity.getId(), "hello", demoIdentity);
+    identityManager.processEnabledIdentity("demo", false);
+    try {
+      restartTransaction();
+      activityManager.deleteComment(activity.getId(), comment.getId());
+
+      assertMentions("Nobody is mentioned", activity.getId(), "hello");
+    } finally {
+      identityManager.processEnabledIdentity("demo", true);
+    }
+  }
+
+  private ExoSocialActivity saveComment(ExoSocialActivity activity, String parentCommentId, String title) {
+    ExoSocialActivity comment = new ExoSocialActivityImpl();
+    comment.setTitle(title);
+    comment.setUserId(johnIdentity.getId());
+    comment.setParentCommentId(parentCommentId);
+    activityManager.saveComment(activity, comment);
+    return comment;
+  }
+
   private void changeCategory(String eventName, String activityId) throws Exception {
     CategoryLinkModifiedListener listener = new CategoryLinkModifiedListener();
     FieldUtils.writeField(listener, "activityManager", activityManager, true);
