@@ -661,7 +661,15 @@ public class SpaceRest implements ResourceContainer {
       //
       builder = (eTag == null ? null : request.evaluatePreconditions(eTag));
       if (builder == null) {
-        int[] dimension = Utils.parseDimension(size);
+        int[] dimension;
+        try {
+          dimension = Utils.parseDimension(size);
+        } catch (NumberFormatException e) {
+          return Response.status(Status.BAD_REQUEST).entity("size_invalid").build();
+        }
+        if (dimension[0] < 0 || dimension[1] < 0) {
+          return Response.status(Status.BAD_REQUEST).entity("size_invalid").build();
+        }
         try {
           byte[] avatarContent = null;
             FileItem avatarFile = identityManager.getAvatarFile(identity);
