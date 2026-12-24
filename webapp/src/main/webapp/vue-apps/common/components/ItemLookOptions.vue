@@ -55,9 +55,7 @@
           class="mb-4"
           @refresh="updateCustomCorners" />
       </template>
-      <setting-option
-        :label="$t('itemLook.colors')"
-        :hint="look.ownColors && ownColorsHint || null">
+      <setting-option :label="$t('itemLook.colors')">
         <setting-choice
           :label="$t('itemLook.colors')"
           :value="look.ownColors ? 'OWN' : 'ONE'"
@@ -89,6 +87,12 @@
           </template>
         </color-picker>
       </setting-option>
+      <!-- Under the row, so that the choice stays where the pointer is when the hint shows -->
+      <div
+        v-if="look.ownColors && ownColorsHint"
+        class="text-subtitle text-start mt-n3 mb-4">
+        {{ ownColorsHint }}
+      </div>
     </setting-group>
     <setting-group :label="$t('itemLook.group.content')">
       <setting-option :label="$t('itemLook.iconSize')">
