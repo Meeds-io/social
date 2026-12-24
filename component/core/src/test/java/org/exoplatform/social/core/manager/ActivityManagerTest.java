@@ -3967,6 +3967,28 @@ public class ActivityManagerTest extends AbstractCoreTest {
   }
 
   /**
+   * Who a role still in the text named stays when someone else is removed, even
+   * once the role names nobody anymore
+   */
+  public void testRemovedMentionKeepsARoleThatNamesNobodyNow() {
+    Space space = createSpace("MentionEmptyRoleSpace", "john", "john", "demo", "mary");
+    Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+    spaceService.addRedactor(spaceService.getSpaceById(space.getId()), "mary");
+    restartTransaction();
+    String title = "hello @redactor:" + spaceIdentity.getId();
+    ExoSocialActivity activity = createMentioningActivity(spaceIdentity, title + " @demo");
+    assertMentions("Both are mentioned", activity.getId(), title + " @demo", demoIdentity, maryIdentity);
+    spaceService.removeRedactor(spaceService.getSpaceById(space.getId()), "mary");
+    restartTransaction();
+
+    ExoSocialActivity edited = activityManager.getActivity(activity.getId());
+    edited.setTitle(title);
+    activityManager.updateActivity(edited);
+
+    assertMentions("Only demo is removed", activity.getId(), title, maryIdentity);
+  }
+
+  /**
    * An edited comment mentions the role it adds, and nobody once it is removed.
    * The comment is listed in nobody's activities.
    */
