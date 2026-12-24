@@ -22,6 +22,14 @@ import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.meeds.social.activity.listener.ActivitySharedActionsListener;
+import io.meeds.social.activity.plugin.ActivityCategoryPlugin;
+import io.meeds.social.category.listener.CategoryLinkModifiedListener;
+import io.meeds.social.category.model.CategoryObject;
+import io.meeds.social.category.service.CategoryLinkService;
+import org.apache.commons.lang3.reflect.FieldUtils;
+import org.exoplatform.services.listener.Event;
+import org.exoplatform.social.core.jpa.storage.dao.ActivityDAO;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -3683,6 +3691,124 @@ public class ActivityManagerTest extends AbstractCoreTest {
     assertEquals(johnIdentity.getId(), got.getMentionedIds()[0]);
     assertTrue(StringUtils.containsIgnoreCase(got.getTitle(), "redactor"));
     assertFalse(StringUtils.containsIgnoreCase(got.getTitle(), "@redactor"));
+  }
+
+  /**
+   * Control: an edit of the text replaces its mentions
+   */
+  public void testEditedTextReplacesMentions() {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello @demo");
+    activity.setTitle("hello @mary");
+    activityManager.updateActivity(activity);
+
+    assertMentions("An edit replaces the mentions", activity.getId(), "hello @mary", maryIdentity);
+  }
+
+  public void testLikeKeepsMentions() {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello @demo");
+    activityManager.saveLike(activity, maryIdentity);
+
+    assertMentions("A like keeps the mentions", activity.getId(), "hello @demo", demoIdentity);
+  }
+
+  public void testDeleteLikeKeepsMentions() {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello @demo");
+    activityManager.saveLike(activity, maryIdentity);
+    activityManager.deleteLike(activityManager.getActivity(activity.getId()), maryIdentity);
+
+    assertMentions("Removing a like keeps the mentions", activity.getId(), "hello @demo", demoIdentity);
+  }
+
+  public void testAddedCategoryKeepsMentions() throws Exception {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello @demo");
+    CategoryLinkModifiedListener listener = new CategoryLinkModifiedListener();
+    FieldUtils.writeField(listener, "activityManager", activityManager, true);
+    listener.onEvent(new Event<>(CategoryLinkService.EVENT_CATEGORY_LINK_ADDED,
+                                 5L,
+                                 new CategoryObject(ActivityCategoryPlugin.OBJECT_TYPE, activity.getId(), 0L)));
+
+    assertEquals("The category is added", Arrays.asList(5L), activityManager.getActivity(activity.getId()).getCategoryIds());
+    assertMentions("A category keeps the mentions", activity.getId(), "hello @demo", demoIdentity);
+  }
+
+  public void testUnhiddenActivityKeepsMentions() {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello @demo");
+    activityManager.hideActivity(activity.getId());
+    assertMentions("Hiding keeps the mentions", activity.getId(), "hello @demo", demoIdentity);
+
+    // what the unhide endpoint does, ActivityRest#publishActivity
+    ExoSocialActivity hiddenActivity = activityManager.getActivity(activity.getId());
+    hiddenActivity.isHidden(false);
+    activityManager.updateActivity(hiddenActivity, true);
+
+    assertMentions("Showing it again keeps the mentions", activity.getId(), "hello @demo", demoIdentity);
+  }
+
+  public void testSharedCopyKeepsMentionsWhenOriginalIsUpdated() throws Exception {
+    Space originalSpace = createSpace("MentionOriginalSpace", "john", "john", "demo");
+    Space targetSpace = createSpace("MentionTargetSpace", "john", "john", "demo");
+    ExoSocialActivity original = createMentioningActivity(identityManager.getOrCreateSpaceIdentity(originalSpace.getPrettyName()),
+                                                          "original text");
+    ExoSocialActivity shareTemplate = new ExoSocialActivityImpl();
+    shareTemplate.setTitle("look @demo");
+    shareTemplate.setType("sharedActivityTest");
+    List<ExoSocialActivity> copies = activityManager.shareActivity(shareTemplate,
+                                                                   original.getId(),
+                                                                   Arrays.asList(targetSpace.getPrettyName()),
+                                                                   new org.exoplatform.services.security.Identity("john"));
+    assertEquals(1, copies.size());
+    String copyId = copies.get(0).getId();
+    assertMentions("The shared copy mentions demo", copyId, "look @demo", demoIdentity);
+
+    ExoSocialActivity sharedOriginal = activityManager.getActivity(original.getId());
+    assertEquals("The original knows its copy", 1, sharedOriginal.getShareActions().size());
+    ActivitySharedActionsListener listener = new ActivitySharedActionsListener();
+    FieldUtils.writeField(listener, "activityManager", activityManager, true);
+    listener.updateActivity(new ActivityLifeCycleEvent(ActivityLifeCycleEvent.Type.UPDATE_ACTIVITY, sharedOriginal));
+
+    assertMentions("An update of the original keeps the copy's mentions", copyId, "look @demo", demoIdentity);
+  }
+
+  public void testUpdatedCommentKeepsRoleMention() throws Exception {
+    Space space = getSpaceInstance(0);
+    Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+    restartTransaction();
+    ExoSocialActivity activity = createMentioningActivity(spaceIdentity, "hello");
+    String title = "hi @member:" + spaceIdentity.getId();
+    ExoSocialActivity comment = new ExoSocialActivityImpl();
+    comment.setTitle(title);
+    comment.setUserId(rootIdentity.getId());
+    activityManager.saveComment(activity, comment);
+    int members = space.getMembers().length;
+    assertTrue(members > 0);
+    assertEquals("The new comment mentions the members",
+                 members,
+                 activityManager.getActivity(comment.getId()).getMentionedIds().length);
+
+    // the same text as it was typed: only the update differs
+    ExoSocialActivity storedComment = activityManager.getActivity(comment.getId());
+    storedComment.setTitle(title);
+    activityManager.updateActivity(storedComment);
+
+    assertEquals("The updated comment still mentions the members",
+                 members,
+                 activityManager.getActivity(comment.getId()).getMentionedIds().length);
+  }
+
+  private ExoSocialActivity createMentioningActivity(Identity streamOwner, String title) {
+    ExoSocialActivity activity = new ExoSocialActivityImpl();
+    activity.setTitle(title);
+    activity.setUserId(johnIdentity.getId());
+    activityManager.saveActivityNoReturn(streamOwner, activity);
+    return activityManager.getActivity(activity.getId());
+  }
+
+  private void assertMentions(String message, String activityId, String storedTitle, Identity... mentioned) {
+    restartTransaction();
+    List<String> expected = Arrays.stream(mentioned).map(Identity::getId).sorted().toList();
+    List<String> actual = Arrays.stream(activityManager.getActivity(activityId).getMentionedIds()).sorted().toList();
+    String actualTitle = getService(ActivityDAO.class).find(Long.parseLong(activityId)).getTitle();
+    assertEquals(message + " (mentioned people | stored text)", expected + " | " + storedTitle, actual + " | " + actualTitle);
   }
 
   public void testLikeCommentActivity() throws Exception {
