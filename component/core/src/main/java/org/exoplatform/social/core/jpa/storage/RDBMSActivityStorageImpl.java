@@ -407,48 +407,82 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
   }
 
   /**
-   * Help to update mentionIds of activity Help to update corresponding
-   * StreamItem This method must be called before updating title and template
-   * param of activity entity activity's mentionIds include : - mentioned ids
-   * processed from its title and template param - mentioned ids from its
-   * comments
+   * Updates the mentioned ids and the mention stream items of an activity or a
+   * comment with what changes between its stored text and the new one: a
+   * mention both texts hold is left as it is, so that a change of something
+   * else than the text neither removes nor adds anyone. A person a comment
+   * mentions stays mentioned. This method must be called before the title and
+   * the template params of the entity are updated.
    *
-   * @param activityEntity
-   * @param activity
+   * @param activityEntity the stored activity or comment
+   * @param ownerId the identity id of the stream owner, whose roles can be
+   *          mentioned
+   * @param title the title about to be stored
+   * @param templateParams the template params about to be stored
    */
-  private void updateActivityMentions(ActivityEntity activityEntity, ExoSocialActivity activity) {
+  private void updateActivityMentions(ActivityEntity activityEntity,
+                                      String ownerId,
+                                      String title,
+                                      Map<String, String> templateParams) {
+    Set<String> storedMentions = getMentionedIdentityIds(ownerId, activityEntity.getTitle(), activityEntity.getTemplateParams());
+    Set<String> newMentions = getMentionedIdentityIds(ownerId, title, templateParams);
+    if (storedMentions.equals(newMentions)) {
+      return;
+    }
     Set<String> commentMentions = new HashSet<>();
     if (activityEntity.getComments() != null) {
-      activityEntity.getComments().forEach(comment -> {
-        String[] mentions = processMentionsByIdentityId(activityEntity.getOwnerId(),
-                                                        comment.getTitle(),
-                                                        comment.getTemplateParams());
-        commentMentions.addAll(Arrays.asList(mentions));
-      });
+      activityEntity.getComments()
+                    .forEach(comment -> commentMentions.addAll(getMentionedIdentityIds(ownerId,
+                                                                                       comment.getTitle(),
+                                                                                       comment.getTemplateParams())));
     }
-    Set<String> mentionsToRemove = new HashSet<>(Arrays.asList(processMentionsByIdentityId(activityEntity.getOwnerId(),
-                                                                                           activityEntity.getTitle(),
-                                                                                           activityEntity.getTemplateParams())));
-    Set<String> mentionToAdd = new HashSet<>(Arrays.asList(processMentionsByIdentityId(activityEntity.getOwnerId(),
-                                                                                       activity.getTitle(),
-                                                                                       activity.getTemplateParams())));
+    Set<String> mentionedIds = new HashSet<>(activityEntity.getMentionerIds());
+    storedMentions.stream()
+                  .filter(mentionedId -> !newMentions.contains(mentionedId) && !commentMentions.contains(mentionedId))
+                  .forEach(mentionedId -> {
+                    StreamItemEntity item = new StreamItemEntity(StreamType.MENTIONER);
+                    item.setOwnerId(Long.parseLong(mentionedId));
+                    activityEntity.removeStreamItem(item);
+                    mentionedIds.remove(mentionedId);
+                  });
+    newMentions.stream()
+               .filter(mentionedId -> !storedMentions.contains(mentionedId))
+               .forEach(mentionedId -> {
+                 mention(activityEntity, new String[] { mentionedId });
+                 mentionedIds.add(mentionedId);
+               });
+    activityEntity.setMentionerIds(mentionedIds);
+  }
 
-    mentionsToRemove.forEach(mentionedId -> {
-      if (!commentMentions.contains(mentionedId) && !mentionToAdd.contains(mentionedId)) {
-        StreamItemEntity item = new StreamItemEntity(StreamType.MENTIONER);
-        item.setOwnerId(Long.parseLong(mentionedId));
-        activityEntity.removeStreamItem(item);
-      }
-    });
+  /**
+   * Gives the identities a text mentions.
+   *
+   * @param ownerId the identity id of the stream owner, whose roles can be
+   *          mentioned
+   * @param title the title
+   * @param templateParams the template params
+   * @return the identity ids of the mentioned users
+   */
+  private Set<String> getMentionedIdentityIds(String ownerId, String title, Map<String, String> templateParams) {
+    return Arrays.stream(processMentionsByIdentityId(ownerId, title, templateParams))
+                 .filter(Objects::nonNull)
+                 .collect(Collectors.toSet());
+  }
 
-    mentionToAdd.forEach(mentionedId -> {
-      if (!commentMentions.contains(mentionedId) && !mentionsToRemove.contains(mentionedId)) {
-        mention(activityEntity, new String[] { mentionedId });
-      }
-    });
-
-    mentionToAdd.addAll(commentMentions);
-    activityEntity.setMentionerIds(mentionToAdd);
+  /**
+   * Gives the template params an update stores: the stored ones, replaced by
+   * the given ones with their mentions restored.
+   *
+   * @param storedParams the stored template params
+   * @param params the given template params, null to keep the stored ones
+   * @return the template params to store
+   */
+  private Map<String, String> mergeTemplateParams(Map<String, String> storedParams, Map<String, String> params) {
+    Map<String, String> mergedParams = storedParams == null ? new LinkedHashMap<>() : new LinkedHashMap<>(storedParams);
+    if (params != null) {
+      params.forEach((key, value) -> mergedParams.put(key, MentionUtils.restoreMentions(value, mergedParams.get(key))));
+    }
+    return mergedParams;
   }
 
   private List<ExoSocialActivity> convertActivityIdsToActivities(List<Long> activityIds) {
@@ -1690,25 +1724,29 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
                                     new HashSet<>(updatedActivity.getLikerIds()),
                                     parentActivity,
                                     isComment);
+      // the activity may have been read with links in place of its mentions
+      String title = existingActivity.getTitle() == null ? updatedActivity.getTitle()
+                                                         : MentionUtils.restoreMentions(existingActivity.getTitle(),
+                                                                                        updatedActivity.getTitle());
+      Map<String, String> templateParams = mergeTemplateParams(updatedActivity.getTemplateParams(),
+                                                               existingActivity.getTemplateParams());
       // this method must be called before updating title and template params
-      updateActivityMentions(updatedActivity, existingActivity);
+      updateActivityMentions(updatedActivity, parentActivity.getOwnerId(), title, templateParams);
 
       if (existingActivity.getTitleId() != null)
         updatedActivity.setTitleId(existingActivity.getTitleId());
       if (existingActivity.getType() != null)
         updatedActivity.setType(existingActivity.getType());
       if (existingActivity.getTitle() != null)
-        updatedActivity.setTitle(existingActivity.getTitle());
+        updatedActivity.setTitle(title);
       if (existingActivity.getBody() != null)
-        updatedActivity.setBody(existingActivity.getBody());
+        updatedActivity.setBody(MentionUtils.restoreMentions(existingActivity.getBody(), updatedActivity.getBody()));
       if (existingActivity.getLikeIdentityIds() != null)
         updatedActivity.setLikerIds(new HashSet<>(Arrays.asList(existingActivity.getLikeIdentityIds())));
       if (existingActivity.getPermaLink() != null)
         updatedActivity.setPermaLink(existingActivity.getPermaLink());
       if (existingActivity.getTemplateParams() != null) {
-        Map<String, String> updatedActivityTemplateParams = updatedActivity.getTemplateParams();
-        updatedActivityTemplateParams.putAll(existingActivity.getTemplateParams());
-        updatedActivity.setTemplateParams(updatedActivityTemplateParams);
+        updatedActivity.getTemplateParams().putAll(templateParams);
       }
       if (existingActivity.getUpdated() != null)
         updatedActivity.setUpdatedDate(existingActivity.getUpdated());
