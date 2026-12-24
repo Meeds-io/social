@@ -1051,7 +1051,7 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     if (commentMentioners.length == 0)
       return mentioners;
     //
-    Set<String> remainingMentions = isAdded ? Collections.emptySet() : getRemainingMentions(activityEntity, commentEntity);
+    Set<String> remainingMentions = isAdded ? Collections.emptySet() : getRemainingMentions(activityEntity);
     for (String mentioner : commentMentioners) {
       if (!mentioners.contains(mentioner) && isAdded) {
         mentioners.add(mentioner);
@@ -1071,18 +1071,15 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
 
   /**
    * Gives the identities an activity, its comments and their replies mention,
-   * by their name or their role, once a comment is deleted.
+   * by their name or their role, once a comment is deleted: the query no longer
+   * finds that comment nor its replies, deleted with it.
    *
    * @param activity the activity
-   * @param deletedComment the deleted comment or reply
    * @return the identity ids still mentioned
    */
-  private Set<String> getRemainingMentions(ActivityEntity activity, ActivityEntity deletedComment) {
+  private Set<String> getRemainingMentions(ActivityEntity activity) {
     Map<String, String> mentions = getMentionTexts(activity.getTitle(), activity.getTemplateParams());
     activityDAO.findCommentsAndSubCommentsOfActivity(activity.getId())
-               .stream()
-               .filter(comment -> !Objects.equals(comment.getId(), deletedComment.getId())
-                                  && !Objects.equals(comment.getParent().getId(), deletedComment.getId()))
                .forEach(comment -> mentions.putAll(getMentionTexts(comment.getTitle(), comment.getTemplateParams())));
     return getNamedIdentityIds(activity.getOwnerId(), mentions);
   }
