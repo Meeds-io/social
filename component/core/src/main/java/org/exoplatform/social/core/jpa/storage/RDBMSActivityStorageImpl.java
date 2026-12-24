@@ -436,16 +436,25 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     if (removedMentions.isEmpty() && addedMentions.isEmpty()) {
       return;
     }
+    boolean isComment = activityEntity.getParent() != null;
     Set<String> mentionedIds = new HashSet<>(activityEntity.getMentionerIds());
     if (!removedMentions.isEmpty()) {
-      Set<String> remainingIds = getMentionedIdentityIds(ownerId, title, templateParams);
-      getCommentsAndReplies(activityEntity).forEach(comment -> remainingIds.addAll(getMentionedIdentityIds(ownerId,
-                                                                                                           comment.getTitle(),
-                                                                                                           comment.getTemplateParams())));
+      Map<String, String> remainingMentions = new HashMap<>(newMentions);
+      if (!isComment) {
+        // an activity counts the people its comments and their replies mention
+        activityDAO.findCommentsAndSubCommentsOfActivity(activityEntity.getId())
+                   .forEach(comment -> remainingMentions.putAll(getMentionTexts(comment.getTitle(),
+                                                                                comment.getTemplateParams())));
+      }
+      Set<String> remainingIds = getNamedIdentityIds(ownerId, remainingMentions);
+      boolean roleRemains = remainingMentions.values()
+                                             .stream()
+                                             .anyMatch(mention -> ROLE_MENTION_PATTERN.matcher(mention).matches()
+                                                                  && mention.endsWith(":" + ownerId));
       // once nobody is named, nobody stays, even who the removed mention
       // doesn't name anymore, as a former member of the space
-      Set<String> removedIds = remainingIds.isEmpty() ? new HashSet<>(mentionedIds)
-                                                      : getRemovedIdentityIds(ownerId, removedMentions);
+      Set<String> removedIds = remainingIds.isEmpty() && !roleRemains ? new HashSet<>(mentionedIds)
+                                                                      : getNamedIdentityIds(ownerId, removedMentions);
       removedIds.removeAll(remainingIds);
       removedIds.forEach(mentionedId -> {
         StreamItemEntity item = new StreamItemEntity(StreamType.MENTIONER);
@@ -456,46 +465,31 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     }
     if (!addedMentions.isEmpty()) {
       Set<String> addedIds = getMentionedIdentityIds(ownerId, toText(addedMentions), null);
-      mention(activityEntity, addedIds.toArray(new String[0]));
+      if (!isComment) {
+        // a comment is in no stream by itself
+        mention(activityEntity, addedIds.toArray(new String[0]));
+      }
       mentionedIds.addAll(addedIds);
     }
     activityEntity.setMentionerIds(mentionedIds);
   }
 
   /**
-   * Gives the identities removed mentions name, a user disabled since included.
+   * Gives the identities mentions name, a user disabled since included.
    *
    * @param ownerId the identity id of the stream owner, whose roles can be
    *          mentioned
-   * @param removedMentions the mentions the new text doesn't hold
+   * @param mentions the mentions, as they are written
    * @return the identity ids
    */
-  private Set<String> getRemovedIdentityIds(String ownerId, Map<String, String> removedMentions) {
-    Set<String> removedIds = getMentionedIdentityIds(ownerId, toText(removedMentions), null);
-    removedMentions.values()
-                   .stream()
-                   .map(username -> identityStorage.findIdentity(OrganizationIdentityProvider.NAME, username))
-                   .filter(Objects::nonNull)
-                   .forEach(identity -> removedIds.add(identity.getId()));
-    return removedIds;
-  }
-
-  /**
-   * Gives the comments of an activity with their replies, which the activity's
-   * own comments don't hold.
-   *
-   * @param activityEntity the activity or comment
-   * @return its comments, at every level
-   */
-  private List<ActivityEntity> getCommentsAndReplies(ActivityEntity activityEntity) {
-    List<ActivityEntity> comments = new ArrayList<>();
-    if (activityEntity.getComments() != null) {
-      activityEntity.getComments().forEach(comment -> {
-        comments.add(comment);
-        comments.addAll(getCommentsAndReplies(comment));
-      });
-    }
-    return comments;
+  private Set<String> getNamedIdentityIds(String ownerId, Map<String, String> mentions) {
+    Set<String> namedIds = getMentionedIdentityIds(ownerId, toText(mentions), null);
+    mentions.values()
+            .stream()
+            .map(username -> identityStorage.findIdentity(OrganizationIdentityProvider.NAME, username))
+            .filter(Objects::nonNull)
+            .forEach(identity -> namedIds.add(identity.getId()));
+    return namedIds;
   }
 
   /**

@@ -275,6 +275,13 @@ public class MentionUtilsTest { // NOSONAR
     assertEquals("a link right after a typed mention stays another mention",
                  "hi @bob @john",
                  MentionUtils.restoreMentions("hi @bob" + john, "hi @john"));
+    assertEquals("a stored mention without a link is read encoded",
+                 "hi @john and @demo, me@acme.com",
+                 MentionUtils.restoreMentions("hi " + john + " and &#64;demo, me&#64;acme.com",
+                                              "hi @john and @demo, me@acme.com"));
+    assertEquals("an encoded text that is no stored mention stays encoded",
+                 "hi @john and &#64;mary",
+                 MentionUtils.restoreMentions("hi " + john + " and &#64;mary", "hi @john"));
     String johnTag = john.substring(0, john.indexOf('>') + 1);
     assertEquals("a link inside a link is part of it",
                  "@john</a> end",

@@ -22,14 +22,6 @@ import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import io.meeds.social.activity.listener.ActivitySharedActionsListener;
-import io.meeds.social.activity.plugin.ActivityCategoryPlugin;
-import io.meeds.social.category.listener.CategoryLinkModifiedListener;
-import io.meeds.social.category.model.CategoryObject;
-import io.meeds.social.category.service.CategoryLinkService;
-import org.apache.commons.lang3.reflect.FieldUtils;
-import org.exoplatform.services.listener.Event;
-import org.exoplatform.social.core.jpa.storage.dao.ActivityDAO;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -46,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.mockito.Mockito;
 
 import org.exoplatform.commons.ObjectAlreadyExistsException;
@@ -57,6 +50,7 @@ import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.container.xml.ValueParam;
 import org.exoplatform.container.xml.ValuesParam;
 import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.services.listener.Event;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
 import org.exoplatform.services.organization.OrganizationService;
@@ -85,6 +79,7 @@ import org.exoplatform.social.core.jpa.search.ProfileSearchConnector;
 import org.exoplatform.social.core.plugin.ActivityFavoriteACLPlugin;
 import org.exoplatform.social.core.jpa.storage.RDBMSIdentityStorageImpl;
 import org.exoplatform.social.core.jpa.storage.SpaceStorage;
+import org.exoplatform.social.core.jpa.storage.dao.ActivityDAO;
 import org.exoplatform.social.core.jpa.storage.entity.ActivityEntity;
 import org.exoplatform.social.core.profile.ProfileFilter;
 import org.exoplatform.social.core.relationship.model.Relationship;
@@ -100,6 +95,12 @@ import org.exoplatform.social.core.storage.cache.SocialStorageCacheService;
 import org.exoplatform.social.core.test.AbstractCoreTest;
 import org.exoplatform.social.metadata.favorite.FavoriteService;
 import org.exoplatform.social.metadata.favorite.model.Favorite;
+
+import io.meeds.social.activity.listener.ActivitySharedActionsListener;
+import io.meeds.social.activity.plugin.ActivityCategoryPlugin;
+import io.meeds.social.category.listener.CategoryLinkModifiedListener;
+import io.meeds.social.category.model.CategoryObject;
+import io.meeds.social.category.service.CategoryLinkService;
 
 import lombok.SneakyThrows;
 
@@ -3927,6 +3928,77 @@ public class ActivityManagerTest extends AbstractCoreTest {
     } finally {
       identityManager.processEnabledIdentity("demo", true);
     }
+  }
+
+  /**
+   * An action on the post keeps the mention of a person whose account was
+   * disabled since, and the text as it was written
+   */
+  public void testAddedCategoryKeepsTheMentionOfADisabledUser() throws Exception {
+    String title = "hello @demo and @mary me@acme.com";
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, title);
+    identityManager.processEnabledIdentity("demo", false);
+    try {
+      restartTransaction();
+      changeCategory(CategoryLinkService.EVENT_CATEGORY_LINK_ADDED, activity.getId());
+
+      assertMentions("Both stay mentioned", activity.getId(), title, demoIdentity, maryIdentity);
+    } finally {
+      identityManager.processEnabledIdentity("demo", true);
+    }
+  }
+
+  /**
+   * A disabled person the text still names stays when someone else is removed
+   */
+  public void testRemovedMentionKeepsADisabledUserStillNamed() {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello @demo @mary");
+    identityManager.processEnabledIdentity("demo", false);
+    try {
+      restartTransaction();
+      ExoSocialActivity edited = activityManager.getActivity(activity.getId());
+      edited.setTitle("hello @demo");
+      activityManager.updateActivity(edited);
+
+      assertMentions("Demo stays", activity.getId(), "hello @demo", demoIdentity);
+    } finally {
+      identityManager.processEnabledIdentity("demo", true);
+    }
+  }
+
+  /**
+   * An edited comment mentions the role it adds, and nobody once it is removed.
+   * The comment is listed in nobody's activities.
+   */
+  public void testEditedCommentAddsAndRemovesARole() {
+    Space space = createSpace("MentionCommentSpace", "john", "john", "demo");
+    Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+    ExoSocialActivity activity = createMentioningActivity(spaceIdentity, "hello");
+    ExoSocialActivity comment = new ExoSocialActivityImpl();
+    comment.setTitle("hi");
+    comment.setUserId(johnIdentity.getId());
+    activityManager.saveComment(activity, comment);
+    restartTransaction();
+
+    ExoSocialActivity edited = activityManager.getActivity(comment.getId());
+    edited.setTitle("hi @member:" + spaceIdentity.getId());
+    activityManager.updateActivity(edited);
+    restartTransaction();
+    assertEquals("The comment mentions the members",
+                 Set.of(johnIdentity.getId(), demoIdentity.getId()),
+                 Set.of(activityManager.getActivity(comment.getId()).getMentionedIds()));
+    long commentId = Long.parseLong(comment.getId().replace("comment", ""));
+    assertTrue("The comment is in no stream",
+               CollectionUtils.isEmpty(getService(ActivityDAO.class).find(commentId).getStreamItems()));
+
+    edited = activityManager.getActivity(comment.getId());
+    edited.setTitle("hi");
+    activityManager.updateActivity(edited);
+    restartTransaction();
+    assertEquals("The comment mentions nobody",
+                 0,
+                 activityManager.getActivity(comment.getId()).getMentionedIds().length);
+    assertMentions("The post mentions nobody", activity.getId(), "hello");
   }
 
   /**

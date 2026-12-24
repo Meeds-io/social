@@ -70,6 +70,9 @@ public class MentionUtils {
                                               Pattern.compile("<a\\b((?:[^<>\"']++|\"[^\"]*+\"|'[^']*+'){0,100}+)>",
                                                               Pattern.CASE_INSENSITIVE);
 
+  /** A text the sanitizer wrote with an encoded @, up to a whitespace or a tag */
+  private static final Pattern   ENCODED_MENTION_PATTERN      = Pattern.compile("&#64;([^<\\s]++)");
+
   /** An attribute of a tag: its name, then its value in group 2 or 3 */
   private static final Pattern   ATTRIBUTE_PATTERN            =
                                                    Pattern.compile("(?<![\\w:-])([\\w:-]++)\\s*+=\\s*+(?:\"([^\"]*+)\"|'([^']*+)')");
@@ -248,7 +251,9 @@ public class MentionUtils {
    * the mentions they display, for a text that was read with its links and is
    * saved again. Only the users and the roles the stored text mentions are
    * turned back: any other link stays a link, since turning it into a mention
-   * would notify someone nobody mentioned.
+   * would notify someone nobody mentioned. A stored mention that names nobody
+   * to link, as a disabled user, is read with its {@code @} encoded by the
+   * sanitizer: it is turned back too.
    *
    * @param message the text to save, may be null
    * @param storedMessage the text as it is stored, with its mentions, may be
@@ -263,6 +268,7 @@ public class MentionUtils {
     if (storedMentions.isEmpty()) {
       return message;
     }
+    message = decodeMentions(message, storedMentions);
     StringBuilder text = new StringBuilder();
     Matcher link = LINK_PATTERN.matcher(message);
     int copied = 0;
@@ -481,6 +487,21 @@ public class MentionUtils {
     }
     Matcher profile = PROFILE_PATTERN.matcher(StringUtils.defaultString(attributes.get("href")));
     return profile.find() ? profile.group(1) : null;
+  }
+
+  /**
+   * Turns the mentions the sanitizer encoded back into the stored ones. Any
+   * other encoded text stays as it is.
+   *
+   * @param message the text to save
+   * @param storedMentions the stored mentions, by their lower case form
+   * @return the text with its stored mentions decoded
+   */
+  private static String decodeMentions(String message, Map<String, String> storedMentions) {
+    return ENCODED_MENTION_PATTERN.matcher(message).replaceAll(match -> {
+      String mention = storedMentions.get(StringEscapeUtils.unescapeHtml4(match.group(1)).toLowerCase(Locale.ROOT));
+      return Matcher.quoteReplacement(mention == null ? match.group() : "@" + mention);
+    });
   }
 
   /**
