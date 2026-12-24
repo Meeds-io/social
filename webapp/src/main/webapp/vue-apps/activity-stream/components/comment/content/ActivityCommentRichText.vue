@@ -56,6 +56,8 @@
 </template>
 
 <script>
+const KEPT_INSIDE_ATTACH = 'documents.space.keptInside.attach';
+
 export default {
   props: {
     activityId: {
@@ -166,6 +168,12 @@ export default {
     }
   },
   methods: {
+    showAttachmentRefusal(error) {
+      if (error?.message !== KEPT_INSIDE_ATTACH) {
+        throw error;
+      }
+      this.$root.$emit('alert-message', this.$t(KEPT_INSIDE_ATTACH), 'error');
+    },
     activityComposerEdit(event) {
       this.files = event?.detail;
     },
@@ -240,11 +248,14 @@ export default {
         this.$activityService.updateComment(this.activityId, this.parentCommentId, this.commentId, this.message, this.files, this.templateParams, this.$activityConstants.FULL_COMMENT_EXPAND)
           .then(comment => this.comment = comment)
           .then(() => this.ckEditorInstance && this.ckEditorInstance.saveAttachments())
-          .then(() => this.$root.$emit('activity-comment-updated', this.comment))
-          .finally(() => {
+          .then(() => {
+            this.$root.$emit('activity-comment-updated', this.comment);
+            // A refused comment keeps its text, so that its author posts it
+            // again without the refused document
             this.message = null;
-            this.commenting = false;
-          });
+          })
+          .catch(this.showAttachmentRefusal)
+          .finally(() => this.commenting = false);
       } else {
         this.$activityService.createComment(this.activityId, this.parentCommentId, this.message,  this.files, this.templateParams, this.$activityConstants.FULL_COMMENT_EXPAND)
           .then((comment) => {
@@ -252,11 +263,14 @@ export default {
             this.commentId = comment.id;
           })
           .then(() => this.ckEditorInstance && this.ckEditorInstance.saveAttachments())
-          .then(() => this.$root.$emit('activity-comment-created', this.comment))
-          .finally(() => {
+          .then(() => {
+            this.$root.$emit('activity-comment-created', this.comment);
+            // A refused comment keeps its text, so that its author posts it
+            // again without the refused document
             this.message = null;
-            this.commenting = false;
-          });
+          })
+          .catch(this.showAttachmentRefusal)
+          .finally(() => this.commenting = false);
       }
     },
   },

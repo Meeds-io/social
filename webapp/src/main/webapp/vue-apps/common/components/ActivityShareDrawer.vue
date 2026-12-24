@@ -79,6 +79,8 @@
 </template>
 
 <script>
+const KEPT_INSIDE_ATTACH = 'documents.space.keptInside.attach';
+
 export default {
   data: () => ({
     MESSAGE_MAX_LENGTH: 1250,
@@ -127,6 +129,12 @@ export default {
     close() {
       this.$refs.activityShareDrawer.close();
     },
+    showShareRefusal(error) {
+      if (error?.message !== KEPT_INSIDE_ATTACH) {
+        throw error;
+      }
+      this.$root.$emit('alert-message', this.$t(KEPT_INSIDE_ATTACH), 'error');
+    },
     shareActivity() {
       const spacePrettyNames = this.spaces.map(space => space.remoteId);
       this.sharing = true;
@@ -145,6 +153,7 @@ export default {
           this.close();
           this.clear();
         })
+        .catch(this.showShareRefusal)
         .finally(() => this.sharing = false);
     },
   },
