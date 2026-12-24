@@ -33,28 +33,19 @@
       ref="types"
       :aria-label="$t('searchField.settings.types')"
       class="no-border ma-0 pa-0">
-      <v-tooltip
+      <v-checkbox
         v-for="type in options"
         :key="type.name"
-        :disabled="!notInSpaces(type)"
-        bottom>
-        <template #activator="{ on, attrs }">
-          <div v-bind="attrs" v-on="on">
-            <v-checkbox
-              :input-value="types.includes(type.name)"
-              :disabled="notInSpaces(type)"
-              class="ma-0 pa-0"
-              hide-details
-              dense
-              @change="toggle(type.name, $event)">
-              <template #label>
-                <span class="text-body">{{ type.label }}</span>
-              </template>
-            </v-checkbox>
-          </div>
+        :input-value="types.includes(type.name)"
+        :disabled="notInSpaces(type)"
+        class="ma-0 pa-0"
+        hide-details
+        dense
+        @change="toggle(type.name, $event)">
+        <template #label>
+          <span class="text-body">{{ type.label }}</span>
         </template>
-        <span>{{ $t('searchField.settings.types.notInSpaces') }}</span>
-      </v-tooltip>
+      </v-checkbox>
     </fieldset>
     <div v-if="ignoredTypes" class="text-subtitle text-start mt-2">
       {{ $t('searchField.settings.types.ignored', {0: ignoredTypes}) }}
@@ -82,6 +73,12 @@ export default {
       default: false,
     },
   },
+  data() {
+    return {
+      // The types checked when the drawer opened or since
+      keptTypes: [...this.types],
+    };
+  },
   computed: {
     choices() {
       return ['all', 'selected'].map(value => ({
@@ -98,20 +95,22 @@ export default {
         }))
         .sort((type1, type2) => type1.label.localeCompare(type2.label));
     },
-    // The search drawer searches these types only when no space is selected
+    // The search drawer searches these types only when no space is selected; also why they are disabled
     ignoredTypes() {
       return this.inSpaces && this.options
-        .filter(({name, spaceFilterEnabled}) => !spaceFilterEnabled && (!this.selected || this.types.includes(name)))
+        .filter(({spaceFilterEnabled}) => !spaceFilterEnabled)
         .map(({label}) => label)
         .join(', ');
     },
   },
   methods: {
-    // A checked type stays enabled, so that it can be unchecked
+    // A type checked once stays enabled: unchecking it must not take the keyboard focus away
     notInSpaces(type) {
-      return this.inSpaces && !type.spaceFilterEnabled && !this.types.includes(type.name);
+      return this.inSpaces && !type.spaceFilterEnabled
+        && !this.types.includes(type.name) && !this.keptTypes.includes(type.name);
     },
     toggle(name, checked) {
+      this.keptTypes.push(name);
       const types = this.types.filter(type => type !== name);
       this.$emit('update:types', checked ? [...types, name] : types);
       // The browser restores the native state once the click is over, which a screen reader announces
