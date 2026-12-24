@@ -1008,7 +1008,6 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
       if (mentioners != null && mentioners.length > 0) {
         mention(activityEntity, mentioners);
         activityEntity.setMentionerIds(processMentionOfComment(activityEntity,
-                                                               commentEntity,
                                                                activityEntity.getMentionerIds()
                                                                              .toArray(new String[activityEntity.getMentionerIds()
                                                                                                                .size()]),
@@ -1043,7 +1042,6 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
   }
 
   private Set<String> processMentionOfComment(ActivityEntity activityEntity,
-                                              ActivityEntity commentEntity,
                                               String[] activityMentioners,
                                               String[] commentMentioners,
                                               boolean isAdded) {
@@ -1424,7 +1422,6 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     activity.getComments().remove(comment);
     //
     activity.setMentionerIds(processMentionOfComment(activity,
-                                                     comment,
                                                      activity.getMentionerIds()
                                                              .toArray(new String[activity.getMentionerIds().size()]),
                                                      getNamedIdentityIds(activity.getOwnerId(),
