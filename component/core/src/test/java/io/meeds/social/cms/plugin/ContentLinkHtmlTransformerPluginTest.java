@@ -18,6 +18,8 @@
  */
 package io.meeds.social.cms.plugin;
 
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -314,7 +316,22 @@ public class ContentLinkHtmlTransformerPluginTest extends AbstractSpringConfigur
   @Test
   @SneakyThrows
   public void testNotContentLinkPlugin() {
-    assertEquals(CONTENT_LINK_NO_PLUGIN, HtmlUtils.transform(CONTENT_LINK_NO_PLUGIN, null).trim());
+    assertEquals(String.format(RESTRICTED_CHIP, "noPlugin:89665").replace("fa pluginIcon", "fa fa-times"),
+                 HtmlUtils.transform(CONTENT_LINK_NO_PLUGIN, null).trim());
+  }
+
+  /** The type is the stored text before its first colon: it reaches the chip escaped, and the title stored beside it does not */
+  @Test
+  @SneakyThrows
+  public void testAStoredAnchorOfATypeNoPluginServesLosesItsTitleForEveryReader() {
+    String html = "<p><a data-object=\"gone:1\" href=\"/x\">Secret title</a><content-link>/a&b'c:2</content-link></p>";
+
+    for (HtmlTransformerContext context : new HtmlTransformerContext[] { CONTENT_LINK_SYSTEM_CONTEXT, CONTENT_LINK_USER_CONTEXT }) {
+      String transformed = HtmlUtils.transform(html, context);
+
+      assertFalse(transformed, transformed.contains("Secret title") || transformed.contains("<content-link"));
+      assertTrue(transformed, transformed.contains("data-object=\"gone:1\"") && transformed.contains("data-object=\"a&amp;b'c:2\""));
+    }
   }
 
   @Test

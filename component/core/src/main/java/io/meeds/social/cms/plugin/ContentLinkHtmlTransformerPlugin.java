@@ -251,8 +251,7 @@ public class ContentLinkHtmlTransformerPlugin implements HtmlTransformerPlugin {
                                    String contentLinkTag,
                                    ContentLinkIdentifier contentLinkIdentifier,
                                    Locale locale) {
-    ContentLinkPlugin plugin = contentLinkPluginService.getPlugin(contentLinkIdentifier.getObjectType());
-    ContentLinkExtension extension = plugin == null ? null : plugin.getExtension();
+    ContentLinkExtension extension = getExtension(contentLinkIdentifier.getObjectType());
     if (extension != null && StringUtils.isNotBlank(extension.getPrivateTitleKey())) {
       return html.replace(contentLinkTag,
                           String.format(CONTENT_LINK_PRIVATE_HTML_TAG,
@@ -265,10 +264,25 @@ public class ContentLinkHtmlTransformerPlugin implements HtmlTransformerPlugin {
     String icon = extension == null ? "fa-times" : extension.getIcon();
     return html.replace(contentLinkTag,
                         String.format(CONTENT_LINK_NOT_FOUND_HTML_TAG,
-                                      contentLinkIdentifier.getObjectType(),
+                                      escapeHtml(contentLinkIdentifier.getObjectType()),
                                       escapeHtml(contentLinkIdentifier.getObjectId()),
                                       escapeHtml(icon),
                                       escapeHtml(getRestrictedAccessLabel(locale))));
+  }
+
+  /**
+   * @param objectType the type a stored tag names, any text
+   * @return its extension, null for a type no plugin serves: its add-on is
+   *         removed, or nothing ever declared it
+   */
+  private ContentLinkExtension getExtension(String objectType) {
+    try {
+      ContentLinkPlugin plugin = contentLinkPluginService.getPlugin(objectType);
+      return plugin == null ? null : plugin.getExtension();
+    } catch (IllegalStateException e) {
+      LOG.debug("No plugin serves the content links of type {}", objectType, e);
+      return null;
+    }
   }
 
   /**
