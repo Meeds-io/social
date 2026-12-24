@@ -4009,6 +4009,32 @@ public class ActivityManagerTest extends AbstractCoreTest {
     assertMentions("The mentions are kept", activity.getId(), "<p>hello @demo</p>", demoIdentity);
   }
 
+  /**
+   * A post and its comment mention the same role: deleting the comment keeps
+   * the members the post mentions
+   */
+  public void testDeletedCommentKeepsThePostRoleMention() {
+    Space space = getSpaceInstance(0);
+    Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+    restartTransaction();
+    String title = "hello @member:" + spaceIdentity.getId();
+    ExoSocialActivity activity = createMentioningActivity(spaceIdentity, title);
+    List<String> members = Arrays.stream(activity.getMentionedIds()).sorted().toList();
+    assertFalse(members.isEmpty());
+    ExoSocialActivity comment = new ExoSocialActivityImpl();
+    comment.setTitle("hi @member:" + spaceIdentity.getId());
+    comment.setUserId(rootIdentity.getId());
+    activityManager.saveComment(activity, comment);
+    restartTransaction();
+
+    activityManager.deleteComment(activity.getId(), comment.getId());
+    restartTransaction();
+
+    assertEquals("The post still mentions the members",
+                 members,
+                 Arrays.stream(activityManager.getActivity(activity.getId()).getMentionedIds()).sorted().toList());
+  }
+
   private void changeCategory(String eventName, String activityId) throws Exception {
     CategoryLinkModifiedListener listener = new CategoryLinkModifiedListener();
     FieldUtils.writeField(listener, "activityManager", activityManager, true);
