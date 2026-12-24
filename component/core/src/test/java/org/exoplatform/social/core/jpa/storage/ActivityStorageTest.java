@@ -465,8 +465,8 @@ public class ActivityStorageTest extends AbstractCoreTest {
     relationshipManager.confirm(maryIdentity, demoIdentity);
     relationships.add(maryDemoRelationship);
     
-    baseActivity = activityStorage.getActivitiesOfIdentity(demoIdentity, 0, 10).get(0);
-    LOG.info("demo::sinceTime = " + baseActivity.getPostedTime());
+    baseActivity = redateNewestActivity(demoIdentity);
+    LOG.info("demo::sinceTime = " + baseActivity.getUpdated().getTime());
     assertEquals(1, activityStorage.getOlderOnActivitiesOfConnections(maryIdentity, baseActivity, 10).size());
     assertEquals(1, activityStorage.getNumberOfOlderOnActivitiesOfConnections(maryIdentity, baseActivity));
     
@@ -478,8 +478,8 @@ public class ActivityStorageTest extends AbstractCoreTest {
     relationshipManager.confirm(maryIdentity, johnIdentity);
     relationships.add(maryJohnRelationship);
     
-    baseActivity = activityStorage.getActivitiesOfIdentity(johnIdentity, 0, 10).get(0);
-    LOG.info("john::sinceTime = " + baseActivity.getPostedTime());
+    baseActivity = redateNewestActivity(johnIdentity);
+    LOG.info("john::sinceTime = " + baseActivity.getUpdated().getTime());
     assertEquals(4, activityStorage.getOlderOnActivitiesOfConnections(maryIdentity, baseActivity, 10).size());
     assertEquals(4, activityStorage.getNumberOfOlderOnActivitiesOfConnections(maryIdentity, baseActivity));
     
@@ -492,8 +492,8 @@ public class ActivityStorageTest extends AbstractCoreTest {
     relationships.add(maryRootRelationship);
   
     
-    baseActivity = activityStorage.getActivitiesOfIdentity(rootIdentity, 0, 10).get(0);
-    LOG.info("root::sinceTime = " + baseActivity.getPostedTime());    
+    baseActivity = redateNewestActivity(rootIdentity);
+    LOG.info("root::sinceTime = " + baseActivity.getUpdated().getTime());    
     assertEquals(7, activityStorage.getOlderOnActivitiesOfConnections(maryIdentity, baseActivity, 10).size());
     assertEquals(7, activityStorage.getNumberOfOlderOnActivitiesOfConnections(maryIdentity, baseActivity));
   }
@@ -769,12 +769,14 @@ public class ActivityStorageTest extends AbstractCoreTest {
     activityStorage.saveActivity(demoIdentity, activity1);
 
     restartTransaction();
+    waitForNextMillisecond();
 
     ExoSocialActivity activity2 = createActivity(1);
     activity2.setTitle("hello mention @demo");
     activityStorage.saveActivity(rootIdentity, activity2);
 
     restartTransaction();
+    waitForNextMillisecond();
 
     ExoSocialActivity activity3 = createActivity(1);
     activity3.setTitle("bye world");
@@ -985,6 +987,18 @@ public class ActivityStorageTest extends AbstractCoreTest {
     return space;
   }
   
+  /**
+   * Re-dates the newest activity of the identity once the clock has moved. confirm() raises one relationship activity and saves
+   * the next one in the same burst: after this, all that was saved before is strictly older than the returned activity.
+   */
+  private ExoSocialActivity redateNewestActivity(Identity identity) {
+    ExoSocialActivity activity = activityStorage.getActivitiesOfIdentity(identity, 0, 10).get(0);
+    waitForNextMillisecond();
+    activity.setUpdated(System.currentTimeMillis());
+    activityStorage.updateActivity(activity);
+    return activityStorage.getActivity(activity.getId());
+  }
+
   private void createActivities(int number, Identity owner) {
     restartTransaction();
     for (int i = 0; i < number; i++) {
