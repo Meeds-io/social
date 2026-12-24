@@ -96,11 +96,13 @@ import org.exoplatform.social.core.test.AbstractCoreTest;
 import org.exoplatform.social.metadata.favorite.FavoriteService;
 import org.exoplatform.social.metadata.favorite.model.Favorite;
 
+import io.meeds.portal.permlink.service.PermanentLinkService;
 import io.meeds.social.activity.listener.ActivitySharedActionsListener;
 import io.meeds.social.activity.plugin.ActivityCategoryPlugin;
 import io.meeds.social.category.listener.CategoryLinkModifiedListener;
 import io.meeds.social.category.model.CategoryObject;
 import io.meeds.social.category.service.CategoryLinkService;
+import io.meeds.social.space.plugin.SpacePermanentLinkPlugin;
 
 import lombok.SneakyThrows;
 
@@ -4163,33 +4165,43 @@ public class ActivityManagerTest extends AbstractCoreTest {
    * A comment that mentions a role, read with its link: a like and an update
    * keep the members
    */
-  public void testLikedAndUpdatedCommentKeepsRoleMention() {
-    Space space = getSpaceInstance(0);
-    Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
-    restartTransaction();
-    ExoSocialActivity activity = createMentioningActivity(spaceIdentity, "hello");
-    String title = "hi @member:" + spaceIdentity.getId();
-    ExoSocialActivity comment = new ExoSocialActivityImpl();
-    comment.setTitle(title);
-    comment.setUserId(rootIdentity.getId());
-    activityManager.saveComment(activity, comment);
-    List<String> members = Arrays.stream(activityManager.getActivity(comment.getId()).getMentionedIds()).sorted().toList();
-    assertFalse(members.isEmpty());
+  public void testLikedAndUpdatedCommentKeepsRoleMention() throws Exception {
+    // the container holds no plugin for the spaces: without it, a role isn't read
+    // as a link
+    SpacePermanentLinkPlugin spaceLinkPlugin = new SpacePermanentLinkPlugin();
+    FieldUtils.writeField(spaceLinkPlugin, "spaceService", spaceService, true);
+    PermanentLinkService permanentLinkService = getService(PermanentLinkService.class);
+    permanentLinkService.addPlugin(spaceLinkPlugin);
+    try {
+      Space space = getSpaceInstance(0);
+      Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+      restartTransaction();
+      ExoSocialActivity activity = createMentioningActivity(spaceIdentity, "hello");
+      String title = "hi @member:" + spaceIdentity.getId();
+      ExoSocialActivity comment = new ExoSocialActivityImpl();
+      comment.setTitle(title);
+      comment.setUserId(rootIdentity.getId());
+      activityManager.saveComment(activity, comment);
+      List<String> members = Arrays.stream(activityManager.getActivity(comment.getId()).getMentionedIds()).sorted().toList();
+      assertFalse(members.isEmpty());
 
-    activityManager.saveLike(activityManager.getActivity(comment.getId()), maryIdentity);
-    restartTransaction();
-    assertEquals("A like keeps the members",
-                 members,
-                 Arrays.stream(activityManager.getActivity(comment.getId()).getMentionedIds()).sorted().toList());
+      activityManager.saveLike(activityManager.getActivity(comment.getId()), maryIdentity);
+      restartTransaction();
+      assertEquals("A like keeps the members",
+                   members,
+                   Arrays.stream(activityManager.getActivity(comment.getId()).getMentionedIds()).sorted().toList());
 
-    ExoSocialActivity loaded = activityManager.getActivity(comment.getId());
-    assertTrue("The role is read as a link", loaded.getTitle().contains("group-role-mention"));
-    activityManager.updateActivity(loaded);
-    restartTransaction();
-    assertEquals("An update keeps the members",
-                 members,
-                 Arrays.stream(activityManager.getActivity(comment.getId()).getMentionedIds()).sorted().toList());
-    assertEquals(title, getService(ActivityDAO.class).find(Long.parseLong(comment.getId().replace("comment", ""))).getTitle());
+      ExoSocialActivity loaded = activityManager.getActivity(comment.getId());
+      assertTrue("The role is read as a link", loaded.getTitle().contains("group-role-mention"));
+      activityManager.updateActivity(loaded);
+      restartTransaction();
+      assertEquals("An update keeps the members",
+                   members,
+                   Arrays.stream(activityManager.getActivity(comment.getId()).getMentionedIds()).sorted().toList());
+      assertEquals(title, getService(ActivityDAO.class).find(Long.parseLong(comment.getId().replace("comment", ""))).getTitle());
+    } finally {
+      ((Map<?, ?>) FieldUtils.readField(permanentLinkService, "plugins", true)).remove(SpacePermanentLinkPlugin.OBJECT_TYPE);
+    }
   }
 
   /**
