@@ -21,12 +21,13 @@
 
 <!-- A line of a settings drawer: a label with its switch, or with the control given in the slot -->
 <template>
-  <div class="d-flex align-center mb-4">
+  <!-- On a narrow screen, a wide control goes under its label; a switch stays beside it -->
+  <div :class="$slots.default && 'flex-wrap'" class="d-flex align-center mb-4">
     <div class="flex-grow-1 flex-shrink-1 text-body text-start me-2">
       <div>{{ label }}</div>
       <div v-if="hint" class="text-subtitle">{{ hint }}</div>
     </div>
-    <div v-if="$slots.default" class="d-flex align-center flex-grow-0 flex-shrink-0">
+    <div v-if="$slots.default" class="d-flex align-center flex-grow-0 flex-shrink-0 ms-auto">
       <slot></slot>
     </div>
     <v-switch
