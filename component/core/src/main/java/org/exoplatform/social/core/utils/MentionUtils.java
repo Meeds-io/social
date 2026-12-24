@@ -266,7 +266,10 @@ public class MentionUtils {
     StringBuilder text = new StringBuilder();
     Matcher link = LINK_PATTERN.matcher(message);
     int copied = 0;
-    while (link.find()) {
+    int from = 0;
+    boolean restored = false;
+    while (link.find(from)) {
+      from = link.end();
       int linkEnd = message.indexOf(LINK_END, link.end());
       if (linkEnd < 0) {
         break;
@@ -274,8 +277,15 @@ public class MentionUtils {
       String linkedMention = getLinkedMention(link.group(1));
       String mention = linkedMention == null ? null : storedMentions.get(linkedMention.toLowerCase(Locale.ROOT));
       if (mention != null) {
-        text.append(message, copied, link.start()).append('@').append(mention);
+        text.append(message, copied, link.start());
+        if (restored && copied == link.start()) {
+          // two links side by side would be read as a single name
+          text.append(' ');
+        }
+        text.append('@').append(mention);
+        restored = true;
         copied = linkEnd + LINK_END.length();
+        from = copied;
         // any character but a whitespace or a tag would be read as part of the
         // name
         if (copied < message.length() && message.charAt(copied) != '<' && !isMentionSpace(message.charAt(copied))) {
@@ -284,6 +294,26 @@ public class MentionUtils {
       }
     }
     return text.append(message, copied, message.length()).toString();
+  }
+
+  /**
+   * Gives the mentions of a text, of users as {@code username} and of roles as
+   * {@code role:spaceIdentityId}, whether they name someone or not.
+   *
+   * @param message the message text or HTML, may be null
+   * @return the mentions as they are written, by their lower case form
+   */
+  public static Map<String, String> getMentionTexts(String message) {
+    Map<String, String> mentions = new HashMap<>();
+    if (StringUtils.isBlank(message)) {
+      return mentions;
+    }
+    Matcher matcher = USER_MENTION_PATTERN.matcher(message);
+    while (matcher.find()) {
+      String mention = mentionText(matcher);
+      mentions.putIfAbsent(mention.toLowerCase(Locale.ROOT), mention);
+    }
+    return mentions;
   }
 
   public static void substituteRoleWithLocale(ExoSocialActivity activity, Locale locale) {
@@ -428,23 +458,6 @@ public class MentionUtils {
    */
   private static String mentionDelimiter(Matcher matcher) {
     return matcher.group().endsWith("<") ? "<" : " ";
-  }
-
-  /**
-   * Gives the mentions of a text, of users as {@code username} and of roles as
-   * {@code role:spaceIdentityId}, whether they name someone or not.
-   *
-   * @param message the message text or HTML
-   * @return the mentions as they are written, by their lower case form
-   */
-  private static Map<String, String> getMentionTexts(String message) {
-    Map<String, String> mentions = new HashMap<>();
-    Matcher matcher = USER_MENTION_PATTERN.matcher(message);
-    while (matcher.find()) {
-      String mention = mentionText(matcher);
-      mentions.putIfAbsent(mention.toLowerCase(Locale.ROOT), mention);
-    }
-    return mentions;
   }
 
   /**

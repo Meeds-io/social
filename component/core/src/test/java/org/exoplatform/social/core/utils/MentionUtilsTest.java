@@ -269,6 +269,16 @@ public class MentionUtilsTest { // NOSONAR
     assertEquals("an unclosed link is left as it is",
                  "<a class=\"user-suggester\" href=\"/profile/john\">John",
                  MentionUtils.restoreMentions("<a class=\"user-suggester\" href=\"/profile/john\">John", "hi @john"));
+    assertEquals("two links side by side stay two mentions",
+                 "@john @root",
+                 MentionUtils.restoreMentions(john + profileLink("root"), "hi @john @root"));
+    String johnTag = john.substring(0, john.indexOf('>') + 1);
+    assertEquals("a link inside a link is part of it",
+                 "@john</a> end",
+                 MentionUtils.restoreMentions(johnTag + john + "</a> end", "hi @john"));
+    assertEquals("an unclosed link takes the end of the next one",
+                 "@john end",
+                 MentionUtils.restoreMentions(johnTag + "text " + john + " end", "hi @john"));
     assertEquals(john, MentionUtils.restoreMentions(john, null));
     assertNull(MentionUtils.restoreMentions(null, "hi @john"));
   }

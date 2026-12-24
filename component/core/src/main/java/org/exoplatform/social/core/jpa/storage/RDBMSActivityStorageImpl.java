@@ -34,6 +34,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
@@ -92,6 +93,9 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
                                                      ExoLogger.getLogger(RDBMSActivityStorageImpl.class);
 
   public static final String                     COMMENT_PREFIX              = "comment";
+
+  /** The mention of a role as {@link MentionUtils#getMentionTexts(String)} gives it */
+  private static final Pattern                   ROLE_MENTION_PATTERN        = Pattern.compile(".+:\\d+");
 
   private final ActivityShareActionDAO           activityShareActionDAO;
 
@@ -408,11 +412,11 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
 
   /**
    * Updates the mentioned ids and the mention stream items of an activity or a
-   * comment with what changes between its stored text and the new one: a
-   * mention both texts hold is left as it is, so that a change of something
-   * else than the text neither removes nor adds anyone. A person a comment
-   * mentions stays mentioned. This method must be called before the title and
-   * the template params of the entity are updated.
+   * comment with the mentions its new text adds or removes. The mentions are
+   * compared as they are written, not by the people they name today: a change
+   * of something else than the text neither removes nor adds anyone, even when
+   * the members of a mentioned role changed since. This method must be called
+   * before the title and the template params of the entity are updated.
    *
    * @param activityEntity the stored activity or comment
    * @param ownerId the identity id of the stream owner, whose roles can be
@@ -424,34 +428,54 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
                                       String ownerId,
                                       String title,
                                       Map<String, String> templateParams) {
-    Set<String> storedMentions = getMentionedIdentityIds(ownerId, activityEntity.getTitle(), activityEntity.getTemplateParams());
-    Set<String> newMentions = getMentionedIdentityIds(ownerId, title, templateParams);
-    if (storedMentions.equals(newMentions)) {
+    Map<String, String> storedMentions = getMentionTexts(activityEntity.getTitle(), activityEntity.getTemplateParams());
+    Map<String, String> addedMentions = getMentionTexts(title, templateParams);
+    boolean mentionRemoved = !addedMentions.keySet().containsAll(storedMentions.keySet());
+    addedMentions.keySet().removeAll(storedMentions.keySet());
+    if (!mentionRemoved && addedMentions.isEmpty()) {
       return;
     }
-    Set<String> commentMentions = new HashSet<>();
-    if (activityEntity.getComments() != null) {
-      activityEntity.getComments()
-                    .forEach(comment -> commentMentions.addAll(getMentionedIdentityIds(ownerId,
-                                                                                       comment.getTitle(),
-                                                                                       comment.getTemplateParams())));
-    }
     Set<String> mentionedIds = new HashSet<>(activityEntity.getMentionerIds());
-    storedMentions.stream()
-                  .filter(mentionedId -> !newMentions.contains(mentionedId) && !commentMentions.contains(mentionedId))
-                  .forEach(mentionedId -> {
-                    StreamItemEntity item = new StreamItemEntity(StreamType.MENTIONER);
-                    item.setOwnerId(Long.parseLong(mentionedId));
-                    activityEntity.removeStreamItem(item);
-                    mentionedIds.remove(mentionedId);
-                  });
-    newMentions.stream()
-               .filter(mentionedId -> !storedMentions.contains(mentionedId))
-               .forEach(mentionedId -> {
-                 mention(activityEntity, new String[] { mentionedId });
-                 mentionedIds.add(mentionedId);
-               });
+    if (mentionRemoved) {
+      Set<String> remainingIds = getMentionedIdentityIds(ownerId, title, templateParams);
+      if (activityEntity.getComments() != null) {
+        activityEntity.getComments()
+                      .forEach(comment -> remainingIds.addAll(getMentionedIdentityIds(ownerId,
+                                                                                      comment.getTitle(),
+                                                                                      comment.getTemplateParams())));
+      }
+      mentionedIds.stream().filter(mentionedId -> !remainingIds.contains(mentionedId)).forEach(mentionedId -> {
+        StreamItemEntity item = new StreamItemEntity(StreamType.MENTIONER);
+        item.setOwnerId(Long.parseLong(mentionedId));
+        activityEntity.removeStreamItem(item);
+      });
+      mentionedIds.retainAll(remainingIds);
+    }
+    if (!addedMentions.isEmpty()) {
+      String addedText = addedMentions.values().stream().map(mention -> "@" + mention).collect(Collectors.joining(" "));
+      Set<String> addedIds = getMentionedIdentityIds(ownerId, addedText, null);
+      mention(activityEntity, addedIds.toArray(new String[0]));
+      mentionedIds.addAll(addedIds);
+    }
     activityEntity.setMentionerIds(mentionedIds);
+  }
+
+  /**
+   * Gives the mentions of an activity's text as they are written. A role is
+   * mentioned by the title only.
+   *
+   * @param title the title
+   * @param templateParams the template params
+   * @return the mentions, by their lower case form
+   */
+  private Map<String, String> getMentionTexts(String title, Map<String, String> templateParams) {
+    Map<String, String> mentions = MentionUtils.getMentionTexts(title);
+    getTemplateParamToProcess(templateParams).forEach(value -> MentionUtils.getMentionTexts(value).forEach((key, mention) -> {
+      if (!ROLE_MENTION_PATTERN.matcher(mention).matches()) {
+        mentions.putIfAbsent(key, mention);
+      }
+    }));
+    return mentions;
   }
 
   /**
@@ -466,7 +490,7 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
   private Set<String> getMentionedIdentityIds(String ownerId, String title, Map<String, String> templateParams) {
     return Arrays.stream(processMentionsByIdentityId(ownerId, title, templateParams))
                  .filter(Objects::nonNull)
-                 .collect(Collectors.toSet());
+                 .collect(Collectors.toCollection(HashSet::new));
   }
 
   /**

@@ -3890,6 +3890,48 @@ public class ActivityManagerTest extends AbstractCoreTest {
   }
 
   /**
+   * Someone who joined the space after the post is mentioned once an edit names
+   * them, whether the role stays in the text or not
+   */
+  public void testNewMemberNamedByAnEditIsMentioned() {
+    Space space = createSpace("MentionNamedSpace", "john", "john", "demo");
+    Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+    String title = "hello @member:" + spaceIdentity.getId();
+    ExoSocialActivity activity = createMentioningActivity(spaceIdentity, title);
+    ExoSocialActivity replaced = createMentioningActivity(spaceIdentity, title);
+    spaceService.addMember(spaceService.getSpaceById(space.getId()), "mary");
+    restartTransaction();
+
+    activity.setTitle(title + " @mary");
+    activityManager.updateActivity(activity);
+    assertMentions("Mary is added", activity.getId(), title + " @mary", johnIdentity, demoIdentity, maryIdentity);
+
+    replaced.setTitle("hello @mary");
+    activityManager.updateActivity(replaced);
+    assertMentions("Mary replaces the members", replaced.getId(), "hello @mary", maryIdentity);
+  }
+
+  /**
+   * An edit that takes a role out of the text removes the people it named, one
+   * who left the space since included
+   */
+  public void testRemovedRoleRemovesAFormerMember() {
+    Space space = createSpace("MentionLeftSpace", "john", "john", "demo", "mary");
+    Identity spaceIdentity = identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+    String title = "hello @member:" + spaceIdentity.getId();
+    ExoSocialActivity activity = createMentioningActivity(spaceIdentity, title);
+    assertMentions("Mary is mentioned", activity.getId(), title, johnIdentity, demoIdentity, maryIdentity);
+    spaceService.removeMember(spaceService.getSpaceById(space.getId()), "mary");
+    restartTransaction();
+
+    ExoSocialActivity edited = activityManager.getActivity(activity.getId());
+    edited.setTitle("hello");
+    activityManager.updateActivity(edited);
+
+    assertMentions("Nobody is mentioned", activity.getId(), "hello");
+  }
+
+  /**
    * A post whose mentions were lost, its text still naming them, isn't
    * repaired: that would notify them again
    */
