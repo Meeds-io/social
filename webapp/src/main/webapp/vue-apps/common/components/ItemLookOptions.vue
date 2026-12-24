@@ -111,7 +111,7 @@
           :label="$t('itemLook.iconSize')"
           :minus-title="$t('itemLook.decrease', {0: $t('itemLook.iconSize')})"
           :plus-title="$t('itemLook.increase', {0: $t('itemLook.iconSize')})"
-          class="me-n2"
+          :max-width="108"
           editable
           @input="setIconSize" />
       </setting-option>
