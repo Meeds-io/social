@@ -44,6 +44,7 @@
           :hidden-count="draft.otherSpaces"
           @remove-hidden="draft.otherSpaces = 0" />
         <search-field-types-option
+          :key="`types-${version}`"
           :selected.sync="draft.byTypes"
           :types.sync="draft.types"
           :in-spaces="draft.inSpaces" />
