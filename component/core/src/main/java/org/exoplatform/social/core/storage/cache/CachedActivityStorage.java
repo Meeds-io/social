@@ -313,6 +313,14 @@ public class CachedActivityStorage implements ActivityStorage {
     return a;
   }
 
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public Set<String> getMentionedUsernames(String activityId) {
+    return storage.getMentionedUsernames(activityId);
+  }
+
   @Override
   public List<String> getScheduledActivityIds(long dueTime, int offset, int limit) {
     return storage.getScheduledActivityIds(dueTime, offset, limit);
