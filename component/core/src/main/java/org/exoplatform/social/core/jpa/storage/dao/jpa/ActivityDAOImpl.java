@@ -23,6 +23,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
@@ -865,11 +866,12 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
   }
   
   @Override
-  public List<ActivityEntity> findCommentsAndSubCommentsOfActivity(Long activityId) {
-    TypedQuery<ActivityEntity> query = getEntityManager().createNamedQuery("SocActivity.findCommentsAndSubCommentsOfActivity",
-                                                                           ActivityEntity.class);
+  public Map<Long, String> findCommentsAndSubCommentsPosters(Long activityId) {
+    TypedQuery<Tuple> query = getEntityManager().createNamedQuery("SocActivity.findCommentsAndSubCommentsPosters", Tuple.class);
     query.setParameter(ACTIVITY_ID_PARAM, activityId);
-    return query.getResultList();
+    Map<Long, String> posters = new LinkedHashMap<>();
+    query.getResultList().forEach(tuple -> posters.put(tuple.get(0, Long.class), tuple.get(1, String.class)));
+    return posters;
   }
 
   @Override
