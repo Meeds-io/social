@@ -36,6 +36,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import org.exoplatform.social.core.activity.model.ActivityStream;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivityImpl;
 import org.exoplatform.social.core.identity.model.Identity;
@@ -126,6 +127,7 @@ public class EntityBuilderReportsTest {
     Identity userStreamOwner = mock(Identity.class);
     lenient().when(userStreamOwner.isSpace()).thenReturn(false);
     when(identityManager.getOrCreateUserIdentity(anyString())).thenReturn(userStreamOwner);
+    activity.getActivityStream().setType(ActivityStream.Type.USER);
     assertFalse("Personal-stream content must not be reportable",
                 canReportActivity(activity, viewerIdentity()));
   }
@@ -147,10 +149,15 @@ public class EntityBuilderReportsTest {
     activity.setId("55");
     activity.setPosterId("111");
     activity.setStreamOwner("testspace");
+    activity.getActivityStream().setType(ActivityStream.Type.SPACE);
     Identity spaceIdentity = mock(Identity.class);
     lenient().when(spaceIdentity.getId()).thenReturn("5");
     lenient().when(spaceIdentity.isSpace()).thenReturn(true);
-    lenient().when(identityManager.getOrCreateUserIdentity(anyString())).thenReturn(spaceIdentity);
+    lenient().when(identityManager.getOrCreateSpaceIdentity(anyString())).thenReturn(spaceIdentity);
+    // A user of the same name, whom the stream type rules out
+    Identity namesake = mock(Identity.class);
+    lenient().when(namesake.getId()).thenReturn("6");
+    lenient().when(identityManager.getOrCreateUserIdentity(anyString())).thenReturn(namesake);
     return activity;
   }
 
