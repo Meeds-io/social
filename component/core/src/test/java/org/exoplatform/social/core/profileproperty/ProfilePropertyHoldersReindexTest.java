@@ -25,9 +25,13 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.timeout;
@@ -45,10 +49,13 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.search.index.IndexingService;
+import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.services.listener.ListenerService;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.jpa.search.ProfileIndexingServiceConnector;
@@ -56,6 +63,9 @@ import org.exoplatform.social.core.jpa.storage.dao.IdentityDAO;
 import org.exoplatform.social.core.profileproperty.model.ProfilePropertyOption;
 import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 import org.exoplatform.social.core.profileproperty.storage.ProfileSettingStorage;
+import org.exoplatform.social.core.storage.cache.SocialStorageCacheService;
+import org.exoplatform.social.core.storage.cache.model.data.ActivityData;
+import org.exoplatform.social.core.storage.cache.model.key.ActivityKey;
 
 import io.meeds.social.translation.model.TranslationField;
 import io.meeds.social.translation.service.TranslationService;
@@ -100,6 +110,8 @@ public class ProfilePropertyHoldersReindexTest {
                                                  listenerService,
                                                  translationService,
                                                  identityDAO));
+    // no container here: the test of the clearing calls the method itself
+    lenient().doNothing().when(service).clearCachedActivities();
   }
 
   @Test
@@ -207,6 +219,55 @@ public class ProfilePropertyHoldersReindexTest {
     verify(listenerService, never()).broadcast(eq(ProfilePropertyServiceImpl.PROPERTY_OPTIONS_UPDATED_EVENT), any(), any());
   }
 
+  @Test
+  public void testAChangeOfParentReindexesTheHoldersOfBothParents() throws Exception {
+    mockStoredSetting(false, List.of(), List.of());
+    profileSettingStorage.getProfileSettingById(SETTING_ID).setParentId(10L);
+    ProfilePropertySetting previousParent = subFieldSetting(10L, "phones", 0L);
+    when(profileSettingStorage.getProfileSettingById(10L)).thenReturn(previousParent);
+    doNothing().when(service).reindexPropertyHolders("phones");
+    ProfilePropertySetting posted = postedSetting(false, List.of());
+    posted.setParentId(20L);
+
+    service.updatePropertySetting(posted);
+
+    verifyOptionsUpdatedBroadcast();
+    verify(service).reindexPropertyHolders("phones");
+    verify(service).clearCachedActivities();
+  }
+
+  /** The type decides which properties hold a phone number */
+  @Test
+  public void testAChangeOfTypeClearsTheCachedActivities() throws Exception {
+    mockStoredSetting(false, List.of(), List.of());
+    ProfilePropertySetting posted = postedSetting(false, List.of());
+    posted.setPropertyType("call");
+
+    service.updatePropertySetting(posted);
+
+    verify(service).clearCachedActivities();
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  public void testCachedActivitiesAreClearedWithoutStartingTheActivityStorage() {
+    doCallRealMethod().when(service).clearCachedActivities();
+    SocialStorageCacheService cacheService = mock(SocialStorageCacheService.class);
+    ExoCache<ActivityKey, ActivityData> activityCache = mock(ExoCache.class);
+    when(cacheService.getActivityCache()).thenReturn(activityCache);
+
+    try (MockedStatic<ExoContainerContext> container = mockStatic(ExoContainerContext.class)) {
+      container.when(() -> ExoContainerContext.getService(SocialStorageCacheService.class)).thenReturn(cacheService);
+
+      service.clearCachedActivities();
+
+      verify(activityCache).clearCache();
+      // no other service is asked for, so none is started
+      container.verify(() -> ExoContainerContext.getService(SocialStorageCacheService.class));
+      container.verifyNoMoreInteractions();
+    }
+  }
+
   /**
    * A multi-valued property's value is indexed without its accents, a
    * single-valued one's with them: switching the flag either way changes the
@@ -254,6 +315,47 @@ public class ProfilePropertyHoldersReindexTest {
     service.walkPropertyHolders("department");
 
     assertEquals(List.of(11L, 12L, 13L, 14L, 15L), reindexed);
+  }
+
+  @Test
+  public void testWalkOfSeveralPropertiesReindexesAProfileOnce() {
+    doReturn(List.of(11L, 12L)).when(service).readPropertyHolders("phones", 0);
+    doReturn(List.of(12L, 13L)).when(service).readPropertyHolders("phones.work", 0);
+    List<Long> reindexed = recordReindexedIds();
+
+    service.walkPropertyHolders("phones", "phones.work");
+
+    assertEquals(List.of(11L, 12L, 13L), reindexed);
+  }
+
+  @Test
+  public void testReindexOfAPropertyReachesTheHoldersOfItsSubFields() {
+    ProfilePropertySetting phones = subFieldSetting(10L, "phones", 0L);
+    ProfilePropertySetting work = subFieldSetting(11L, "phones.work", 10L);
+    ProfilePropertySetting city = subFieldSetting(12L, "city", null);
+    when(profileSettingStorage.findProfileSettingByName("phones")).thenReturn(phones);
+    when(profileSettingStorage.getPropertySettings()).thenReturn(List.of(phones, work, city));
+    doReturn(List.of()).when(service).readPropertyHolders(anyString(), anyLong());
+
+    service.reindexPropertyHolders("phones");
+
+    verify(service, timeout(5000)).readPropertyHolders("phones.work", 0);
+    verify(service).readPropertyHolders("phones", 0);
+    verify(service, never()).readPropertyHolders("city", 0);
+  }
+
+  @Test
+  public void testReindexOfASubFieldReachesTheHoldersOfItsParent() {
+    ProfilePropertySetting phones = subFieldSetting(10L, "phones", 0L);
+    ProfilePropertySetting work = subFieldSetting(11L, "phones.work", 10L);
+    when(profileSettingStorage.findProfileSettingByName("phones.work")).thenReturn(work);
+    when(profileSettingStorage.getPropertySettings()).thenReturn(List.of(phones, work));
+    doReturn(List.of()).when(service).readPropertyHolders(anyString(), anyLong());
+
+    service.reindexPropertyHolders("phones.work");
+
+    verify(service, timeout(5000)).readPropertyHolders("phones", 0);
+    verify(service).readPropertyHolders("phones.work", 0);
   }
 
   @Test
@@ -335,6 +437,14 @@ public class ProfilePropertyHoldersReindexTest {
     verify(service, never()).readPropertyHolders("department", 11L);
     service.reindexPropertyHolders("city");
     verify(service, never()).readPropertyHolders(eq("city"), anyLong());
+  }
+
+  private static ProfilePropertySetting subFieldSetting(long id, String propertyName, Long parentId) {
+    ProfilePropertySetting setting = new ProfilePropertySetting();
+    setting.setId(id);
+    setting.setPropertyName(propertyName);
+    setting.setParentId(parentId);
+    return setting;
   }
 
   private List<Long> recordReindexedIds() {

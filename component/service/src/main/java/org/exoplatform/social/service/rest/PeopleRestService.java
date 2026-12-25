@@ -51,6 +51,7 @@ import org.exoplatform.social.core.space.SpaceException;
 import org.exoplatform.social.core.space.SpaceFilter;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
+import org.exoplatform.social.rest.api.EntityBuilder;
 import org.exoplatform.social.rest.impl.user.UserRest;
 import org.exoplatform.social.service.rest.api.models.IdentityNameList;
 import org.exoplatform.social.service.rest.api.models.IdentityNameList.Option;
@@ -778,7 +779,7 @@ public class PeopleRestService implements ResourceContainer{
       }
     }
     
-    return Util.getResponse(entitys, uriInfo, mediaType, Response.Status.OK);
+    return noStore(Util.getResponse(entitys, uriInfo, mediaType, Response.Status.OK));
   }
   
   /**
@@ -827,7 +828,7 @@ public class PeopleRestService implements ResourceContainer{
     if (identity != null) {
       // public information
       peopleInfo.setFullName(identity.getProfile().getFullName());
-      peopleInfo.setPosition(StringEscapeUtils.unescapeHtml4(identity.getProfile().getPosition()));
+      peopleInfo.setPosition(StringEscapeUtils.unescapeHtml4(EntityBuilder.getPositionForCurrentUser(identity)));
       peopleInfo.setDeleted(identity.isDeleted());
       peopleInfo.setEnable(identity.isEnable());
       Profile userProfile = identity.getProfile();
@@ -892,7 +893,7 @@ public class PeopleRestService implements ResourceContainer{
       }
     }
     
-    return Util.getResponse(peopleInfo, uriInfo, mediaType, Response.Status.OK);
+    return noStore(Util.getResponse(peopleInfo, uriInfo, mediaType, Response.Status.OK));
   }
 
   public static class ConnectionInfoRestOut extends HashMap<String, Object> {
@@ -960,7 +961,7 @@ public class PeopleRestService implements ResourceContainer{
     public ConnectionInfoRestOut(Identity identity) {
       this.setDisplayName(identity.getProfile().getFullName());
       this.setAvatarUrl(Util.buildAbsoluteAvatarURL(identity));
-      this.setPosition(StringEscapeUtils.unescapeHtml4(identity.getProfile().getPosition()));
+      this.setPosition(StringEscapeUtils.unescapeHtml4(EntityBuilder.getPositionForCurrentUser(identity)));
     }
     
     public ConnectionInfoRestOut(Identity identity, ExoSocialActivity lastestActivity, String lang){
@@ -976,7 +977,7 @@ public class PeopleRestService implements ResourceContainer{
       this.setPrettyPostedTime(TimeConvertUtils.convertXTimeAgo(calendar.getTime(), "EEE,MMM dd,yyyy", new Locale(lang),
                                                                 TimeConvertUtils.MONTH));
       
-      this.setPosition(StringEscapeUtils.unescapeHtml4(identity.getProfile().getPosition()));
+      this.setPosition(StringEscapeUtils.unescapeHtml4(EntityBuilder.getPositionForCurrentUser(identity)));
       this.setActivityId(lastestActivity.getId());
     }
     

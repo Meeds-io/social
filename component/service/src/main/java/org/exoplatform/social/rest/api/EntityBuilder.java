@@ -26,7 +26,11 @@ import static org.exoplatform.social.core.plugin.SiteTranslationPlugin.SITE_DESC
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -423,11 +427,10 @@ public class EntityBuilder {
     if (canViewProperties || isProfilePropertyVisible(Profile.FULL_NAME)) {
       userEntity.setFullname(profile.getFullName());
     }
-    if (canViewProperties
-        || (isProfilePropertyVisible(Profile.POSITION) && !isHiddenByOwner(Profile.POSITION, hiddenPropertyIds))) {
+    if (canViewProperties || isShownToOtherViewers(Profile.POSITION, hiddenPropertyIds)) {
       userEntity.setPosition(getProfilePropertyValue(profile, Profile.POSITION));
     }
-    if (canViewProperties || isEmailShown(hiddenPropertyIds)) {
+    if (canViewProperties || isShownToOtherViewers(Profile.EMAIL, hiddenPropertyIds)) {
       userEntity.setEmail(profile.getEmail());
     }
 
@@ -470,8 +473,11 @@ public class EntityBuilder {
         LOG.warn("Error when searching user {}", userEntity.getUsername(), e);
       }
     }
-    if (canViewProperties || isProfilePropertyVisible(Profile.CONTACT_URLS)) {
+    if (canViewProperties) {
       buildUrlEntities(profile, userEntity);
+    } else if (profile.getProperty(Profile.CONTACT_URLS) instanceof List<?> urls
+               && isShownToOtherViewers(Profile.CONTACT_URLS, hiddenPropertyIds)) {
+      buildUrlEntities(filterShownEntries(Profile.CONTACT_URLS, urls, hiddenPropertyIds), userEntity);
     }
     buildExperienceEntities(profile, userEntity);
     userEntity.setDeleted(profile.getIdentity().isDeleted());
@@ -482,25 +488,25 @@ public class EntityBuilder {
       userEntity.setIsExternal("false");
     }
     userEntity.setAccountKind(LinkProvider.getDisplayedAccountKind(profile));
-    if (canViewProperties || isProfilePropertyVisible(Profile.COMPANY)) {
+    if (canViewProperties || isShownToOtherViewers(Profile.COMPANY, hiddenPropertyIds)) {
       userEntity.setCompany((String) profile.getProperty(Profile.COMPANY));
     }
-    if (canViewProperties || isProfilePropertyVisible(Profile.LOCATION)) {
+    if (canViewProperties || isShownToOtherViewers(Profile.LOCATION, hiddenPropertyIds)) {
       userEntity.setLocation((String) profile.getProperty(Profile.LOCATION));
     }
-    if (canViewProperties || isProfilePropertyVisible(Profile.DEPARTMENT)) {
+    if (canViewProperties || isShownToOtherViewers(Profile.DEPARTMENT, hiddenPropertyIds)) {
       userEntity.setDepartment((String) profile.getProperty(Profile.DEPARTMENT));
     }
-    if (canViewProperties || isProfilePropertyVisible(Profile.TEAM)) {
+    if (canViewProperties || isShownToOtherViewers(Profile.TEAM, hiddenPropertyIds)) {
       userEntity.setTeam((String) profile.getProperty(Profile.TEAM));
     }
-    if (canViewProperties || isProfilePropertyVisible(Profile.PROFESSION)) {
+    if (canViewProperties || isShownToOtherViewers(Profile.PROFESSION, hiddenPropertyIds)) {
       userEntity.setProfession((String) profile.getProperty(Profile.PROFESSION));
     }
-    if (canViewProperties || isProfilePropertyVisible(Profile.COUNTRY)) {
+    if (canViewProperties || isShownToOtherViewers(Profile.COUNTRY, hiddenPropertyIds)) {
       userEntity.setCountry((String) profile.getProperty(Profile.COUNTRY));
     }
-    if (canViewProperties || isProfilePropertyVisible(Profile.CITY)) {
+    if (canViewProperties || isShownToOtherViewers(Profile.CITY, hiddenPropertyIds)) {
       userEntity.setCity((String) profile.getProperty(Profile.CITY));
     }
     if (CollectionUtils.isNotEmpty(groupIds) && groupIds.size() == 1) {
@@ -640,7 +646,9 @@ public class EntityBuilder {
    * The value of the property a user card field displays: the property an
    * administrator chose for that field, or its default one. The owner and the
    * administrators always get it; any other viewer gets it only when its setting
-   * is visible and the owner did not hide it.
+   * is visible and the owner did not hide it, and, for a sub-field, when the
+   * same holds for its parent. A property that holds several values gives such
+   * a viewer the entries of the sub-fields shown to them only.
    */
   private static String resolveUserCardProperty(Profile profile,
                                                 SettingValue<?> setting,
@@ -651,23 +659,48 @@ public class EntityBuilder {
     if (propertyName == null) {
       return "";
     }
-    if (!canViewProperties) {
-      ProfilePropertySetting propertySetting = getProfilePropertyService().getProfileSettingByName(propertyName);
-      if (propertySetting == null || !propertySetting.isVisible() || hiddenPropertyIds.contains(propertySetting.getId())
-          || (Profile.EMAIL.equals(propertyName) && !isEmailShown(hiddenPropertyIds))) {
-        return "";
-      }
+    if (!canViewProperties && !isShownToOtherViewers(propertyName, hiddenPropertyIds)) {
+      return "";
     }
-    String value = getProfilePropertyValue(profile, propertyName);
+    String value = !canViewProperties && profile.getProperty(propertyName) instanceof List<?> entries
+        ? getShownEntries(propertyName, entries, hiddenPropertyIds)
+        : getProfilePropertyValue(profile, propertyName);
     return StringUtils.isNotBlank(value) ? value : "";
   }
 
-  private static boolean isHiddenByOwner(String propertyName, List<Long> hiddenPropertyIds) {
-    if (hiddenPropertyIds.isEmpty()) {
-      return false;
+  /**
+   * @return the entries of a list value that a viewer who is neither the owner
+   *         nor an administrator gets, as the text of a list: the ones of no
+   *         sub-field, and the ones of the sub-fields shown to them; null when
+   *         none
+   */
+  private static String getShownEntries(String propertyName, List<?> entries, List<Long> hiddenPropertyIds) {
+    List<?> shownEntries = filterShownEntries(propertyName, entries, hiddenPropertyIds);
+    return shownEntries.isEmpty() ? null : shownEntries.toString();
+  }
+
+  private static List<?> filterShownEntries(String propertyName, List<?> entries, List<Long> hiddenPropertyIds) {
+    List<ProfilePropertySetting> settings = getProfilePropertyService().getPropertySettings();
+    return entries.stream()
+                  .filter(entry -> isShownEntry(settings, propertyName, entry, hiddenPropertyIds))
+                  .toList();
+  }
+
+  /**
+   * An entry names its sub-field by its key, with or without the parent's prefix
+   */
+  private static boolean isShownEntry(List<ProfilePropertySetting> settings,
+                                      String propertyName,
+                                      Object entry,
+                                      List<Long> hiddenPropertyIds) {
+    if (!(entry instanceof Map<?, ?> values) || !(values.get("key") instanceof String key) || key.isEmpty()) {
+      return true;
     }
-    ProfilePropertySetting propertySetting = getProfilePropertyService().getProfileSettingByName(propertyName);
-    return propertySetting != null && hiddenPropertyIds.contains(propertySetting.getId());
+    ProfilePropertySetting setting = findSetting(settings, propertyName + "." + key);
+    if (setting == null) {
+      setting = findSetting(settings, key);
+    }
+    return setting == null || isShownToOtherViewers(setting.getPropertyName(), hiddenPropertyIds);
   }
 
   /**
@@ -679,7 +712,29 @@ public class EntityBuilder {
    * @return true when that address may be given to such a viewer
    */
   public static boolean isEmailShown(long ownerIdentityId) {
-    return isEmailShown(getProfilePropertyService().getHiddenProfilePropertyIds(ownerIdentityId));
+    return getProfilePropertyService().isPropertyShown(ownerIdentityId, Profile.EMAIL);
+  }
+
+  /**
+   * The position of a user as the current user is given it: the user themself and
+   * the administrators always get it, any other viewer only when
+   * {@link ProfilePropertyService#isPropertyShown(long, String)} says so. A
+   * platform with no position property gives it to every viewer.
+   *
+   * @param identity the identity of the user owning the position
+   * @return the position, null when the user has none or when the current user
+   *         may not get it
+   */
+  public static String getPositionForCurrentUser(Identity identity) {
+    String position = identity.getProfile().getPosition();
+    if (StringUtils.isBlank(position)
+        || StringUtils.equals(getCurrentUserName(), identity.getRemoteId())
+        || (ConversationState.getCurrent() != null && getUserACL().isAdministrator(getCurrentUserIdentity()))
+        || getProfilePropertyService().getProfileSettingByName(Profile.POSITION) == null
+        || getProfilePropertyService().isPropertyShown(Long.parseLong(identity.getId()), Profile.POSITION)) {
+      return position;
+    }
+    return null;
   }
 
   /**
@@ -692,12 +747,26 @@ public class EntityBuilder {
            && (!Profile.EMAIL.equals(propertySetting.getPropertyName()) || propertySetting.isActive());
   }
 
-  private static boolean isEmailShown(List<Long> hiddenPropertyIds) {
-    ProfilePropertySetting emailSetting = getProfilePropertyService().getProfileSettingByName(Profile.EMAIL);
-    return emailSetting != null
-           && emailSetting.isActive()
-           && emailSetting.isVisible()
-           && !isHiddenByOwner(Profile.EMAIL, hiddenPropertyIds);
+  /**
+   * @param propertyName the name of a profile property
+   * @param hiddenPropertyIds the ids of the properties its owner hid, read once
+   *          for the whole profile
+   * @return what {@link ProfilePropertyService#isPropertyShown(long, String)}
+   *         answers for that property
+   */
+  private static boolean isShownToOtherViewers(String propertyName, List<Long> hiddenPropertyIds) {
+    ProfilePropertySetting propertySetting = getProfilePropertyService().getProfileSettingByName(propertyName);
+    if (propertySetting == null || !isShownToOtherViewers(propertySetting)
+        || hiddenPropertyIds.contains(propertySetting.getId())) {
+      return false;
+    }
+    // a sub-field follows its parent
+    Long parentId = propertySetting.getParentId();
+    if (parentId == null || parentId == 0) {
+      return true;
+    }
+    ProfilePropertySetting parent = getProfilePropertyService().getProfileSettingById(parentId);
+    return !hiddenPropertyIds.contains(parentId) && (parent == null || isShownToOtherViewers(parent));
   }
 
   static String getProfilePropertyValue(Profile profile, String propertyName) {
@@ -855,8 +924,9 @@ public class EntityBuilder {
                                                       buildEntityProfilePropertySetting(propertySetting,
                                                                                         profilePropertyService,
                                                                                         ProfilePropertyService.LABELS_OBJECT_TYPE);
-                      isHidden = hiddenProfileProperties.contains(profilePropertySettingEntity.getId());
-                      if (isHidden && !isCurrentUser && !isAdmin) {
+                      isHidden = hiddenProfileProperties.contains(profilePropertySettingEntity.getId())
+                          || hiddenProfileProperties.contains(subProfilePropertySettingEntity.getId());
+                      if ((isHidden || !propertySetting.isVisible()) && !isCurrentUser && !isAdmin) {
                         continue;
                       }
                       subProfilePropertySettingEntity.setHidden(hiddenProfileProperties.contains(subProfilePropertySettingEntity.getId()));
@@ -878,6 +948,11 @@ public class EntityBuilder {
       }
     }
     for (ProfilePropertySetting property : subProperties) {
+      if (!isCurrentUser && !isAdmin
+          && (hiddenProfileProperties.contains(property.getId())
+              || hiddenProfileProperties.contains(property.getParentId()))) {
+        continue;
+      }
       if (!parents.contains(property.getParentId())) {
         ProfilePropertySettingEntity profilePropertySettingEntity =
                                                                   buildEntityProfilePropertySetting(property,
@@ -932,12 +1007,14 @@ public class EntityBuilder {
   }
 
   public static void buildUrlEntities(Profile profile, ProfileEntity userEntity) {
-    @SuppressWarnings("unchecked")
-    List<Map<String, String>> urls = (List<Map<String, String>>) profile.getProperty(Profile.CONTACT_URLS);
+    buildUrlEntities((List<?>) profile.getProperty(Profile.CONTACT_URLS), userEntity);
+  }
+
+  private static void buildUrlEntities(List<?> urls, ProfileEntity userEntity) {
     if (urls != null && !urls.isEmpty()) {
       List<URLEntity> urlEntities = new ArrayList<>();
-      for (Map<String, String> url : urls) {
-        urlEntities.add(new URLEntity(url.get("value")));
+      for (Object url : urls) {
+        urlEntities.add(new URLEntity((String) ((Map<?, ?>) url).get("value")));
       }
       userEntity.setUrls(urlEntities);
     }
@@ -3014,6 +3091,48 @@ public class EntityBuilder {
       userEntity.setFirstname(null);
       userEntity.setLastname(null);
       userEntity.setEmail(null);
+    }
+  }
+
+  /**
+   * @return a value changing whenever a setting that decides which profile
+   *         properties are answered changes: the property settings and the
+   *         fields of the user card. It is taken from a SHA-256 digest of their
+   *         values, written in the order of the setting ids, so every server
+   *         computes the same one. To fold into the ETag of a cached payload
+   *         embedding user profiles.
+   */
+  public static int getProfileSettingsEtagValue() {
+    List<Object> settings = new ArrayList<>();
+    getProfilePropertyService().getPropertySettings()
+                               .stream()
+                               .sorted(Comparator.comparing(ProfilePropertySetting::getId))
+                               .forEach(setting -> settings.add(Arrays.asList(setting.getId(),
+                                                                              setting.getPropertyName(),
+                                                                              setting.getPropertyType(),
+                                                                              setting.getParentId(),
+                                                                              setting.isVisible(),
+                                                                              setting.isActive(),
+                                                                              setting.isHiddenbale(),
+                                                                              setting.isMultiValued())));
+    org.exoplatform.commons.api.settings.data.Scope userCardScope =
+                                                                  new org.exoplatform.commons.api.settings.data.Scope(org.exoplatform.commons.api.settings.data.Scope.GLOBAL.getName(),
+                                                                                                                      USER_CARD_SETTINGS);
+    for (String key : List.of("UserCardFirstFieldSetting",
+                              "UserCardSecondFieldSetting",
+                              "UserCardThirdFieldSetting",
+                              "UserDisplayedPhonePropertySetting",
+                              "UserDisplayedEmailPropertySetting")) {
+      SettingValue<?> field = getSettingService().get(org.exoplatform.commons.api.settings.data.Context.GLOBAL,
+                                                      userCardScope,
+                                                      key);
+      settings.add(field == null ? null : field.getValue());
+    }
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      return ByteBuffer.wrap(digest.digest(settings.toString().getBytes(StandardCharsets.UTF_8))).getInt();
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 algorithm not available", e);
     }
   }
 

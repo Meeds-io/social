@@ -20,13 +20,24 @@ package org.exoplatform.social.core.service;
 
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.MissingResourceException;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Validate;
 import org.apache.commons.text.StringEscapeUtils;
 
+import org.exoplatform.commons.api.settings.SettingService;
+import org.exoplatform.commons.api.settings.SettingValue;
+import org.exoplatform.commons.api.settings.data.Context;
+import org.exoplatform.commons.api.settings.data.Scope;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.container.ExoContainerContext;
@@ -46,6 +57,8 @@ import org.exoplatform.social.core.identity.provider.SpaceIdentityProvider;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.model.AvatarAttachment;
 import org.exoplatform.social.core.model.BannerAttachment;
+import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
+import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
 import org.exoplatform.web.application.RequestContext;
@@ -60,6 +73,7 @@ import io.meeds.portal.security.service.SecuritySettingService;
 import io.meeds.social.core.identity.plugin.AccountKindPlugin;
 import io.meeds.social.core.identity.service.AccountKindService;
 import io.meeds.social.space.plugin.SpacePermanentLinkPlugin;
+import io.meeds.social.usercard.service.UserCardSettingService;
 
 import lombok.SneakyThrows;
 
@@ -107,6 +121,12 @@ public class LinkProvider {
   public static final String  BASE_URL_SITE_REST_API      = "/v1/social/sites";
 
   public static final String  ATTACHMENT_BANNER_TYPE      = "banner";
+
+  private static final String PHONES_PROPERTY             = "phones";
+
+  private static final String PHONE_PROPERTY_TYPE         = "call";
+
+  private static final Scope  USER_CARD_SCOPE             = new Scope(Scope.GLOBAL.getName(), "UserCardSettings");
 
   private LinkProvider() {
   }
@@ -198,6 +218,7 @@ public class LinkProvider {
     }
 
     String accountKind = getDisplayedAccountKind(identity);
+    PopoverProperties properties = getPopoverProperties(identity);
     StringBuilder profileLink = new StringBuilder("<a class=\"user-suggester\" href=\"");
     profileLink.append((configuredDomainUrl != null) ? configuredDomainUrl
                                                        : "")
@@ -205,10 +226,8 @@ public class LinkProvider {
                                        null,
                                        portalOwner))
                .append("\" target=\"_parent\"")
-               .append(" v-identity-popover=\"{")
-               .append("id: '")
-               .append(toPopoverValue(identity.getId()))
-               .append("',")
+               .append(" v-identity-popover=\"")
+               .append(getPopoverLiteralStart(identity.getId()))
                .append("username: '")
                .append(toPopoverValue(identity.getRemoteId()))
                .append("',")
@@ -219,7 +238,7 @@ public class LinkProvider {
                .append(toPopoverValue(avatarUrl))
                .append("',")
                .append("position: '")
-               .append(toPopoverValue(identity.getProfile().getPosition()))
+               .append(toPopoverValue(properties.position()))
                .append("',")
                .append("external: '")
                .append(identity.getProfile().getProperty(Profile.EXTERNAL) != null && StringUtils.equals("true", String.valueOf(identity.getProfile().getProperty(Profile.EXTERNAL))))
@@ -236,10 +255,10 @@ public class LinkProvider {
                .append(identity.isDeleted())
                .append("',")
                .append("displayedEmail: '")
-               .append(toPopoverValue(identity.getProfile().getProperty(Profile.DISPLAYED_EMAIL)))
+               .append(toPopoverValue(properties.email()))
                .append("',")
                .append("displayedPhone: '")
-               .append(toPopoverValue(identity.getProfile().getProperty(Profile.DISPLAYED_PHONE)))
+               .append(toPopoverValue(properties.phone()))
                .append("',")
                .append("}\"")
                .append(">")
@@ -255,6 +274,178 @@ public class LinkProvider {
                  .append("</span>");
     }
     return profileLink.append("</a>").toString();
+  }
+
+  /**
+   * @param identityId an identity id
+   * @return the start of the popover literal that the profile link of that
+   *         identity carries, as it reads once HTML-unescaped
+   */
+  public static String getPopoverLiteralStart(String identityId) {
+    return "{id: '" + toPopoverValue(identityId) + "',";
+  }
+
+  /**
+   * The values of the profile properties that a profile link carries. A profile
+   * link is the same text for every reader, so it carries a value only when the
+   * readers who are neither its owner nor administrators are shown it, under the
+   * rule of {@link ProfilePropertyService#isPropertyShown(long, String)}. A
+   * platform with no such property setting carries the value. The properties the
+   * owner hid are read once for the whole link.
+   */
+  private static PopoverProperties getPopoverProperties(Identity identity) {
+    Profile profile = identity.getProfile();
+    String position = profile.getPosition();
+    Object email = profile.getProperty(Profile.DISPLAYED_EMAIL);
+    Object phone = profile.getProperty(Profile.DISPLAYED_PHONE);
+    if (StringUtils.isAllEmpty(position, Objects.toString(email, null), Objects.toString(phone, null))) {
+      return new PopoverProperties(position, email, phone);
+    }
+    ProfilePropertyService profilePropertyService = CommonsUtils.getService(ProfilePropertyService.class);
+    List<Long> hiddenPropertyIds = profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(identity.getId()));
+    return new PopoverProperties(isShownInLink(profilePropertyService, Profile.POSITION, hiddenPropertyIds) ? position : null,
+                                 isShownInLink(profilePropertyService, Profile.EMAIL, hiddenPropertyIds) ? email : null,
+                                 getPopoverPhone(profile, profilePropertyService, hiddenPropertyIds, phone));
+  }
+
+  /**
+   * The phone that a profile link carries: the displayed phone when it is the
+   * number of a phone the link may carry, or when the link may carry every
+   * phone of the profile, else the first number of the profile that it may
+   * carry, if any. Numbers are compared by their digits and leading plus sign.
+   * A phone is held by the phones property, by a property of the phone type, by
+   * the property the user card displays as phone, or by a sub-field of one of
+   * them; it is carried when its field and sub-field are shown, and none is
+   * carried when the phones property isn't.
+   */
+  private static Object getPopoverPhone(Profile profile,
+                                        ProfilePropertyService profilePropertyService,
+                                        List<Long> hiddenPropertyIds,
+                                        Object displayedPhone) {
+    if (displayedPhone == null || StringUtils.isEmpty(displayedPhone.toString())) {
+      return displayedPhone;
+    }
+    List<ProfilePropertySetting> settings = profilePropertyService.getPropertySettings();
+    ProfilePropertySetting phones = findSetting(settings, PHONES_PROPERTY);
+    if (phones != null && !isShownInLink(profilePropertyService, phones, hiddenPropertyIds)) {
+      return null;
+    }
+    // the numbers of the profile, in their comparable form
+    Map<String, String> shownNumbers = new LinkedHashMap<>();
+    Map<String, String> otherNumbers = new LinkedHashMap<>();
+    for (String fieldName : getPhoneFieldNames(settings)) {
+      ProfilePropertySetting field = findSetting(settings, fieldName);
+      boolean fieldShown = field == null || isShownInLink(profilePropertyService, field, hiddenPropertyIds);
+      Object value = profile.getProperty(fieldName);
+      if (value instanceof List<?> entries) {
+        for (Object entry : entries) {
+          if (entry instanceof Map<?, ?> phone) {
+            ProfilePropertySetting subField = findSubSetting(settings, fieldName, Objects.toString(phone.get("key"), null));
+            boolean shown = fieldShown
+                && (subField == null || isShownInLink(profilePropertyService, subField, hiddenPropertyIds));
+            addNumber(shown ? shownNumbers : otherNumbers, phone.get("value"));
+          }
+        }
+      } else {
+        addNumber(fieldShown ? shownNumbers : otherNumbers, value);
+      }
+    }
+    // a number matching no phone may be another writing of a phone not shown
+    if (otherNumbers.isEmpty() || shownNumbers.containsKey(toComparableNumber(displayedPhone.toString()))) {
+      return displayedPhone;
+    }
+    return shownNumbers.values().stream().findFirst().orElse(null);
+  }
+
+  /**
+   * The names of the properties that hold phone numbers: the phones property,
+   * the properties of the phone type, the one the user card displays as phone,
+   * and their sub-fields.
+   */
+  private static Set<String> getPhoneFieldNames(List<ProfilePropertySetting> settings) {
+    Set<String> fieldNames = new LinkedHashSet<>();
+    fieldNames.add(PHONES_PROPERTY);
+    settings.stream()
+            .filter(setting -> PHONE_PROPERTY_TYPE.equals(setting.getPropertyType()))
+            .forEach(setting -> fieldNames.add(setting.getPropertyName()));
+    SettingValue<?> cardPhoneField = CommonsUtils.getService(SettingService.class)
+                                                 .get(Context.GLOBAL, USER_CARD_SCOPE, UserCardSettingService.PHONE_KEY);
+    if (cardPhoneField != null && cardPhoneField.getValue() != null) {
+      fieldNames.add(cardPhoneField.getValue().toString());
+    }
+    Set<Long> fieldIds = settings.stream()
+                                 .filter(setting -> fieldNames.contains(setting.getPropertyName()))
+                                 .map(ProfilePropertySetting::getId)
+                                 .collect(Collectors.toSet());
+    settings.stream()
+            .filter(setting -> setting.getParentId() != null && fieldIds.contains(setting.getParentId()))
+            .forEach(setting -> fieldNames.add(setting.getPropertyName()));
+    return fieldNames;
+  }
+
+  private static void addNumber(Map<String, String> numbers, Object value) {
+    if (value instanceof String number && StringUtils.isNotBlank(number)) {
+      numbers.putIfAbsent(toComparableNumber(number), number.trim());
+    }
+  }
+
+  /**
+   * The digits of a number with its leading plus sign, so that two writings of
+   * one number compare as equal. A text without digits is compared as is.
+   */
+  private static String toComparableNumber(String number) {
+    String trimmed = number.trim();
+    String digits = StringUtils.getDigits(trimmed);
+    if (digits.isEmpty()) {
+      return trimmed;
+    }
+    return trimmed.startsWith("+") ? "+" + digits : digits;
+  }
+
+  private static ProfilePropertySetting findSetting(List<ProfilePropertySetting> settings, String name) {
+    return settings.stream()
+                   .filter(setting -> name.equals(setting.getPropertyName()))
+                   .findFirst()
+                   .orElse(null);
+  }
+
+  /**
+   * The setting of an entry of a list property, whose key names it with or
+   * without the parent's prefix.
+   */
+  private static ProfilePropertySetting findSubSetting(List<ProfilePropertySetting> settings, String parentName, String key) {
+    if (key == null) {
+      return null;
+    }
+    ProfilePropertySetting setting = findSetting(settings, parentName + "." + key);
+    return setting == null ? findSetting(settings, key) : setting;
+  }
+
+  private static boolean isShownInLink(ProfilePropertyService profilePropertyService,
+                                       String propertyName,
+                                       List<Long> hiddenPropertyIds) {
+    ProfilePropertySetting setting = profilePropertyService.getProfileSettingByName(propertyName);
+    return setting == null
+        || (isShownInLink(profilePropertyService, setting, hiddenPropertyIds)
+            && (!Profile.EMAIL.equals(propertyName) || setting.isActive()));
+  }
+
+  /**
+   * A property is shown when its setting is visible and its owner didn't hide
+   * it, a sub-field only when the same holds for its parent.
+   */
+  private static boolean isShownInLink(ProfilePropertyService profilePropertyService,
+                                       ProfilePropertySetting setting,
+                                       List<Long> hiddenPropertyIds) {
+    if (!setting.isVisible() || hiddenPropertyIds.contains(setting.getId())) {
+      return false;
+    }
+    Long parentId = setting.getParentId();
+    if (parentId == null || parentId == 0) {
+      return true;
+    }
+    ProfilePropertySetting parent = profilePropertyService.getProfileSettingById(parentId);
+    return !hiddenPropertyIds.contains(parentId) && (parent == null || parent.isVisible());
   }
 
   /**

@@ -109,6 +109,7 @@ import io.meeds.social.space.template.plugin.translation.SpaceTemplateTranslatio
 import io.meeds.social.space.template.service.SpaceTemplateServiceTest;
 import io.meeds.social.space.template.storage.SpaceTemplateStorageTest;
 import io.meeds.social.upgrade.HiddenPositionReindexUpgradePluginTest;
+import io.meeds.social.upgrade.HiddenSubFieldReindexUpgradePluginTest;
 import io.meeds.social.upgrade.ProfileEmailShownReindexUpgradePluginTest;
 import io.meeds.social.upgrade.SpaceNavigationIconUpgradePluginTest;
 import io.meeds.social.user.plugin.UserAclPluginTest;
@@ -191,6 +192,7 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     ActivitySearchConnectorTest.class,
     SpaceNavigationIconUpgradePluginTest.class,
     HiddenPositionReindexUpgradePluginTest.class,
+    HiddenSubFieldReindexUpgradePluginTest.class,
     ProfileEmailShownReindexUpgradePluginTest.class,
     AuthorizationManagerTest.class,
     SpaceAdministrationServiceTest.class,

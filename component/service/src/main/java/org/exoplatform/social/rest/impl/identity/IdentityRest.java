@@ -75,6 +75,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = VersionResources.VERSION_ONE + "/social/identities", description = "Managing identities")
 public class IdentityRest implements ResourceContainer {
 
+  private static final CacheControl PRIVATE_CACHE_CONTROL = new CacheControl();
+
+  static {
+    PRIVATE_CACHE_CONTROL.setPrivate(true);
+  }
+
   private IdentityManager identityManager;
   
   private final ProfilePropertyService profilePropertyService;
@@ -162,6 +168,7 @@ public class IdentityRest implements ResourceContainer {
                                                    authenticatedUser,
                                                    expandedSettings,
                                                    LocalizationFilter.getCurrentLocale(),
+                                                   EntityBuilder.getProfileSettingsEtagValue(),
                                                    EntityBuilder.getAnonymizationEtagValue()));
 
     EntityTag eTag = new EntityTag(eTagValue, true);
@@ -173,6 +180,7 @@ public class IdentityRest implements ResourceContainer {
       builder.lastModified(new Date(cacheTime));
       builder.expires(new Date(cacheTime));
     }
+    builder.cacheControl(PRIVATE_CACHE_CONTROL);
     return builder.build();
   }
 
@@ -256,6 +264,7 @@ public class IdentityRest implements ResourceContainer {
                                                    authenticatedUser,
                                                    expand,
                                                    LocalizationFilter.getCurrentLocale(),
+                                                   EntityBuilder.getProfileSettingsEtagValue(),
                                                    EntityBuilder.getAnonymizationEtagValue()));
 
     EntityTag eTag = new EntityTag(eTagValue, true);
@@ -267,6 +276,7 @@ public class IdentityRest implements ResourceContainer {
       builder.lastModified(new Date(cacheTime));
       builder.expires(new Date(cacheTime));
     }
+    builder.cacheControl(PRIVATE_CACHE_CONTROL);
     return builder.build();
   }
 

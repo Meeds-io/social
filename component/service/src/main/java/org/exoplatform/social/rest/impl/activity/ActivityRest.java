@@ -372,6 +372,7 @@ public class ActivityRest implements ResourceContainer {
                                                    authenticatedUser,
                                                    expand,
                                                    LocalizationFilter.getCurrentLocale(),
+                                                   EntityBuilder.getProfileSettingsEtagValue(),
                                                    EntityBuilder.getAnonymizationEtagValue()));
     EntityTag eTag = new EntityTag(eTagValue, true);
     Response.ResponseBuilder builder = request.evaluatePreconditions(eTag);
@@ -385,12 +386,12 @@ public class ActivityRest implements ResourceContainer {
       builder.tag(eTag);
       Date cacheTimeDate = new Date(computeLastUpdated(activity));
       builder.lastModified(cacheTimeDate);
-      // Set cache control header to no-cache
-      CacheControl cacheControl = new CacheControl();
-      cacheControl.setNoCache(true);
-      cacheControl.setPrivate(true);
-      builder.cacheControl(cacheControl);
     }
+    // Set cache control header to no-cache
+    CacheControl cacheControl = new CacheControl();
+    cacheControl.setNoCache(true);
+    cacheControl.setPrivate(true);
+    builder.cacheControl(cacheControl);
     return builder.build();
   }
 

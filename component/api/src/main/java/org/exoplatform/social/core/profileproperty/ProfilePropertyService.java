@@ -152,6 +152,27 @@ public interface ProfilePropertyService {
   List<Long> getHiddenProfilePropertyIds(long userIdentityId);
 
   /**
+   * Tells whether a profile property of a user is shown to a viewer who is
+   * neither that user nor an administrator: its setting exists and is visible,
+   * the user did not hide it and, for the e-mail property, the setting is
+   * active as well. A sub-field also follows its parent property, which has to
+   * be visible and not hidden. The user and the administrators are not held to
+   * this rule: the caller grants them the value. An answer that every reader gets
+   * alike (a shared text, an index, a document) holds all of them to it.
+   * <p>
+   * It reads the user's hidden properties at each call: a caller that checks
+   * several properties of one profile reads them once with
+   * {@link #getHiddenProfilePropertyIds(long)} instead.
+   *
+   * @param ownerIdentityId identity id of the user owning the property
+   * @param propertyName name of the profile property
+   * @return true when the value may be given to such a viewer; false when it
+   *         may not, and when no property setting has that name, the caller
+   *         deciding what to answer then
+   */
+  boolean isPropertyShown(long ownerIdentityId, String propertyName);
+
+  /**
    * Queues the reindexing of every user holding a value for a profile
    * property, after an edit that changes the string the profile index holds
    * for its values (a dropdown option's value or labels, a removed option, the

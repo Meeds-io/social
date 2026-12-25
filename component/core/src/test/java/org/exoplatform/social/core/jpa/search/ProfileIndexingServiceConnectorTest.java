@@ -142,6 +142,89 @@ public class ProfileIndexingServiceConnectorTest extends AbstractCoreTest {
     }
   }
 
+  /**
+   * A multi-field property is indexed without the values of the sub-fields its
+   * owner hid
+   */
+  @Test
+  public void testHiddenSubFieldIsNotIndexed() throws Exception {
+    ProfilePropertySetting phones = profilePropertyService.createPropertySetting(createSubFieldSetting("testPhones", 0L));
+    ProfilePropertySetting work =
+                                profilePropertyService.createPropertySetting(createSubFieldSetting("testPhones.work",
+                                                                                                   phones.getId()));
+    ProfilePropertySetting home =
+                                profilePropertyService.createPropertySetting(createSubFieldSetting("testPhones.home",
+                                                                                                   phones.getId()));
+    long rootId = Long.parseLong(userIdentity.getId());
+    Profile profile = userIdentity.getProfile();
+    profile.setProperty("testPhones", new ArrayList<>(List.of(keyedValue("work", "111"), keyedValue("home", "222"))));
+    identityManager.updateProfile(profile, true);
+    try {
+      Document document = profileIndexingServiceConnector.update(userIdentity.getId());
+      assertEquals("111,222", document.getFields().get("testPhones"));
+
+      // a sub-field that is not visible
+      home.setVisible(false);
+      profilePropertyService.updatePropertySetting(home);
+      document = profileIndexingServiceConnector.update(userIdentity.getId());
+      assertEquals("111", document.getFields().get("testPhones"));
+      home.setVisible(true);
+      profilePropertyService.updatePropertySetting(home);
+
+      profilePropertyService.hidePropertySetting(rootId, work.getId());
+      document = profileIndexingServiceConnector.update(userIdentity.getId());
+      assertEquals("222", document.getFields().get("testPhones"));
+
+      profilePropertyService.hidePropertySetting(rootId, home.getId());
+      document = profileIndexingServiceConnector.update(userIdentity.getId());
+      assertFalse(document.getFields().containsKey("testPhones"));
+    } finally {
+      profilePropertyService.showPropertySetting(rootId, work.getId());
+      profilePropertyService.showPropertySetting(rootId, home.getId());
+      profile.removeProperty("testPhones");
+      identityManager.updateProfile(profile, true);
+      profilePropertyService.deleteProfilePropertySetting(work.getId());
+      profilePropertyService.deleteProfilePropertySetting(home.getId());
+      profilePropertyService.deleteProfilePropertySetting(phones.getId());
+    }
+  }
+
+  /**
+   * A sub-field stored as a property of its own is indexed only while its parent
+   * is visible and not hidden
+   */
+  @Test
+  public void testSubFieldPropertyFollowsItsParentInTheIndex() throws Exception {
+    ProfilePropertySetting faxes = profilePropertyService.createPropertySetting(createSubFieldSetting("testFaxes", 0L));
+    ProfilePropertySetting work =
+                                profilePropertyService.createPropertySetting(createSubFieldSetting("testFaxes.work",
+                                                                                                   faxes.getId()));
+    long rootId = Long.parseLong(userIdentity.getId());
+    Profile profile = userIdentity.getProfile();
+    profile.setProperty("testFaxes.work", "333");
+    identityManager.updateProfile(profile, true);
+    try {
+      Document document = profileIndexingServiceConnector.update(userIdentity.getId());
+      assertEquals("333", document.getFields().get("testFaxes_work"));
+
+      profilePropertyService.hidePropertySetting(rootId, faxes.getId());
+      document = profileIndexingServiceConnector.update(userIdentity.getId());
+      assertFalse(document.getFields().containsKey("testFaxes_work"));
+
+      profilePropertyService.showPropertySetting(rootId, faxes.getId());
+      faxes.setVisible(false);
+      profilePropertyService.updatePropertySetting(faxes);
+      document = profileIndexingServiceConnector.update(userIdentity.getId());
+      assertFalse(document.getFields().containsKey("testFaxes_work"));
+    } finally {
+      profilePropertyService.showPropertySetting(rootId, faxes.getId());
+      profile.removeProperty("testFaxes.work");
+      identityManager.updateProfile(profile, true);
+      profilePropertyService.deleteProfilePropertySetting(work.getId());
+      profilePropertyService.deleteProfilePropertySetting(faxes.getId());
+    }
+  }
+
   @Test
   public void testNonVisiblePositionIsNotIndexed() {
     Profile profile = userIdentity.getProfile();
@@ -335,6 +418,26 @@ public class ProfileIndexingServiceConnectorTest extends AbstractCoreTest {
     Document document = profileIndexingServiceConnector.update(userIdentity.getId());
 
     assertEquals("option,legacy entry", document.getFields().get("propDropdownMulti"));
+  }
+
+  private static Map<String, String> keyedValue(String key, String value) {
+    Map<String, String> keyedValue = new HashMap<>();
+    keyedValue.put("key", key);
+    keyedValue.put("value", value);
+    return keyedValue;
+  }
+
+  private ProfilePropertySetting createSubFieldSetting(String propertyName, long parentId) {
+    ProfilePropertySetting profilePropertySetting = new ProfilePropertySetting();
+    profilePropertySetting.setActive(true);
+    profilePropertySetting.setEditable(true);
+    profilePropertySetting.setVisible(true);
+    profilePropertySetting.setPropertyName(propertyName);
+    profilePropertySetting.setMultiValued(parentId == 0L);
+    profilePropertySetting.setPropertyType("text");
+    profilePropertySetting.setParentId(parentId);
+    profilePropertySetting.setOrder(0L);
+    return profilePropertySetting;
   }
 
   // the shape the profile storage keeps for one value of a multi-valued property

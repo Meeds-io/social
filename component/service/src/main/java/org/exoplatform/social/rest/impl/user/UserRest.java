@@ -247,6 +247,8 @@ public class UserRest implements ResourceContainer, Startable {
 
   private static final CacheControl       NO_STORE_CACHE_CONTROL      = new CacheControl();
 
+  private static final CacheControl       PRIVATE_CACHE_CONTROL       = new CacheControl();
+
   private static final Date               DEFAULT_IMAGES_LAST_MODIFED = new Date();
 
   private static final long               DEFAULT_IMAGES_HASH         = DEFAULT_IMAGES_LAST_MODIFED.getTime();
@@ -367,6 +369,7 @@ public class UserRest implements ResourceContainer, Startable {
     CACHE_CONTROL.setMaxAge(CACHE_IN_SECONDS);
     NO_STORE_CACHE_CONTROL.setNoStore(true);
     NO_STORE_CACHE_CONTROL.setPrivate(true);
+    PRIVATE_CACHE_CONTROL.setPrivate(true);
   }
 
   @Override
@@ -1060,6 +1063,7 @@ public class UserRest implements ResourceContainer, Startable {
                                                    expandedSettings,
                                                    configuredCardProperties,
                                                    LocalizationFilter.getCurrentLocale(),
+                                                   EntityBuilder.getProfileSettingsEtagValue(),
                                                    EntityBuilder.getAnonymizationEtagValue()));
 
     EntityTag eTag = new EntityTag(eTagValue, true);
@@ -1071,6 +1075,7 @@ public class UserRest implements ResourceContainer, Startable {
       builder.lastModified(new Date(cacheTime));
       builder.expires(new Date(cacheTime));
     }
+    builder.cacheControl(PRIVATE_CACHE_CONTROL);
     return builder.build();
   }
 

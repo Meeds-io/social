@@ -22,10 +22,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -62,6 +64,8 @@ import org.exoplatform.social.core.profileproperty.model.ProfilePropertyOption;
 import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 import org.exoplatform.social.core.profileproperty.storage.ProfileSettingStorage;
 import org.exoplatform.social.core.storage.cache.CachedIdentityStorage;
+import org.exoplatform.social.core.storage.cache.SocialStorageCacheService;
+import org.exoplatform.social.core.storage.cache.selector.ActivityEmbeddedIdentityCacheSelector;
 
 import io.meeds.common.ContainerTransactional;
 import io.meeds.social.core.profileproperty.util.ProfilePropertyValueUtil;
@@ -256,6 +260,9 @@ public class ProfilePropertyServiceImpl implements ProfilePropertyService, Start
       throw e;
     }
     savePropertyOptionsTranslations(storedProfilePropertySetting, profilePropertySetting.getPropertyOptions());
+    if (!storedProfilePropertySetting.isVisible()) {
+      clearCachedActivities();
+    }
 
     try {
       listenerService.broadcast("profile-property-setting-created", this, storedProfilePropertySetting);
@@ -288,6 +295,9 @@ public class ProfilePropertyServiceImpl implements ProfilePropertyService, Start
     boolean wasDropdownList = createdProfilePropertySetting != null && createdProfilePropertySetting.isDropdownList();
     boolean wasMultiValued = createdProfilePropertySetting != null && createdProfilePropertySetting.isMultiValued();
     boolean wasVisible = createdProfilePropertySetting != null && createdProfilePropertySetting.isVisible();
+    boolean wasActive = createdProfilePropertySetting != null && createdProfilePropertySetting.isActive();
+    Long previousParentId = createdProfilePropertySetting == null ? null : createdProfilePropertySetting.getParentId();
+    String previousType = createdProfilePropertySetting == null ? null : createdProfilePropertySetting.getPropertyType();
     Map<Long, String> previousOptionValues = getOptionValues(createdProfilePropertySetting == null ? null
                                                                                                    : createdProfilePropertySetting.getPropertyOptions());
     
@@ -301,7 +311,18 @@ public class ProfilePropertyServiceImpl implements ProfilePropertyService, Start
     profilePropertySetting.setUpdated(System.currentTimeMillis());
     ProfilePropertySetting updatedPropertySetting = saveUpdatedPropertySetting(profilePropertySetting);
     boolean labelsChanged = savePropertyOptionsTranslations(updatedPropertySetting, profilePropertySetting.getPropertyOptions());
+    boolean parentChanged = createdProfilePropertySetting != null
+        && !Objects.equals(previousParentId, updatedPropertySetting.getParentId());
+    if (createdProfilePropertySetting != null
+        && (wasVisible != updatedPropertySetting.isVisible()
+            || wasActive != updatedPropertySetting.isActive()
+            // the type decides which properties hold a phone number
+            || !Objects.equals(previousType, updatedPropertySetting.getPropertyType())
+            || parentChanged)) {
+      clearCachedActivities();
+    }
     if (labelsChanged
+        || parentChanged
         || (createdProfilePropertySetting != null && wasVisible != updatedPropertySetting.isVisible())
         // the indexed string of a value depends on the flag (toIndexedValue)
         || (createdProfilePropertySetting != null && wasMultiValued != updatedPropertySetting.isMultiValued())
@@ -312,6 +333,13 @@ public class ProfilePropertyServiceImpl implements ProfilePropertyService, Start
         LOG.error("An error occurred when broadcasting the options update of the property setting {}",
                   updatedPropertySetting.getPropertyName(),
                   e);
+      }
+    }
+    // the previous parent may still hold values of the property
+    if (parentChanged && previousParentId != null && previousParentId != 0) {
+      ProfilePropertySetting previousParent = getProfileSettingById(previousParentId);
+      if (previousParent != null) {
+        reindexPropertyHolders(previousParent.getPropertyName());
       }
     }
     try {
@@ -355,6 +383,7 @@ public class ProfilePropertyServiceImpl implements ProfilePropertyService, Start
                        SettingValue.create(hiddenProperties.toString()));
     indexingService.reindex(ProfileIndexingServiceConnector.TYPE, String.valueOf(userIdentityId));
     clearIdentityCache(userIdentityId);
+    clearCachedActivitiesShowing(userIdentityId);
   }
 
   /**
@@ -370,6 +399,7 @@ public class ProfilePropertyServiceImpl implements ProfilePropertyService, Start
                        SettingValue.create(hiddenProperties.toString()));
     indexingService.reindex(ProfileIndexingServiceConnector.TYPE, String.valueOf(userIdentityId));
     clearIdentityCache(userIdentityId);
+    clearCachedActivitiesShowing(userIdentityId);
   }
 
   /**
@@ -393,6 +423,30 @@ public class ProfilePropertyServiceImpl implements ProfilePropertyService, Start
       LOG.error("Error while parsing hidden properties setting of user: {}", userIdentityId, e);
     }
     return hiddenProfileProperties;
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public boolean isPropertyShown(long ownerIdentityId, String propertyName) {
+    ProfilePropertySetting propertySetting = getProfileSettingByName(propertyName);
+    if (propertySetting == null
+        || !propertySetting.isVisible()
+        || (Profile.EMAIL.equals(propertyName) && !propertySetting.isActive())) {
+      return false;
+    }
+    List<Long> hiddenPropertyIds = getHiddenProfilePropertyIds(ownerIdentityId);
+    if (hiddenPropertyIds.contains(propertySetting.getId())) {
+      return false;
+    }
+    // a sub-field follows its parent
+    Long parentId = propertySetting.getParentId();
+    if (parentId == null || parentId == 0) {
+      return true;
+    }
+    ProfilePropertySetting parent = getProfileSettingById(parentId);
+    return !hiddenPropertyIds.contains(parentId) && (parent == null || parent.isVisible());
   }
 
   @Override
@@ -429,10 +483,43 @@ public class ProfilePropertyServiceImpl implements ProfilePropertyService, Start
     if (StringUtils.isBlank(propertyName) || stopping.get()) {
       return;
     }
+    String[] propertyNames = getRelatedPropertyNames(propertyName);
     try {
-      propertyReindexExecutor.execute(() -> walkPropertyHolders(propertyName));
+      propertyReindexExecutor.execute(() -> walkPropertyHolders(propertyNames));
     } catch (RejectedExecutionException e) {
       LOG.warn("The reindex of the holders of profile property {} is not queued: the service is stopping", propertyName);
+    }
+  }
+
+  /**
+   * The property and the ones whose indexed values depend on its setting: its
+   * sub-fields, stored on their own, and its parent, which may hold its values.
+   */
+  private String[] getRelatedPropertyNames(String propertyName) {
+    ProfilePropertySetting setting = getProfileSettingByName(propertyName);
+    if (setting == null) {
+      return new String[] { propertyName };
+    }
+    Long id = setting.getId();
+    Long parentId = setting.getParentId();
+    return Stream.concat(Stream.of(propertyName),
+                         getPropertySettings().stream()
+                                              .filter(other -> Objects.equals(other.getParentId(), id)
+                                                  || Objects.equals(other.getId(), parentId))
+                                              .map(ProfilePropertySetting::getPropertyName))
+                 .toArray(String[]::new);
+  }
+
+  /**
+   * Reindexes the holders of the properties, a profile that holds several of
+   * them once.
+   *
+   * @param propertyNames the names of the profile properties
+   */
+  void walkPropertyHolders(String... propertyNames) {
+    Set<Long> queuedIds = new HashSet<>();
+    for (String propertyName : propertyNames) {
+      walkHolders(propertyName, queuedIds);
     }
   }
 
@@ -443,8 +530,10 @@ public class ProfilePropertyServiceImpl implements ProfilePropertyService, Start
    * no id to resume after. No page starts once the service is stopping.
    *
    * @param propertyName the name of the profile property
+   * @param queuedIds the ids of the profiles already queued, which the walk
+   *          skips and completes
    */
-  void walkPropertyHolders(String propertyName) {
+  private void walkHolders(String propertyName, Set<Long> queuedIds) {
     long lastId = 0;
     while (!stopping.get()) {
       List<Long> identityIds;
@@ -461,7 +550,11 @@ public class ProfilePropertyServiceImpl implements ProfilePropertyService, Start
         return;
       }
       try {
-        reindexIdentities(identityIds);
+        List<Long> notQueuedIds = identityIds.stream().filter(identityId -> !queuedIds.contains(identityId)).toList();
+        if (!notQueuedIds.isEmpty()) {
+          reindexIdentities(notQueuedIds);
+          queuedIds.addAll(notQueuedIds);
+        }
       } catch (Exception e) {
         LOG.warn("The holders of profile property {} after identity id {} could not be queued for reindex, the walk resumes after id {}",
                  propertyName,
@@ -748,6 +841,37 @@ public class ProfilePropertyServiceImpl implements ProfilePropertyService, Start
     return Stream.of(userCardFirstFieldSetting, userCardSecondFieldSetting, userCardThirdFieldSetting)
                  .filter(Objects::nonNull)
                  .anyMatch(setting -> propertyName.equals(setting.getValue()));                                            
+  }
+
+  /**
+   * A cached activity holds the links of its mentions, which carry the values
+   * the mentioned user shows, and its cache time is in the tag of the answers
+   * that embed its commenters and likers: every server drops the ones that
+   * mention the user or that the user commented or liked. The cache is reached
+   * without starting the activity storage.
+   */
+  private void clearCachedActivitiesShowing(long userIdentityId) {
+    SocialStorageCacheService cacheService = ExoContainerContext.getService(SocialStorageCacheService.class);
+    if (cacheService == null) {
+      return;
+    }
+    try {
+      cacheService.getActivityCache().select(new ActivityEmbeddedIdentityCacheSelector(String.valueOf(userIdentityId)));
+    } catch (Exception e) {
+      LOG.error("Error clearing cache of activities showing identity {}", userIdentityId, e);
+    }
+  }
+
+  /**
+   * Drops every activity and comment from the cache of every server, without
+   * starting the activity storage, since a setting is also created while the
+   * container starts
+   */
+  void clearCachedActivities() {
+    SocialStorageCacheService cacheService = ExoContainerContext.getService(SocialStorageCacheService.class);
+    if (cacheService != null) {
+      cacheService.getActivityCache().clearCache();
+    }
   }
 
   /**

@@ -39,8 +39,10 @@ import org.exoplatform.social.rest.api.EntityBuilderReportsTest;
 import org.exoplatform.social.rest.api.EntityBuilderStreamOwnerTest;
 import org.exoplatform.social.rest.api.EntityBuilderUnreadMetadataTest;
 import org.exoplatform.social.rest.entity.SpaceEntityTest;
+import org.exoplatform.social.rest.impl.ProfileAnswerCacheControlTest;
 import org.exoplatform.social.rest.impl.attachment.AttachmentRestTest;
 import org.exoplatform.social.rest.impl.complementaryfilter.ComplementaryFilterRestTest;
+import org.exoplatform.social.service.rest.PeopleRestHiddenPositionTest;
 import org.exoplatform.social.service.rest.PeopleRestServiceViewerTest;
 import org.exoplatform.social.websocket.ActivityStreamWebSocketServiceTest;
 import org.exoplatform.social.websocket.SpaceWebNotificationWebSocketServiceTest;
@@ -60,11 +62,13 @@ import io.meeds.social.report.rest.ActivityReportRestTest;
   EntityBuilderStreamOwnerTest.class,
   EntityBuilderUnreadMetadataTest.class,
   SpaceEntityTest.class,
+  ProfileAnswerCacheControlTest.class,
   ReportWebSocketBroadcastListenerTest.class,
   SpaceWebNotificationWebSocketServiceTest.class,
   ActivityStreamWebSocketServiceTest.class,
   ActivityReportRestTest.class,
   PeopleRestServiceViewerTest.class,
+  PeopleRestHiddenPositionTest.class,
   ComplementaryFilterRestTest.class,
   AttachmentRestTest.class,
   })
