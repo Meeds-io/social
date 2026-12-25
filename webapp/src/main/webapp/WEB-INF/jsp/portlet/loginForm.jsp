@@ -151,7 +151,7 @@
     class="v-application white v-application--is-ltr theme--light loginForm"
     id="<%=id%>">
     <script type="text/javascript">
-      require(['PORTLET/social/LoginForm'], app =>app.init('<%=id%>',JSON.stringify(<%=params.toString()%>)));
+      require(['PORTLET/social/LoginForm'], app =>app.init('<%=id%>',JSON.stringify(<%=params.toString().replace("<", "\\u003c")%>)));
     </script>
   </div>
 </div>

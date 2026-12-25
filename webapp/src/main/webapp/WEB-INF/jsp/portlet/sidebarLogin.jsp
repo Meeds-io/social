@@ -6,8 +6,9 @@
 <%@ page import="org.exoplatform.portal.config.model.Page"%>
 <%@ page import="org.exoplatform.container.ExoContainerContext"%>
 <%@ page import="org.exoplatform.portal.config.UserACL"%>
-<%@page import="org.apache.commons.text.StringEscapeUtils"%>
 <%@ page import="java.net.URLEncoder"%>
+<%@ page import="java.nio.charset.StandardCharsets"%>
+<%@ page import="org.exoplatform.social.webui.Utils"%>
 <%@ page import="io.meeds.social.translation.service.TranslationService" %>
 <%@ page import="org.exoplatform.commons.file.model.FileItem" %>
 <%@ page import="org.exoplatform.commons.file.services.FileService" %>
@@ -53,7 +54,8 @@
     backgroundFileId = attachments.getAttachments().get(0).getId();
     PortalRequestContext rcontext = (PortalRequestContext) PortalRequestContext.getCurrentInstance();
     PortalHttpServletResponseWrapper responseWrapper = (PortalHttpServletResponseWrapper) rcontext.getResponse();
-    responseWrapper.addHeader("Link", "</portal/rest/v1/social/attachments/cmsPortlet/" + settingName + "/" + backgroundFileId + ">; rel=prefetch; as=image; crossorigin=use-credentials", false);
+    String encodedSettingName = URLEncoder.encode(String.valueOf(settingName), StandardCharsets.UTF_8).replace("+", "%20");
+    responseWrapper.addHeader("Link", "</portal/rest/v1/social/attachments/cmsPortlet/" + encodedSettingName + "/" + backgroundFileId + ">; rel=prefetch; as=image; crossorigin=use-credentials", false);
   }
 %>
 <div class="VuetifyApp sidebarLogin">
@@ -62,14 +64,14 @@
     id="<%=id%>">
     <script type="text/javascript">
       require(['PORTLET/social/SidebarLogin'], app =>app.init('<%=id%>',
-        "<%=StringEscapeUtils.escapeJava(branding)%>",
+        <%=Utils.toScriptString(branding)%>,
         '<%=portletStorageId%>',
-        '<%=settingName%>',
-        <%=title == null ? null : String.format("'%s'",title)%>,
-        <%=subtitle == null ? null : String.format("'%s'",subtitle)%>,
-        '<%=hAlign%>',
-        '<%=vAlign%>',
-        '<%=pageRef%>',
+        <%=Utils.toScriptString(settingName)%>,
+        <%=title == null ? "null" : Utils.toScriptString(title)%>,
+        <%=subtitle == null ? "null" : Utils.toScriptString(subtitle)%>,
+        <%=Utils.toScriptString(hAlign)%>,
+        <%=Utils.toScriptString(vAlign)%>,
+        <%=Utils.toScriptString(pageRef)%>,
         <%=canEdit%>,
         <%=backgroundFileId%>
       ));

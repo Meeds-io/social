@@ -41,7 +41,7 @@
     class="v-application white v-application--is-ltr theme--light externalOnboarding"
     id="<%=id%>">
     <script type="text/javascript">
-      require(['PORTLET/social/ExternalOnboarding'], app =>app.init('<%=id%>', <%=params.toString()%>));
+      require(['PORTLET/social/ExternalOnboarding'], app =>app.init('<%=id%>', <%=params.toString().replace("<", "\\u003c")%>));
     </script>
   </div>
 </div>

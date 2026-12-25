@@ -5,6 +5,7 @@
 <%@page import="org.exoplatform.container.ExoContainerContext"%>
 <%@page import="org.exoplatform.social.core.space.spi.SpaceService"%>
 <%@page import="org.exoplatform.commons.utils.CommonsUtils"%>
+<%@page import="org.exoplatform.social.webui.Utils"%>
 <%
   Object filterPreference = request.getAttribute("filter");
   String filter = filterPreference == null ? "" : ((String[]) filterPreference)[0];
@@ -32,7 +33,7 @@
     id="spaceMembersApplication" flat="">
     <script type="text/javascript">
       require(['PORTLET/social/MembersPortlet'],
-          app => app.init('<%=filter%>', <%=isManager%>, <%=isExternalFeatureEnabled%>)
+          app => app.init(<%=Utils.toScriptString(filter)%>, <%=isManager%>, <%=isExternalFeatureEnabled%>)
       );
     </script>
   </div>
