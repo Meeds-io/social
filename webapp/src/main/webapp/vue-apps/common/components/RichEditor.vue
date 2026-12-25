@@ -1,5 +1,5 @@
 <template>
-  <div class="overflow-hidden">
+  <div class="richEditorWrapper overflow-hidden">
     <div
       class="richEditor"
       :class="{

@@ -433,7 +433,8 @@ Vue.directive('draggable', {
         if (e?.dataTransfer) {
           counter--;
           if (counter === 0) {
-            document.dispatchEvent(new CustomEvent('attachments-drop-files',{detail: e?.dataTransfer.files || []}));
+            // dispatched on the zone, so that only the image input it holds takes the files
+            el.dispatchEvent(new CustomEvent('attachments-drop-files', {detail: e?.dataTransfer.files || [], bubbles: true}));
             document.dispatchEvent(new CustomEvent('attachments-hide-drop-zone'));
           }
         }

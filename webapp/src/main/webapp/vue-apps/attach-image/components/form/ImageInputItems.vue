@@ -64,7 +64,7 @@ export default {
   },
   methods: {
     openFileExplorer() {
-      document.dispatchEvent(new CustomEvent('attachments-image-open-file-explorer'));
+      document.dispatchEvent(new CustomEvent('attachments-image-open-file-explorer', {detail: {editorElement: this.$el}}));
     },
   }
 };

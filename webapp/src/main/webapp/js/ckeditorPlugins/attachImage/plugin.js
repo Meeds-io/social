@@ -6,8 +6,8 @@ CKEDITOR.plugins.add( 'attachImage', {
 
   init: function( editor ) {
     editor.addCommand('attachImage', {
-      exec: function() {
-        document.dispatchEvent(new CustomEvent('attachments-image-open-file-explorer'));
+      exec: function(editor) {
+        document.dispatchEvent(new CustomEvent('attachments-image-open-file-explorer', {detail: {editorElement: editor.element.$}}));
       }
     });
 

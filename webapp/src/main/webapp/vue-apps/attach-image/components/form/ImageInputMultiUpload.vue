@@ -19,10 +19,10 @@
 <template>
   <v-file-input
     v-if="display"
-    id="attachedImagesField"
+    :id="inputId"
     ref="attachedImages"
     accept="image/*"
-    class="hidden"
+    class="hidden attachedImagesInput"
     clearable
     multiple
     @change="uploadFiles" />
@@ -48,6 +48,11 @@ export default {
     display: true,
     pendingUploads: [],
   }),
+  computed: {
+    inputId() {
+      return `attachedImagesField${this._uid}`;
+    },
+  },
   watch: {
     filesArray() {
       this.$emit('update:images', this.filesArray);
@@ -82,13 +87,29 @@ export default {
       this.filesArray.splice(fileIndex, 1);
       this.$uploadService.deleteUpload(uploadId);
     },
-    triggerFileClickEvent() {
-      const input = document.getElementById('attachedImagesField');
-      // Every mounted instance hears the event and the id is the same in
-      // each: only the instance owning the input found acts on it.
-      if (!input || !this.$el?.contains?.(input)) {
+    // Whether this is the input of the editor holding the element: the first one
+    // found walking up from it, not past an editor or a drawer that has none.
+    // Every mounted instance hears each event, so this decides which one acts on it.
+    isEditorInput(element) {
+      let node = element;
+      while (node) {
+        const input = node.querySelector?.('.attachedImagesInput');
+        if (input) {
+          return input === this.$el;
+        } else if (node.classList?.contains('richEditorWrapper')
+            || node.classList?.contains('v-navigation-drawer')) {
+          return false;
+        }
+        node = node.parentElement;
+      }
+      return false;
+    },
+    triggerFileClickEvent(event) {
+      // An event naming no editor opens the first input of the page
+      if (!this.isEditorInput(event?.detail?.editorElement || document)) {
         return;
       }
+      const input = this.$el.querySelector('input');
       // Cleared here, when the picker opens, rather than re-created after a
       // pick, so that picking the same image again is a change. This code
       // never clears it while the request of an image still in the list is
@@ -210,6 +231,17 @@ export default {
       return `${random}-${now}`;
     },
     handlePasteFiles(event) {
+      // Another component, as the chat's composer, may have taken the paste already
+      if (event?.defaultPrevented) {
+        return;
+      }
+      // With the focus outside any editor or drawer, as when nothing has it, the paste is for
+      // the drawer on top: the last open one, as a drawer destroyed while open stays listed
+      const topDrawer = eXo.openedDrawers?.filter(drawer => drawer.drawer).pop()?.$el;
+      const target = event?.target;
+      if (!this.isEditorInput(target?.closest?.('.richEditorWrapper, .v-navigation-drawer') ? target : topDrawer || target)) {
+        return;
+      }
       const files = event?.clipboardData?.file?.length
           && event?.clipboardData?.files
            || event?.clipboardData?.items;
@@ -249,6 +281,12 @@ export default {
       }
     },
     handleDropFiles(event) {
+      // The event is dispatched on the zone the files were dropped on: the
+      // first input it holds takes them. A zone-less drop reaches every input.
+      const zone = event?.target;
+      if (zone && zone !== document && zone.querySelector?.('.attachedImagesInput') !== this.$el) {
+        return;
+      }
       const files = event?.detail;
       if (files?.length) {
         const imageItems = [];
