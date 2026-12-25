@@ -19,6 +19,7 @@
 package org.exoplatform.social.core.utils;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -237,6 +238,71 @@ public class MentionUtilsTest { // NOSONAR
     String message = "@manager:99999999999999999999</p>";
     assertEquals(message, MentionUtils.substituteRoles(identityManager, message, Locale.ENGLISH));
     assertEquals(Collections.emptySet(), MentionUtils.getMentionedRoles(message, "99999999999999999999"));
+  }
+
+  /**
+   * The links of the mentions the stored text holds are turned back, wherever
+   * they end, and nothing else is.
+   */
+  @Test
+  public void testRestoreMentions() {
+    String john = profileLink("john");
+    String role = "<a class=\"user-suggester group-role-mention\" href=\"/portal/s/x\" data-identity-id=\"12\""
+        + " data-role=\"manager\"><i class=\"fa\"></i><span>Managers</span></a>";
+
+    assertEquals("<p>hi @john</p>", MentionUtils.restoreMentions("<p>hi " + john + "</p>", "<p>hi @john</p>"));
+    assertEquals("hi @john there", MentionUtils.restoreMentions("hi " + john + " there", "hi @john there"));
+    assertEquals("hi @john", MentionUtils.restoreMentions("hi " + john, "hi @john"));
+    assertEquals("hi @john , you", MentionUtils.restoreMentions("hi " + john + ", you", "hi @john"));
+    assertEquals("hi @john &nbsp;you", MentionUtils.restoreMentions("hi " + john + "&nbsp;you", "hi @john"));
+    assertEquals("ask @manager:12 now", MentionUtils.restoreMentions("ask " + role + " now", "ask @manager:12 now"));
+    assertEquals("a role of another space stays a link",
+                 "ask " + role,
+                 MentionUtils.restoreMentions("ask " + role, "ask @manager:13"));
+    assertEquals("a user the stored text doesn't name stays a link",
+                 "@john " + profileLink("root"),
+                 MentionUtils.restoreMentions(john + " " + profileLink("root"), "hi @john"));
+    String plainLink = "<a href=\"/portal/public/profile/john\">John</a>";
+    assertEquals("a link that isn't one of a mention stays a link",
+                 plainLink,
+                 MentionUtils.restoreMentions(plainLink, "hi @john"));
+    assertEquals("an unclosed link is left as it is",
+                 "<a class=\"user-suggester\" href=\"/profile/john\">John",
+                 MentionUtils.restoreMentions("<a class=\"user-suggester\" href=\"/profile/john\">John", "hi @john"));
+    assertEquals("two links side by side stay two mentions",
+                 "@john @root",
+                 MentionUtils.restoreMentions(john + profileLink("root"), "hi @john @root"));
+    assertEquals("a link right after a typed mention stays another mention",
+                 "hi @bob @john",
+                 MentionUtils.restoreMentions("hi @bob" + john, "hi @john"));
+    assertEquals("a stored mention without a link is read encoded",
+                 "hi @john and @demo, me@acme.com",
+                 MentionUtils.restoreMentions("hi " + john + " and &#64;demo, me&#64;acme.com",
+                                              "hi @john and @demo, me@acme.com"));
+    assertEquals("an encoded text that is no stored mention stays encoded",
+                 "hi @john and &#64;mary",
+                 MentionUtils.restoreMentions("hi " + john + " and &#64;mary", "hi @john"));
+    String johnTag = john.substring(0, john.indexOf('>') + 1);
+    assertEquals("a link inside a link is part of it",
+                 "@john</a> end",
+                 MentionUtils.restoreMentions(johnTag + john + "</a> end", "hi @john"));
+    assertEquals("an unclosed link takes the end of the next one",
+                 "@john end",
+                 MentionUtils.restoreMentions(johnTag + "text " + john + " end", "hi @john"));
+    assertEquals(john, MentionUtils.restoreMentions(john, null));
+    assertNull(MentionUtils.restoreMentions(null, "hi @john"));
+  }
+
+  /**
+   * Gives the link of a user as an activity is read with it.
+   *
+   * @param username the username
+   * @return the link
+   */
+  private static String profileLink(String username) {
+    return "<a class=\"user-suggester\" href=\"http://localhost/portal/public/profile/" + username
+        + "\" target=\"_parent\" v-identity-popover=\"{id: '1',username: '" + username
+        + "',fullName: 'O\\'Neil \\u003Cb\\u003E',}\">" + username + "<span class=\"externalFlagClass\"> (Guest)</span></a>";
   }
 
   /**
