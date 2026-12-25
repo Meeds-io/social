@@ -5,6 +5,7 @@
 <%@page import="org.exoplatform.services.security.ConversationState"%>
 <%@ page import="org.exoplatform.portal.application.PortalRequestContext"%>
 <%@ page import="org.exoplatform.portal.config.model.Page"%>
+<%@ page import="org.exoplatform.social.webui.Utils"%>
 <%@ taglib uri="http://java.sun.com/portlet_2_0" prefix="portlet" %>
 <portlet:defineObjects />
 
@@ -29,10 +30,10 @@
     <script type="text/javascript">
       require(['PORTLET/social/PlatformLogo'], app =>app.init('<%=id%>',
         '<%=portletStorageId%>',
-        '<%=hAlign%>',
-        '<%=vAlign%>',
+        <%=Utils.toScriptString(hAlign)%>,
+        <%=Utils.toScriptString(vAlign)%>,
         <%=canEdit%>,
-        '<%=pageRef%>'));
+        <%=Utils.toScriptString(pageRef)%>));
     </script>
   </div>
 </div>

@@ -15,7 +15,7 @@
     id="SuggestionsPeopleAndSpace" flat="">
     <script type="text/javascript">
       require(['PORTLET/social/SuggestionsPeopleAndSpace'],
-        app => app.init('<%=suggestionsType%>')
+        app => app.init(<%=Utils.toScriptString(suggestionsType)%>)
       );
     </script>
   </div>

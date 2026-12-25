@@ -3,6 +3,7 @@
 <%@page import="io.meeds.social.space.template.service.SpaceTemplateService"%>
 <%@page import="org.exoplatform.container.ExoContainerContext"%>
 <%@ page import="org.exoplatform.social.rest.api.RestUtils" %>
+<%@ page import="org.exoplatform.social.webui.Utils" %>
 <%@ page import="io.meeds.portal.security.service.SecuritySettingService" %>
 <%@ page import="io.meeds.portal.security.constant.UserRegistrationType" %>
 <%@ page import="java.net.URLEncoder" %>
@@ -43,10 +44,7 @@
     boolean isExternalFeatureEnabled = registrationType == UserRegistrationType.OPEN || securitySettingService.isRegistrationExternalUser();
     UserACL userAcl = ExoContainerContext.getService(UserACL.class);
     boolean isAdministrator = ConversationState.getCurrent() != null && userAcl.isAdministrator(ConversationState.getCurrent().getIdentity());
-    Object isPublicPage = request.getAttribute("isPublicPage");
-    if (isPublicPage == null) {
-      isPublicPage = false;
-    }
+    boolean isPublicPage = Boolean.TRUE.equals(request.getAttribute("isPublicPage"));
 %>
   <div data-app="true"
        class="v-application transparent v-application--is-ltr theme--light"
@@ -54,7 +52,7 @@
     <textarea id="<%=valueDomId%>" style="display:none;"><%=settings == null ? "{}" : URLEncoder.encode(settings.toString().replace(" ", "._.")).replace("._.", " ").replace("\\\"", "\"").replace("\\\\\"", "\\\"")%></textarea>
     <script type="text/javascript">
       require(['PORTLET/social/SpacesList'],
-          app => app.init('<%=domId%>', '<%=filter%>', <%=canCreateSpace%>, <%=isExternalFeatureEnabled%>, <%=canEdit%>, JSON.parse(decodeURIComponent(document.getElementById('<%=valueDomId%>').value)), '<%=saveSettingsUrl%>', '<%=getSettingNameUrl%>', '<%=settingName == null ? "" : settingName%>', '<%=registrationType%>', <%=isAdministrator%>, <%=isPublicPage%>)
+          app => app.init('<%=domId%>', <%=Utils.toScriptString(filter)%>, <%=canCreateSpace%>, <%=isExternalFeatureEnabled%>, <%=canEdit%>, JSON.parse(decodeURIComponent(document.getElementById('<%=valueDomId%>').value)), '<%=saveSettingsUrl%>', '<%=getSettingNameUrl%>', <%=Utils.toScriptString(settingName == null ? "" : settingName)%>, '<%=registrationType%>', <%=isAdministrator%>, <%=isPublicPage%>)
       );
     </script>
   <% } else { %>

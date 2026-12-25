@@ -70,8 +70,8 @@ public class SpacesListPortlet extends GenericDispatchedViewPortlet {
   public void serveResource(ResourceRequest request, ResourceResponse response) throws PortletException, IOException {
     PortletPreferences preferences = request.getPreferences();
     String settingName = preferences.getValue(SETTING_NAME, "");
-    response.getWriter().write(settingName);
     response.setContentType("text/plain");
+    response.getWriter().write(settingName);
   }
 
   @Override

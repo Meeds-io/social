@@ -26,11 +26,11 @@
     <script type="text/javascript">
       require(['PORTLET/social/ProfileHeader'], app => app.init({
         maxUploadSize: <%= maxUploadSize %>,
-        bannerMaxHeight: <%= bannerMaxHeight %>,
-        bannerHeight: '<%= bannerHeight %>',
-        avatarMaxSize: <%= avatarMaxSize %>,
-        avatarMinSize: <%= avatarMinSize %>,
-        displayOption: '<%= displayOption %>',
+        bannerMaxHeight: <%= Utils.toScriptNumber(bannerMaxHeight, "175") %>,
+        bannerHeight: <%= Utils.toScriptString(bannerHeight) %>,
+        avatarMaxSize: <%= Utils.toScriptNumber(avatarMaxSize, "160") %>,
+        avatarMinSize: <%= Utils.toScriptNumber(avatarMinSize, "44") %>,
+        displayOption: <%= Utils.toScriptString(displayOption) %>,
         useActions: <%= useActions %>,
         containerBasedBreakpoints: <%= containerBasedBreakPoints %>,
         saveSettingsUrl: '<%= saveSettingsUrl %>'
