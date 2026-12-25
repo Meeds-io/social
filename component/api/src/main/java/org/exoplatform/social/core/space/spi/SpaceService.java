@@ -44,6 +44,11 @@ import org.exoplatform.web.security.security.TokenServiceInitializationException
 public interface SpaceService {
 
   /**
+   * Message code of the refusal of {@link #joinSpace(Space, String)}
+   */
+  String PARENT_MEMBERSHIP_REQUIRED = "space.parentMembershipRequired";
+
+  /**
    * Gets a space by its pretty name.
    *
    * @param spacePrettyName The space's pretty name.
@@ -1507,6 +1512,42 @@ public interface SpaceService {
    * @return true when sub-spaces may hang under that space, else false
    */
   default boolean isParentSpace(Space space) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
+   * Checks whether a user may join, or ask to join, a space by themselves as
+   * far as its parent space is concerned. A space without a parent sets no
+   * condition. A sub-space is joined by a member of its direct parent space, by
+   * a user invited to it, or by a spaces administrator. A parent space that
+   * can't be read has no member.
+   * <p>
+   * The registration and visibility of the space are not checked here.
+   *
+   * @param space the {@link Space} to join
+   * @param username the user name
+   * @return true when the parent space sets no obstacle, else false
+   */
+  default boolean canJoinSubspace(Space space, String username) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
+   * A user's own action of joining a space: the user becomes a member or a
+   * pending user according to the invitation they have and to the space's
+   * registration. A closed space leaves the membership of a user who isn't
+   * invited unchanged, without an error: callers test the registration first.
+   * Acts of managers and of the platform use {@link #addMember(Space, String)}
+   * and {@link #addPendingUser(Space, String)}, whose callers check the right to
+   * add someone.
+   *
+   * @param space the {@link Space} to join
+   * @param username the name of the user who joins
+   * @throws IllegalAccessException with message
+   *           {@link #PARENT_MEMBERSHIP_REQUIRED} when
+   *           {@link #canJoinSubspace(Space, String)} is false
+   */
+  default void joinSpace(Space space, String username) throws IllegalAccessException {
     throw new UnsupportedOperationException();
   }
 }

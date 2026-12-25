@@ -254,9 +254,9 @@ export default {
       return `${eXo.env.portal.context}/s/${this.space.id}`;
     },
     canJoin() {
-      // isParentSpaceMember is absent when the space has no parent, the user is anonymous
+      // canJoinSubspace is absent when the space has no parent, the user is anonymous
       // or the entity is built for another user than the signed-in one
-      return !this.space.isMember && this.space.isParentSpaceMember !== false;
+      return !this.space.isMember && this.space.canJoinSubspace !== false;
     },
     publicSiteName() {
       return this.space?.publicSiteName;
@@ -366,13 +366,18 @@ export default {
       this.sendingAction = true;
       this.$spaceService.join(this.space.id)
         .then(() => this.$root.$emit('spaces-list-refresh'))
-        .catch((e) => {
-          // eslint-disable-next-line no-console
-          console.error('Error processing action', e);
-        })
+        .catch(this.handleJoinError)
         .finally(() => {
           this.sendingAction = false;
         });
+    },
+    handleJoinError(e) {
+      if (e?.message === 'space.parentMembershipRequired') {
+        this.$root.$emit('alert-message', this.$t('UISpaceAccess.subspace.memberRestrict'), 'error');
+      } else {
+        // eslint-disable-next-line no-console
+        console.error('Error processing action', e);
+      }
     },
     requestJoin() {
       if (this.$root.anonymous) {
@@ -382,10 +387,7 @@ export default {
       this.sendingAction = true;
       this.$spaceService.requestJoin(this.space.id)
         .then(() => this.$root.$emit('spaces-list-refresh'))
-        .catch((e) => {
-          // eslint-disable-next-line no-console
-          console.error('Error processing action', e);
-        })
+        .catch(this.handleJoinError)
         .finally(() => {
           this.sendingAction = false;
         });

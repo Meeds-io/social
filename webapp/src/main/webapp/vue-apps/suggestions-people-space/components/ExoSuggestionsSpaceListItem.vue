@@ -74,7 +74,12 @@ export default {
         () => {
           this.spacesSuggestionsList.splice(this.spacesSuggestionsList.indexOf(item),1);
         }
-      );
+      ).catch(e => {
+        if (e?.message !== 'space.parentMembershipRequired') {
+          throw e;
+        }
+        this.$root.$emit('alert-message', this.$t('UISpaceAccess.subspace.memberRestrict'), 'error');
+      });
     },
     ignoredSuggestionSpace(item) {
       this.$spaceService.ignoreSuggestion(item).then(

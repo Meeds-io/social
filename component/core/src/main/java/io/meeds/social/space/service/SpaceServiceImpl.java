@@ -891,6 +891,29 @@ public class SpaceServiceImpl implements SpaceService {
   }
 
   @Override
+  public boolean canJoinSubspace(Space space, String username) {
+    Long parentSpaceId = space.getParentSpaceId();
+    return parentSpaceId == null
+           || parentSpaceId <= 0
+           || isMember(String.valueOf(parentSpaceId), username)
+           || isInvitedUser(space, username)
+           || isSuperManager(space, username);
+  }
+
+  @Override
+  public void joinSpace(Space space, String username) throws IllegalAccessException {
+    if (!canJoinSubspace(space, username)) {
+      throw new IllegalAccessException(PARENT_MEMBERSHIP_REQUIRED);
+    }
+    // A request left pending on a space that became open is granted
+    if (Space.OPEN.equals(space.getRegistration()) && isPendingUser(space, username)) {
+      addMember(space, username);
+    } else {
+      addPendingUser(space, username);
+    }
+  }
+
+  @Override
   public boolean hasSettingPermission(Space space, String username) {
     return canManageSpace(space, username);
   }
