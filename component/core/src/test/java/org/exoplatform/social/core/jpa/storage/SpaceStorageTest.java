@@ -19,32 +19,46 @@
 package org.exoplatform.social.core.jpa.storage;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import io.meeds.social.space.constant.SpaceMembershipStatus;
 import org.apache.commons.lang3.ArrayUtils;
+import org.mockito.ArgumentCaptor;
 
 import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.services.cache.ExoCache;
+import org.exoplatform.social.core.identity.SpaceMemberFilterListAccess;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
+import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.identity.provider.SpaceIdentityProvider;
 import org.exoplatform.social.core.jpa.storage.dao.ActivityDAO;
 import org.exoplatform.social.core.jpa.storage.dao.IdentityDAO;
 import org.exoplatform.social.core.jpa.storage.dao.SpaceExternalInvitationDAO;
 import org.exoplatform.social.core.jpa.storage.dao.SpaceMemberDAO;
 import org.exoplatform.social.core.jpa.storage.dao.jpa.SpaceDAO;
+import org.exoplatform.social.core.jpa.storage.entity.SpaceEntity;
 import org.exoplatform.social.core.jpa.test.AbstractCoreTest;
 import org.exoplatform.social.core.model.AvatarAttachment;
+import org.exoplatform.social.core.profile.ProfileFilter;
 import org.exoplatform.social.core.search.Sorting;
 import org.exoplatform.social.core.space.SpaceFilter;
 import org.exoplatform.social.core.space.SpaceUtils;
@@ -57,6 +71,8 @@ import org.exoplatform.social.core.storage.cache.SocialStorageCacheService;
 import org.exoplatform.social.core.storage.cache.model.data.ListSpacesData;
 import org.exoplatform.social.core.storage.cache.model.key.ListSpacesKey;
 import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKey;
+
+import jakarta.persistence.Tuple;
 
 public class SpaceStorageTest extends AbstractCoreTest {
 
@@ -1698,6 +1714,197 @@ public class SpaceStorageTest extends AbstractCoreTest {
     space.setUrl(space.getPrettyName());
     spaceStorage.saveSpace(space, true);
     return space;
+  }
+
+  public void testSpaceMembersAreTheEnabledUsersOfEachStatus() throws Exception {
+    for (String username : List.of("msmanager", "msmember", "msredactor", "mspublisher", "msinvited", "mspending", "msother")) {
+      createUserAndIdentity(username);
+    }
+    Identity disabledUser = createUserAndIdentity("msdisabled");
+
+    Space space = getSpaceInstance(1);
+    space.setManagers(new String[] { "msmanager" });
+    // "MsMember" differs from an existing username by its case only
+    space.setMembers(new String[] { "msmanager", "msmember", "MsMember", "msdisabled" });
+    space.setRedactors(new String[] { "msredactor" });
+    space.setPublishers(new String[] { "mspublisher" });
+    space.setInvitedUsers(new String[] { "msinvited" });
+    space.setPendingUsers(new String[] { "mspending", "msdisabled" });
+    spaceStorage.saveSpace(space, true);
+
+    Space otherSpace = getSpaceInstance(2);
+    otherSpace.setManagers(new String[] { "msother" });
+    otherSpace.setMembers(new String[] { "msother" });
+    otherSpace.setInvitedUsers(new String[0]);
+    otherSpace.setPendingUsers(new String[0]);
+    spaceStorage.saveSpace(otherSpace, true);
+
+    identityStorage.processEnabledIdentity(disabledUser, false);
+    restartTransaction();
+    assertNotNull(getService(SpaceMemberDAO.class).getSpaceMemberShip("msdisabled",
+                                                                      space.getSpaceId(),
+                                                                      SpaceMembershipStatus.PENDING));
+
+    SpaceStorage uncachedStorage = newUncachedSpaceStorage(getService(SpaceDAO.class),
+                                                           getService(SpaceMemberDAO.class),
+                                                           getService(IdentityDAO.class));
+    Space readSpace = uncachedStorage.getSpaceById(space.getSpaceId());
+    assertEquals(List.of("msmanager"), Arrays.asList(readSpace.getManagers()));
+    assertEquals(2, readSpace.getMembers().length);
+    assertEquals(Set.of("msmanager", "msmember"), Set.of(readSpace.getMembers()));
+    assertEquals(List.of("msredactor"), Arrays.asList(readSpace.getRedactors()));
+    assertEquals(List.of("mspublisher"), Arrays.asList(readSpace.getPublishers()));
+    assertEquals(List.of("msinvited"), Arrays.asList(readSpace.getInvitedUsers()));
+    assertEquals(List.of("mspending"), Arrays.asList(readSpace.getPendingUsers()));
+
+    Space readOtherSpace = uncachedStorage.getSpaceById(otherSpace.getSpaceId());
+    assertEquals(List.of("msother"), Arrays.asList(readOtherSpace.getManagers()));
+    assertEquals(List.of("msother"), Arrays.asList(readOtherSpace.getMembers()));
+    assertEquals(0, readOtherSpace.getRedactors().length);
+    assertEquals(0, readOtherSpace.getPublishers().length);
+    assertEquals(0, readOtherSpace.getInvitedUsers().length);
+    assertEquals(0, readOtherSpace.getPendingUsers().length);
+    identityStorage.processEnabledIdentity(disabledUser, true);
+  }
+
+  public void testDisabledUserNamedAsAnEnabledSpaceIsNeitherListedNorCounted() throws Exception {
+    createUserAndIdentity("msmanager");
+    createUserAndIdentity("msmember");
+    Identity disabledUser = createUserAndIdentity("msshadow");
+
+    Space space = getSpaceInstance(1);
+    space.setManagers(new String[] { "msmanager" });
+    space.setMembers(new String[] { "msmember", "msshadow" });
+    spaceStorage.saveSpace(space, true);
+
+    Space namesake = getSpaceInstance(2);
+    namesake.setDisplayName("msshadow");
+    namesake.setPrettyName("msshadow");
+    namesake.setUrl("msshadow");
+    spaceStorage.saveSpace(namesake, true);
+    Identity namesakeIdentity = identityManager.getOrCreateIdentity(SpaceIdentityProvider.NAME, "msshadow", false);
+    assertTrue(namesakeIdentity.isEnable());
+
+    identityStorage.processEnabledIdentity(disabledUser, false);
+    restartTransaction();
+    SpaceMemberDAO memberships = getService(SpaceMemberDAO.class);
+    assertNotNull(memberships.getSpaceMemberShip("msshadow", space.getSpaceId(), SpaceMembershipStatus.MEMBER));
+
+    assertEquals(List.of("msmember"),
+                 memberships.getSpaceMembers(space.getSpaceId(), SpaceMembershipStatus.MEMBER, 0, 10));
+    assertEquals(1, memberships.countSpaceMembers(space.getSpaceId(), SpaceMembershipStatus.MEMBER));
+    Space readSpace = newUncachedSpaceStorage(getService(SpaceDAO.class),
+                                              memberships,
+                                              getService(IdentityDAO.class)).getSpaceById(space.getSpaceId());
+    assertEquals(Set.of("msmanager", "msmember"), Set.of(readSpace.getMembers()));
+
+    identityStorage.processEnabledIdentity(disabledUser, true);
+  }
+
+  public void testSpaceManagersAreListedInMembershipCreationOrder() throws Exception {
+    createUserAndIdentity("mszoe");
+    createUserAndIdentity("msabel");
+
+    Space space = getSpaceInstance(1);
+    space.setManagers(new String[] { "mszoe" });
+    spaceStorage.saveSpace(space, true);
+    restartTransaction();
+    space.setManagers(new String[] { "mszoe", "msabel" });
+    spaceStorage.saveSpace(space, false);
+    restartTransaction();
+
+    Space readSpace = newUncachedSpaceStorage(getService(SpaceDAO.class),
+                                              getService(SpaceMemberDAO.class),
+                                              getService(IdentityDAO.class)).getSpaceById(space.getSpaceId());
+    assertEquals(List.of("mszoe", "msabel"), Arrays.asList(readSpace.getManagers()));
+  }
+
+  public void testSpaceLoadReadsTheMembershipsAndTheUsersOnce() {
+    Space space = getSpaceInstance(1);
+    space.setRedactors(new String[] { "demo" });
+    space.setPublishers(new String[] { "mary" });
+    spaceStorage.saveSpace(space, true);
+    restartTransaction();
+
+    SpaceMemberDAO memberships = mock(SpaceMemberDAO.class, delegatesTo(getService(SpaceMemberDAO.class)));
+    IdentityDAO identities = mock(IdentityDAO.class, delegatesTo(getService(IdentityDAO.class)));
+    newUncachedSpaceStorage(getService(SpaceDAO.class), memberships, identities).getSpaceById(space.getSpaceId());
+
+    verify(memberships).getSpaceMemberships(space.getSpaceId());
+    verify(identities).findEnabledRemoteIds(eq(OrganizationIdentityProvider.NAME), anyList());
+    verify(memberships, never()).countSpaceMembers(anyLong(), any());
+    verify(memberships, never()).getSpaceMembers(anyLong(), any(), anyInt(), anyInt());
+  }
+
+  public void testSpaceMembersPageReadsTheUsernamesOnce() {
+    SpaceMemberDAO memberships = mock(SpaceMemberDAO.class);
+    Space space = new Space();
+    space.setId("42");
+
+    new RDBMSIdentityStorageImpl(null, memberships, null, null).getSpaceMemberIdentitiesByProfileFilter(space,
+                                                                                                      new ProfileFilter(),
+                                                                                                      SpaceMemberFilterListAccess.Type.MEMBER,
+                                                                                                      0,
+                                                                                                      20);
+
+    verify(memberships).getSpaceMembers(42L, SpaceMembershipStatus.MEMBER, 0, Integer.MAX_VALUE);
+    verify(memberships, times(1)).getSpaceMembers(anyLong(), any(), anyInt(), anyInt());
+    verify(memberships, never()).countSpaceMembers(anyLong(), any());
+  }
+
+  @SuppressWarnings("unchecked")
+  public void testSpaceMembersAreCheckedInSlicesAndMatchedExactly() {
+    List<Tuple> rows = new ArrayList<>();
+    for (int i = 0; i < 2001; i++) {
+      rows.add(membershipRow("user" + i, SpaceMembershipStatus.MEMBER));
+    }
+    rows.add(membershipRow("casing", SpaceMembershipStatus.MANAGER));
+    rows.add(membershipRow("zed", SpaceMembershipStatus.PENDING));
+    rows.add(membershipRow("abe", SpaceMembershipStatus.PENDING));
+    // In no list of the space, hence not checked
+    rows.add(membershipRow("ignored", SpaceMembershipStatus.IGNORED));
+
+    SpaceEntity entity = new SpaceEntity();
+    entity.setId(42L);
+    SpaceDAO spaces = mock(SpaceDAO.class);
+    when(spaces.find(42L)).thenReturn(entity);
+    SpaceMemberDAO memberships = mock(SpaceMemberDAO.class);
+    when(memberships.getSpaceMemberships(42L)).thenReturn(rows);
+    IdentityDAO identities = mock(IdentityDAO.class);
+    // As a case insensitive database, answer "Casing" when asked for "casing"
+    when(identities.findEnabledRemoteIds(eq(OrganizationIdentityProvider.NAME),
+                                         anyList())).thenAnswer(invocation -> invocation.<List<String>> getArgument(1)
+                                                                                        .stream()
+                                                                                        .map(name -> name.equals("casing") ? "Casing"
+                                                                                                                           : name)
+                                                                                        .toList());
+
+    Space space = newUncachedSpaceStorage(spaces, memberships, identities).getSpaceById(42L);
+
+    assertEquals(2001, space.getMembers().length);
+    assertEquals(0, space.getManagers().length);
+    assertEquals(List.of("zed", "abe"), Arrays.asList(space.getPendingUsers()));
+    ArgumentCaptor<List<String>> slices = ArgumentCaptor.forClass(List.class);
+    verify(identities, times(3)).findEnabledRemoteIds(eq(OrganizationIdentityProvider.NAME), slices.capture());
+    assertEquals(List.of(1000, 1000, 4), slices.getAllValues().stream().map(List::size).toList());
+  }
+
+  private Tuple membershipRow(String username, SpaceMembershipStatus status) {
+    Tuple row = mock(Tuple.class);
+    when(row.get(0, String.class)).thenReturn(username);
+    when(row.get(1, SpaceMembershipStatus.class)).thenReturn(status);
+    return row;
+  }
+
+  private SpaceStorage newUncachedSpaceStorage(SpaceDAO spaces, SpaceMemberDAO memberships, IdentityDAO identities) {
+    return new SpaceStorage(spaces,
+                            memberships,
+                            identityStorage,
+                            identities,
+                            getService(ActivityDAO.class),
+                            getService(SpaceExternalInvitationDAO.class),
+                            getService(FavoriteService.class),
+                            getService(RemindPasswordTokenService.class));
   }
 
   public void testAVisitWhoseStoreWriteFailsIsLoggedOnly() {

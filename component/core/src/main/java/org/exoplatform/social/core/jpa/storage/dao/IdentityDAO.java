@@ -35,6 +35,15 @@ public interface IdentityDAO extends GenericDAO<IdentityEntity, Long> {
 
   long countIdentityByProvider(String providerId);
 
+  /**
+   * @param providerId the identity provider
+   * @param remoteIds the remote ids to look for, at most 1000
+   * @return the remote ids of the enabled identities of the provider matching
+   *         one of the given remote ids, as compared by the database, which may
+   *         ignore case. An empty list sends no query.
+   */
+  List<String> findEnabledRemoteIds(String providerId, List<String> remoteIds);
+
   ListAccess<IdentityEntity> findIdentities(ExtendProfileFilter filter);
 
   List<Long> getAllIds(int offset, int limit);  

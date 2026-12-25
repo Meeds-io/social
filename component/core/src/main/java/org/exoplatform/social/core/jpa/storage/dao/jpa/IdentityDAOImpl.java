@@ -105,6 +105,17 @@ public class IdentityDAOImpl extends GenericDAOJPAImpl<IdentityEntity, Long> imp
   }
 
   @Override
+  public List<String> findEnabledRemoteIds(String providerId, List<String> remoteIds) {
+    if (CollectionUtils.isEmpty(remoteIds)) {
+      return new ArrayList<>();
+    }
+    TypedQuery<String> query = getEntityManager().createNamedQuery("SocIdentity.findEnabledRemoteIds", String.class);
+    query.setParameter(PROVIDER_ID_PARAM, providerId);
+    query.setParameter("remoteIds", remoteIds);
+    return query.getResultList();
+  }
+
+  @Override
   public long countIdentityByProvider(String providerId) {
     TypedQuery<Long> query = getEntityManager().createNamedQuery("SocIdentity.countIdentityByProvider", Long.class);
     query.setParameter(PROVIDER_ID_PARAM, providerId);

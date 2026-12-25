@@ -52,6 +52,13 @@ public class SpaceMemberDAOImpl extends GenericDAOJPAImpl<SpaceMemberEntity, Lon
   }
 
   @Override
+  public List<Tuple> getSpaceMemberships(Long spaceId) {
+    TypedQuery<Tuple> query = getEntityManager().createNamedQuery("SpaceMember.getSpaceMemberships", Tuple.class);
+    query.setParameter("spaceId", spaceId);
+    return query.getResultList();
+  }
+
+  @Override
   public List<String> sortSpaceMembers(List<String> userNames,
                                        String sortField,
                                        String sortDirection,
