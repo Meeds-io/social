@@ -179,4 +179,27 @@
     </createIndex>
   </changeSet>
 
+  <!-- MySQL and HSQLDB index a foreign key by themselves, PostgreSQL doesn't -->
+  <changeSet author="metadata" id="1.0.0-exo-98212-01" dbms="postgresql">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="SOC_METADATA_ITEMS_PROPERTIES" columnNames="METADATA_ITEM_ID" />
+      </not>
+    </preConditions>
+    <createIndex tableName="SOC_METADATA_ITEMS_PROPERTIES" indexName="IDX_SOC_METADATA_ITEMS_PROP_01">
+      <column name="METADATA_ITEM_ID" type="BIGINT"></column>
+    </createIndex>
+  </changeSet>
+
+  <changeSet author="metadata" id="1.0.0-exo-98212-02" dbms="postgresql">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="SOC_METADATA_PROPERTIES" columnNames="METADATA_ID" />
+      </not>
+    </preConditions>
+    <createIndex tableName="SOC_METADATA_PROPERTIES" indexName="IDX_SOC_METADATA_PROP_01">
+      <column name="METADATA_ID" type="BIGINT"></column>
+    </createIndex>
+  </changeSet>
+
 </databaseChangeLog>
