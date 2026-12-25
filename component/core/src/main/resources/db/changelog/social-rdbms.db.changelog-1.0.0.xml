@@ -1448,4 +1448,20 @@
       </column>
     </addColumn>
   </changeSet>
+
+  <!-- MySQL and HSQLDB index a foreign key by themselves, PostgreSQL doesn't -->
+  <!-- Comments only: the feeds select the posts with "PARENT_ID IS NULL" and keep their plans -->
+  <changeSet author="social" id="1.0.0-exo-98311-01" dbms="postgresql">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="SOC_ACTIVITIES" columnNames="PARENT_ID" />
+      </not>
+    </preConditions>
+    <createIndex tableName="SOC_ACTIVITIES" indexName="IDX_SOC_ACTIVITIES_07">
+      <column name="PARENT_ID" type="BIGINT"></column>
+    </createIndex>
+    <modifySql dbms="postgresql">
+      <append value=" WHERE PARENT_ID IS NOT NULL" />
+    </modifySql>
+  </changeSet>
 </databaseChangeLog>
