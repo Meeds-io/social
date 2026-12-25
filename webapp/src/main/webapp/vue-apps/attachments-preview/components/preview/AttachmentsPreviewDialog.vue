@@ -18,6 +18,7 @@
 -->
 <template>
   <v-dialog
+    ref="dialog"
     v-model="dialog"
     :persistent="false"
     width="80vw"
@@ -84,10 +85,10 @@ export default {
     dialog() {
       if (this.dialog) {
         this.$emit('dialog-opened');
-        document.dispatchEvent(new CustomEvent('modalOpened'));
+        this.openModal();
       } else {
         this.$emit('dialog-closed');
-        document.dispatchEvent(new CustomEvent('modalClosed'));
+        this.closeModal();
       }
     }
   },
@@ -110,6 +111,7 @@ export default {
   },
   beforeDestroy() {
     this.$root.$off('close-preview-dialog', this.close);
+    this.closeModal();
   },
   methods: {
     refreshPreviewExtensions() {
@@ -137,6 +139,23 @@ export default {
       this.currentAttachmentId = null;
       this.filename = null;
       this.fileUrl = null;
+    },
+    openModal() {
+      this.modalOpenedSent = true;
+      document.dispatchEvent(new CustomEvent('modalOpened', {detail: {dialog: this}}));
+      this.$nextTick(this.moveContentLast);
+    },
+    closeModal() {
+      // once per modalOpened, whichever of closing and destroying comes first
+      if (this.modalOpenedSent) {
+        this.modalOpenedSent = false;
+        document.dispatchEvent(new CustomEvent('modalClosed', {detail: {dialog: this}}));
+      }
+    },
+    moveContentLast() {
+      // Vuetify attaches the content only once: move it last at each opening, to win over a dialog at the same z-index
+      const content = this.$refs.dialog?.$refs.content;
+      content?.parentNode?.appendChild(content);
     },
   }
 };

@@ -8,7 +8,8 @@
       'd-none d-sm-flex': !drawer,
       'v-navigation-drawer--is-mobile snippet-mobile-menu rounded-tr-xl rounded-tl-xl pt-5': bottom,
       'layout-drawer': isBrandingLayout,
-      'z-index-snackbar': increaseZindex,
+      'z-index-snackbar': !dialogsAbove.length && increaseZindex,
+      'z-index-modal': dialogsAbove.length && increaseZindex && dialogBelow,
     }"
     :style="{
       'z-index': zIndex,
@@ -229,6 +230,8 @@
 </template>
 <script>
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+// The highest z-index under the mask of an active dialog, which the skin puts at 1040
+const MAX_Z_INDEX_UNDER_DIALOGS = 1039;
 
 export default {
   props: {
@@ -360,9 +363,14 @@ export default {
     drawer: false,
     drawerLoading: false,
     expand: false,
-    modalOpened: false,
+    // the dialogs shown that were opened after this drawer, which stays under them
+    dialogsAbove: [],
+    // a dialog was shown when the first of them opened: under this drawer when it was raised at its opening
+    dialogBelow: false,
     increaseZindex: false,
     drawerZIndex: 1035,
+    // the number of drawers opened when this one opened, itself included
+    openedRank: 0,
     showFilter: false,
     filterText: '',
     filterFocused: false,
@@ -375,7 +383,12 @@ export default {
       return `drawerTitle-${this._uid}`;
     },
     zIndex() {
-      return this.drawer ? (this.drawerZIndex + (eXo.openedDrawers?.length || 0)) : this.drawerZIndex;
+      // read so that a dialog renders the drawer again, which writes this value back over one set by hand
+      this.dialogsAbove.length; // eslint-disable-line no-unused-expressions
+      // beyond the cap drawers share one value and follow their DOM order: the opening order, except for an attached one
+      return this.drawer
+        ? Math.min(this.drawerZIndex + this.openedRank, MAX_Z_INDEX_UNDER_DIALOGS)
+        : this.drawerZIndex;
     },
     rightDrawer() {
       return (this.right && eXo.env.portal.orientation === 'ltr') || (this.left && eXo.env.portal.orientation === 'rtl');
@@ -447,6 +460,7 @@ export default {
           document.dispatchEvent(new CustomEvent('drawerOpened', {detail: this.overlayDetail}));
           eXo.openedDrawers.push(this);
         }
+        this.openedRank = eXo.openedDrawers?.length || 0;
         if (!this.initialized) {
           this.initialized = true;
         }
@@ -469,6 +483,8 @@ export default {
       }
       if (this.drawer) {
         this.increaseZindex = !!document.querySelector('.v-dialog--active');
+      } else {
+        this.dialogsAbove = [];
       }
 
       this.$emit('input', this.drawer);
@@ -612,11 +628,20 @@ export default {
       // opened drawers
       document.querySelector('#vuetify-apps').appendChild(this.$el);
     },
-    setModalOpened() {
-      this.modalOpened = this.drawer;
+    setModalOpened(event) {
+      // the drawer stays where it is for a sender that does not name itself, as some add-on dialogs do not yet
+      const dialog = event.detail?.dialog;
+      if (dialog && this.drawer) {
+        if (!this.dialogsAbove.length) {
+          // read before the new dialog renders its active class: the drawer then steps down to the dialog plane only
+          this.dialogBelow = !!document.querySelector('.v-dialog--active');
+        }
+        this.dialogsAbove.push(dialog);
+      }
     },
-    setModalClosed() {
-      this.modalOpened = false;
+    setModalClosed(event) {
+      // a dialog opened before this drawer is not in the list: closing it changes nothing
+      this.dialogsAbove = this.dialogsAbove.filter(dialog => dialog !== event.detail?.dialog);
     },
     closeDisplayedDrawer() {
       const isLastOpenedDrawer = eXo.openedDrawers.indexOf(this) === eXo.openedDrawers.length - 1;
