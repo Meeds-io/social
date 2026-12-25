@@ -82,6 +82,44 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
 
   private static final String           QUERY_FILTER_COUNT_PREFIX = "SocActivity.countAllActivities";
 
+  private static final String           ITEM_OWNER_IDS            = "itemOwnerIds";
+
+  private static final String           ITEMS_LIMIT               = "itemsLimit";
+
+  /**
+   * The newest items of some streams. NULLS LAST would keep PostgreSQL from
+   * following the index, and the dates are never null
+   */
+  private static final String           NEWEST_ITEMS_QUERY        =
+                                                           "SELECT i.activityId AS activityId, i.updatedDate AS updatedDate"
+                                                               + " FROM SocStreamItem i"
+                                                               + " WHERE i.ownerId in (:itemOwnerIds) AND i.streamType in (:mainStreamTypes)"
+                                                               + " ORDER BY i.updatedDate DESC, i.activityId DESC LIMIT :itemsLimit";
+
+  /**
+   * The date that the newest items give to a post: the one of its newest item
+   * in the streams asked. A post without such an item comes last
+   */
+  private static final String           NEWEST_ITEM_DATE          =
+                                                         "MAX(CASE WHEN item.ownerId IN (:itemOwnerIds) THEN item.updatedDate ELSE 0L END)";
+
+  /**
+   * The items read to find a page of posts: two for each post until the end of
+   * the page, plus this margin for the posts that the viewer can't see
+   */
+  private static final int              NEWEST_ITEMS_MARGIN       = 200;
+
+  /**
+   * How many times more items are read when the first ones hold too few posts
+   */
+  private static final int              NEWEST_ITEMS_GROWTH       = 10;
+
+  /**
+   * A page that ends after this number of posts isn't looked for in the newest
+   * items
+   */
+  private static final int              NEWEST_ITEMS_MAX_POSTS    = 10000;
+
   private final Map<String, Boolean>    filterNamedQueries        = new HashMap<>();
 
   private final ConnectionDAO           connectionDAO;
@@ -195,15 +233,7 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
 
   @Override
   public List<Long> getActivityByFilter(ActivityFilter activityFilter, List<String> streamIdentityIds, int offset, int limit) {
-
-    TypedQuery<Tuple> query = buildQueryFromFilter(activityFilter, streamIdentityIds, Tuple.class, false);
-    if (limit > 0) {
-      query.setFirstResult(Math.max(offset, 0));
-      query.setMaxResults(limit);
-    }
-    List<Tuple> resultList = query.getResultList();
-
-    return convertActivityEntitiesToIds(resultList);
+    return convertActivityEntitiesToIds(getPostsPage(activityFilter, streamIdentityIds, Math.max(offset, 0), limit));
   }
 
   @Override
@@ -211,19 +241,12 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
                                              List<String> streamIdentityIds,
                                              int offset,
                                              int limit) {
-
-    TypedQuery<Tuple> query = buildQueryFromFilter(activityFilter, streamIdentityIds, Tuple.class, false);
-    if (limit > 0) {
-      query.setFirstResult(Math.max(offset, 0));
-      query.setMaxResults(limit);
-    }
-    List<Tuple> resultList = query.getResultList();
-    return convertActivityEntitiesToIdsString(resultList);
+    return convertActivityEntitiesToIdsString(getPostsPage(activityFilter, streamIdentityIds, Math.max(offset, 0), limit));
   }
 
   @Override
   public int getActivitiesCountByFilter(ActivityFilter activityFilter, List<String> streamIdentityIds) {
-    TypedQuery<Long> query = buildQueryFromFilter(activityFilter, streamIdentityIds, Long.class, true);
+    TypedQuery<Long> query = buildQueryFromFilter(activityFilter, streamIdentityIds, Long.class, ActivityFilterScope.COUNT);
     return query.getSingleResult().intValue();
   }
 
@@ -1007,35 +1030,128 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
 
   }
 
+  /**
+   * Reads a page of posts. The database can't read all the posts that a viewer
+   * sees in the order of their dates, which are in their stream items: it sorts
+   * them all for each page. So a page is first looked for in the newest items
+   */
+  private List<Tuple> getPostsPage(ActivityFilter activityFilter, List<String> streamIdentityIds, int offset, int limit) {
+    if (isReadFromNewestItems(activityFilter) && limit > 0 && limit <= NEWEST_ITEMS_MAX_POSTS - offset) {
+      List<Tuple> page = getPostsPageFromNewestItems(activityFilter, streamIdentityIds, offset, limit);
+      if (page.size() == limit) {
+        return page;
+      }
+    }
+    return getPosts(activityFilter,
+                    streamIdentityIds,
+                    activityFilter.isPinned() ? ActivityFilterScope.PINNED : ActivityFilterScope.ALL,
+                    offset,
+                    limit);
+  }
+
+  /**
+   * The other filters keep fewer posts, found by their category, their poster
+   * or their pin date
+   */
+  private boolean isReadFromNewestItems(ActivityFilter activityFilter) {
+    return !activityFilter.isScheduled()
+        && !activityFilter.isPinned()
+        && activityFilter.getUserId() <= 0
+        && CollectionUtils.isEmpty(activityFilter.getCategoryIds());
+  }
+
+  /**
+   * @return the page, shorter than the limit when the stream ends before it or
+   *         when the items read hold too few posts of it
+   */
+  private List<Tuple> getPostsPageFromNewestItems(ActivityFilter activityFilter,
+                                                  List<String> streamIdentityIds,
+                                                  int offset,
+                                                  int limit) {
+    int end = offset + limit;
+    List<Tuple> pinnedPosts = Collections.emptyList();
+    if (activityFilter.isShowPinned()) {
+      pinnedPosts = getPosts(activityFilter, streamIdentityIds, ActivityFilterScope.PINNED, 0, end);
+    }
+    List<Tuple> page = new ArrayList<>(pinnedPosts.subList(Math.min(offset, pinnedPosts.size()), pinnedPosts.size()));
+
+    int othersOffset = Math.max(0, offset - pinnedPosts.size());
+    int othersLimit = limit - page.size();
+    if (othersLimit > 0) {
+      TypedQuery<Tuple> query = buildQueryFromFilter(activityFilter, streamIdentityIds, Tuple.class, ActivityFilterScope.NEWEST_ITEMS);
+      query.setFirstResult(othersOffset);
+      query.setMaxResults(othersLimit);
+      int itemsLimit = NEWEST_ITEMS_MARGIN + 2 * end;
+      List<Tuple> others = query.setParameter(ITEMS_LIMIT, itemsLimit).getResultList();
+      if (others.size() < othersLimit) {
+        others = query.setParameter(ITEMS_LIMIT, itemsLimit * NEWEST_ITEMS_GROWTH).getResultList();
+      }
+      page.addAll(others);
+    }
+    return page;
+  }
+
+  private List<Tuple> getPosts(ActivityFilter activityFilter,
+                               List<String> streamIdentityIds,
+                               ActivityFilterScope scope,
+                               int offset,
+                               int limit) {
+    TypedQuery<Tuple> query = buildQueryFromFilter(activityFilter, streamIdentityIds, Tuple.class, scope);
+    if (limit > 0) {
+      query.setFirstResult(offset);
+      query.setMaxResults(limit);
+    }
+    return query.getResultList();
+  }
+
+  /**
+   * The newest items hold a post only when it has an item of its stream's owner,
+   * or of its poster for the viewer's own posts
+   */
+  private Set<Long> getItemOwnerIds(ActivityFilter activityFilter, List<String> streamIdentityIds) {
+    if (activityFilter.getSpaceIdentityId() > 0) {
+      return Collections.singleton(activityFilter.getSpaceIdentityId());
+    }
+    Set<Long> itemOwnerIds = new LinkedHashSet<>();
+    if (activityFilter.getPosterId() > 0) {
+      itemOwnerIds.add(activityFilter.getPosterId());
+    }
+    CollectionUtils.emptyIfNull(streamIdentityIds).forEach(id -> itemOwnerIds.add(Long.parseLong(id)));
+    return itemOwnerIds;
+  }
+
   private <T> TypedQuery<T> buildQueryFromFilter(ActivityFilter activityFilter,
                                                  List<String> streamIdentityIds,
                                                  Class<T> clazz,
-                                                 boolean count) {
+                                                 ActivityFilterScope scope) {
     List<String> suffixes = new ArrayList<>();
     List<String> predicates = new ArrayList<>();
-    buildPredicates(activityFilter, streamIdentityIds, suffixes, predicates);
+    buildPredicates(activityFilter, streamIdentityIds, scope, suffixes, predicates);
 
     TypedQuery<T> query;
-    String queryName = getQueryFilterName(suffixes, count);
+    String queryName = getQueryFilterName(suffixes, scope == ActivityFilterScope.COUNT);
     if (filterNamedQueries.containsKey(queryName)) {
       query = getEntityManager().createNamedQuery(queryName, clazz);
     } else {
-      String queryContent = getQueryFilterContent(activityFilter, predicates, count);
+      String queryContent = getQueryFilterContent(activityFilter, predicates, scope);
       query = getEntityManager().createQuery(queryContent, clazz);
       getEntityManager().getEntityManagerFactory().addNamedQuery(queryName, query);
       filterNamedQueries.put(queryName, true);
     }
 
-    addQueryFilterParameters(activityFilter, streamIdentityIds, query, count);
+    addQueryFilterParameters(activityFilter, streamIdentityIds, query, scope);
     return query;
   }
 
   private <T> void addQueryFilterParameters(ActivityFilter activityFilter,
                                             List<String> streamIdentityIds,
                                             TypedQuery<T> query,
-                                            boolean count) {
-    if (!count && !activityFilter.isScheduled()) {
+                                            ActivityFilterScope scope) {
+    if (scope != ActivityFilterScope.COUNT && !activityFilter.isScheduled()) {
       query.setParameter(MAIN_STREAM_TYPES_PARAM, MAIN_STREAM_TYPES);
+    }
+    if (scope != ActivityFilterScope.COUNT && isReadFromNewestItems(activityFilter)) {
+      query.setParameter(ITEM_OWNER_IDS, getItemOwnerIds(activityFilter, streamIdentityIds));
     }
     if (activityFilter.getSpaceIdentityId() > 0) {
       query.setParameter(ACTIVITY_OWNER_IDS, Collections.singleton(activityFilter.getSpaceIdentityId()));
@@ -1075,6 +1191,7 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
 
   private void buildPredicates(ActivityFilter activityFilter,
                                List<String> streamIdentityIds,
+                               ActivityFilterScope scope,
                                List<String> suffixes,
                                List<String> predicates) {
     if (activityFilter.getSpaceIdentityId() > 0) {
@@ -1126,6 +1243,16 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
       // registered under a second name
       suffixes.add("PinnedFirst");
     }
+    if (scope == ActivityFilterScope.PINNED) {
+      suffixes.add("PinnedOnly");
+      predicates.add("activity.pinDate IS NOT NULL");
+    } else if (scope == ActivityFilterScope.NEWEST_ITEMS) {
+      suffixes.add("NewestItems");
+      if (activityFilter.isShowPinned()) {
+        // The pinned posts are read apart
+        predicates.add("activity.pinDate IS NULL");
+      }
+    }
     if (activityFilter.isScheduled()) {
       suffixes.add("Scheduled");
       predicates.add("activity.publicationStartTime IS NOT NULL");
@@ -1148,31 +1275,44 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
     return queryName;
   }
 
-  private String getQueryFilterContent(ActivityFilter activityFilter, List<String> predicates, boolean count) {
+  private String getQueryFilterContent(ActivityFilter activityFilter, List<String> predicates, ActivityFilterScope scope) {
+    boolean count = scope == ActivityFilterScope.COUNT;
     boolean scheduled = activityFilter.isScheduled();
+    // A post listed by several items comes once, at one date. Not for the
+    // included categories: PostgreSQL would read all their posts for each page
+    boolean grouped = CollectionUtils.isEmpty(activityFilter.getCategoryIds());
     String querySelect;
     if (count) {
       querySelect = "SELECT COUNT(DISTINCT activity.id)";
     } else if (scheduled) {
       querySelect = "SELECT DISTINCT(activity.id), activity.publicationStartTime";
+    } else if (grouped) {
+      // Same date in all the reads of a stream, so that its pages follow one order
+      boolean newestItemDate = scope != ActivityFilterScope.NEWEST_ITEMS && isReadFromNewestItems(activityFilter);
+      querySelect = "SELECT activity.id, activity.pinDate, " + (newestItemDate ? NEWEST_ITEM_DATE : "MAX(item.updatedDate)")
+          + " updatedDate";
     } else {
       querySelect = "SELECT DISTINCT(activity.id), activity.pinDate, item.updatedDate updatedDate";
     }
-    querySelect = querySelect + " FROM SocActivity activity";
 
     String orderBy;
     if (scheduled) {
       // From the closest schedule to the farthest one, then from the most
       // recently created to the oldest one when scheduled at the same time
       orderBy = " ORDER BY activity.publicationStartTime ASC, activity.id DESC";
-    } else if (activityFilter.isShowPinned()) {
-      orderBy = " ORDER BY activity.pinDate DESC NULLS LAST, updatedDate DESC NULLS LAST";
     } else {
-      orderBy = " ORDER BY updatedDate DESC NULLS LAST";
+      orderBy = (grouped ? " GROUP BY activity.id, activity.pinDate" : "")
+          + " ORDER BY " + (activityFilter.isShowPinned() ? "activity.pinDate DESC NULLS LAST, " : "")
+          + "updatedDate DESC NULLS LAST, activity.id DESC";
     }
 
-    if (!count && !scheduled) {
-      querySelect += " INNER JOIN activity.streamItems item ON item.streamType in (:mainStreamTypes)";
+    if (scope == ActivityFilterScope.NEWEST_ITEMS) {
+      querySelect += " FROM (" + NEWEST_ITEMS_QUERY + ") item INNER JOIN SocActivity activity ON activity.id = item.activityId";
+    } else {
+      querySelect += " FROM SocActivity activity";
+      if (!count && !scheduled) {
+        querySelect += " INNER JOIN activity.streamItems item ON item.streamType in (:mainStreamTypes)";
+      }
     }
     if (CollectionUtils.isNotEmpty(activityFilter.getCategoryIds())) {
       querySelect += " INNER JOIN activity.categories catInclude ON catInclude.categoryId IN :categoryIds";

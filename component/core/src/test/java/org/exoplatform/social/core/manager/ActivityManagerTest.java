@@ -2464,7 +2464,7 @@ public class ActivityManagerTest extends AbstractCoreTest {
     johnActivity.setTitle("Post activity to 'john' user stream by 'john'");
     johnActivity.setUserId(johnIdentity.getId());
     activityManager.saveActivityNoReturn(johnIdentity, johnActivity);
-    // The stream is ordered by a millisecond date alone: each save whose order is asserted lands in its own millisecond
+    // The stream is ordered by a date in milliseconds, then by id: each save whose order is asserted lands in its own millisecond
     Thread.sleep(10);
 
     ExoSocialActivity maryActivity = new ExoSocialActivityImpl();
