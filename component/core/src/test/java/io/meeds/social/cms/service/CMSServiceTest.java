@@ -31,12 +31,14 @@ import org.exoplatform.component.test.ConfiguredBy;
 import org.exoplatform.component.test.ContainerScope;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.portal.config.model.PortalConfig;
+import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.page.PageContext;
 import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.page.PageState;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.services.security.IdentityRegistry;
 import org.exoplatform.services.security.MembershipEntry;
+import org.exoplatform.social.core.space.SpaceUtils;
 
 @ConfiguredBy({
                 @ConfigurationUnit(scope = ContainerScope.ROOT,
@@ -145,6 +147,38 @@ public class CMSServiceTest extends AbstractKernelTest { // NOSONAR
     assertTrue(cmsService.hasEditPermission(registerAdministratorUser(USERNAME), CONTENT_TYPE, settingName));
   }
 
+  public void testHasEditPermissionWithoutANamedMembership() throws ObjectAlreadyExistsException {
+    String contentType = "editContentType" + RANDOM.nextLong();
+    String portalSettingName = "testHasEditPermissionPortal" + RANDOM.nextLong();
+    String portalPageReference = createPage("testHasEditPermissionPortal", UserACL.EVERYONE, UserACL.EVERYONE);
+    cmsService.saveSettingName(contentType, portalSettingName, portalPageReference, SPACE_ID, USER_IDENTITY_ID);
+
+    String spaceSettingName = "testHasEditPermissionSpace" + RANDOM.nextLong();
+    String spacePageReference = createPage("group",
+                                           "/spaces/testCmsSpace",
+                                           "testHasEditPermissionSpace",
+                                           UserACL.EVERYONE,
+                                           "*:" + UserACL.EVERYONE);
+    cmsService.saveSettingName(contentType, spaceSettingName, spacePageReference, SPACE_ID, USER_IDENTITY_ID);
+
+    for (String settingName : Arrays.asList(portalSettingName, spaceSettingName)) {
+      assertFalse(cmsService.hasEditPermission(registerInternalUser(USERNAME), contentType, settingName));
+      assertTrue(cmsService.hasEditPermission(registerAdministratorUser(USERNAME), contentType, settingName));
+      assertTrue(cmsService.hasEditPermission(registerPublisherUser(USERNAME), contentType, settingName));
+      assertTrue(cmsService.hasAccessPermission(null, contentType, settingName));
+    }
+  }
+
+  public void testHasEditPermissionThroughTheNamedMembership() throws ObjectAlreadyExistsException {
+    String contentType = "editContentType" + RANDOM.nextLong();
+    String settingName = "testHasEditPermissionMembership" + RANDOM.nextLong();
+    String pageReference = createPage("testHasEditPermissionMembership", ADMINISTRATORS_GROUP, USERS_GROUP);
+    cmsService.saveSettingName(contentType, settingName, pageReference, SPACE_ID, USER_IDENTITY_ID);
+
+    assertTrue(cmsService.hasEditPermission(registerInternalUser(USERNAME), contentType, settingName));
+    assertTrue(cmsService.hasAccessPermission(registerInternalUser(USERNAME), contentType, settingName));
+  }
+
   public void testGetSettingsByType() throws ObjectAlreadyExistsException {
     String otherType = "otherContentType" + RANDOM.nextLong();
     assertTrue(cmsService.getSettingsByType(CONTENT_TYPE).isEmpty());
@@ -189,9 +223,15 @@ public class CMSServiceTest extends AbstractKernelTest { // NOSONAR
   }
 
   private String createPage(String pageName, String accessPermission, String editPermission) {
-    String siteType = "portal";
-    String siteName = "test";
-    if (layoutService.getPortalConfig(siteName) == null) {
+    return createPage("portal", "test", pageName, accessPermission, editPermission);
+  }
+
+  private String createPage(String siteType,
+                            String siteName,
+                            String pageName,
+                            String accessPermission,
+                            String editPermission) {
+    if (layoutService.getPortalConfig(new SiteKey(siteType, siteName)) == null) {
       PortalConfig portal = new PortalConfig();
       portal.setType(siteType);
       portal.setName(siteName);
@@ -217,6 +257,15 @@ public class CMSServiceTest extends AbstractKernelTest { // NOSONAR
     org.exoplatform.services.security.Identity identity =
                                                         new org.exoplatform.services.security.Identity(user,
                                                                                                        Arrays.asList(new MembershipEntry("/platform/administrators")));
+    identityRegistry.register(identity);
+    return identity;
+  }
+
+  private org.exoplatform.services.security.Identity registerPublisherUser(String username) {
+    org.exoplatform.services.security.Identity identity =
+                                                        new org.exoplatform.services.security.Identity(username,
+                                                                                                       Arrays.asList(new MembershipEntry(SpaceUtils.PLATFORM_PUBLISHER_GROUP,
+                                                                                                                                         SpaceUtils.PUBLISHER)));
     identityRegistry.register(identity);
     return identity;
   }

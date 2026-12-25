@@ -108,7 +108,7 @@ public class CMSServiceImpl implements CMSService {
       return false;
     }
     String editPermission = getEditPermission(pageReference);
-    boolean hasEditPermission = isContentManager(identity) || (editPermission != null && userACL.hasPermission(identity, editPermission));
+    boolean hasEditPermission = isContentManager(identity) || (editPermission != null && userACL.hasEditPermission(identity, editPermission));
     if (hasEditPermission || spaceId <= 0) {
       return hasEditPermission;
     } else {
