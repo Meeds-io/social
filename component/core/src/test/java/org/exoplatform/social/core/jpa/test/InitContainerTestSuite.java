@@ -41,6 +41,7 @@ import org.exoplatform.social.core.jpa.storage.RelationshipStorageTest;
 import org.exoplatform.social.core.jpa.storage.SpaceStorageTest;
 import org.exoplatform.social.core.jpa.storage.UserSpacesStorageTest;
 import org.exoplatform.social.core.jpa.storage.dao.ActivityDAOTest;
+import org.exoplatform.social.core.jpa.storage.dao.ActivityStreamPageTest;
 import org.exoplatform.social.core.jpa.storage.dao.IdentityDAOTest;
 import org.exoplatform.social.core.jpa.storage.dao.IdentityKeysetQueriesTest;
 import org.exoplatform.social.core.jpa.storage.dao.ProfileLabelDAOTest;
@@ -93,6 +94,7 @@ import io.meeds.social.translation.storage.cache.CachedTranslationStorageCacheTe
 
 @SuiteClasses({
   ActivityDAOTest.class,
+  ActivityStreamPageTest.class,
   IdentityDAOTest.class,
   IdentityKeysetQueriesTest.class,
   StreamItemDAOTest.class,

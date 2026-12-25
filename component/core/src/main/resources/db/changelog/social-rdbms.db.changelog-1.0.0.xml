@@ -1464,4 +1464,85 @@
       <append value=" WHERE PARENT_ID IS NOT NULL" />
     </modifySql>
   </changeSet>
+
+  <!-- The newest items of all the streams, read from the index only. Replaces IDX_SOC_STREAM_ITEMS_01, on UPDATED_DATE alone -->
+  <changeSet author="social" id="1.0.0-exo-98313-01" dbms="hsqldb,mysql,postgresql">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="SOC_STREAM_ITEMS" indexName="IDX_SOC_STREAM_ITEMS_05"/>
+      </not>
+    </preConditions>
+    <createIndex tableName="SOC_STREAM_ITEMS" indexName="IDX_SOC_STREAM_ITEMS_05">
+      <column name="UPDATED_DATE" descending="true"/>
+      <column name="ACTIVITY_ID" descending="true"/>
+      <column name="OWNER_ID"/>
+      <column name="STREAM_TYPE"/>
+    </createIndex>
+  </changeSet>
+
+  <changeSet author="social" id="1.0.0-exo-98313-02" dbms="hsqldb,mysql,postgresql">
+    <preConditions onFail="MARK_RAN">
+      <indexExists tableName="SOC_STREAM_ITEMS" indexName="IDX_SOC_STREAM_ITEMS_01"/>
+    </preConditions>
+    <dropIndex tableName="SOC_STREAM_ITEMS" indexName="IDX_SOC_STREAM_ITEMS_01"/>
+    <rollback>
+      <createIndex tableName="SOC_STREAM_ITEMS" indexName="IDX_SOC_STREAM_ITEMS_01">
+        <column name="UPDATED_DATE" descending="true"/>
+      </createIndex>
+    </rollback>
+  </changeSet>
+
+  <!-- The newest items of one stream. Replaces IDX_SOC_STREAM_ITEMS_04, the same columns in an order that doesn't follow the dates -->
+  <changeSet author="social" id="1.0.0-exo-98313-03" dbms="hsqldb,mysql,postgresql">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="SOC_STREAM_ITEMS" indexName="IDX_SOC_STREAM_ITEMS_06"/>
+      </not>
+    </preConditions>
+    <createIndex tableName="SOC_STREAM_ITEMS" indexName="IDX_SOC_STREAM_ITEMS_06">
+      <column name="OWNER_ID"/>
+      <column name="UPDATED_DATE" descending="true"/>
+      <column name="ACTIVITY_ID" descending="true"/>
+      <column name="STREAM_TYPE"/>
+    </createIndex>
+  </changeSet>
+
+  <changeSet author="social" id="1.0.0-exo-98313-04" dbms="hsqldb,mysql,postgresql">
+    <preConditions onFail="MARK_RAN">
+      <indexExists tableName="SOC_STREAM_ITEMS" indexName="IDX_SOC_STREAM_ITEMS_04"/>
+    </preConditions>
+    <dropIndex tableName="SOC_STREAM_ITEMS" indexName="IDX_SOC_STREAM_ITEMS_04"/>
+    <rollback>
+      <createIndex tableName="SOC_STREAM_ITEMS" indexName="IDX_SOC_STREAM_ITEMS_04">
+        <column name="OWNER_ID"/>
+        <column name="ACTIVITY_ID"/>
+        <column name="STREAM_TYPE"/>
+        <column name="UPDATED_DATE"/>
+      </createIndex>
+    </rollback>
+  </changeSet>
+
+  <!-- The items of a post: MySQL and HSQLDB index this foreign key by themselves -->
+  <changeSet author="social" id="1.0.0-exo-98313-05" dbms="postgresql">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="SOC_STREAM_ITEMS" columnNames="ACTIVITY_ID"/>
+      </not>
+    </preConditions>
+    <createIndex tableName="SOC_STREAM_ITEMS" indexName="IDX_SOC_STREAM_ITEMS_07">
+      <column name="ACTIVITY_ID"/>
+    </createIndex>
+  </changeSet>
+
+  <!-- The pinned posts, few among all the posts -->
+  <changeSet author="social" id="1.0.0-exo-98313-06" dbms="hsqldb,mysql,postgresql">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="SOC_ACTIVITIES" indexName="IDX_SOC_ACTIVITIES_08"/>
+      </not>
+    </preConditions>
+    <createIndex tableName="SOC_ACTIVITIES" indexName="IDX_SOC_ACTIVITIES_08">
+      <column name="PIN_DATE"/>
+    </createIndex>
+  </changeSet>
 </databaseChangeLog>
