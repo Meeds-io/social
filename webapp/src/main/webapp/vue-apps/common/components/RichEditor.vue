@@ -217,9 +217,9 @@ export default {
     baseUrl: eXo.env.server.portalBaseURL,
     containInvalidUsers: false,
     spaceId: null,
-    backUpMessage: null,
     step: 0,
     initializing: false,
+    lookupCount: 0,
   }),
   computed: {
     ckEditorInstanceId() {
@@ -306,14 +306,7 @@ export default {
     },
     editor() {
       if (this.editor) {
-        let message = this.backUpMessage || this.inputVal;
-        if (message?.length) {
-          message = message.replace(/@([A-Za-z0-9_'.+-]+:[0-9]+)/g, '');
-          const mentionedUsers =  message.match(/@([A-Za-z0-9_'.+-]+)/g)?.map(a => a.replace('@', '')) || null;
-          if (mentionedUsers?.length) {
-            this.replaceSuggestedUsers(message, mentionedUsers, this.spaceId);
-          }
-        }
+        this.lookupMentionedUsers();
       }
     },
     disabled() {
@@ -506,17 +499,9 @@ export default {
           instanceReady: function (evt) {
             self.editor = evt.editor;
             this.initializing = false;
-            const editable = self.editor.editable();
-            editable.on('input', function () {
-              self.editor.fire('change');
-            });
-            $(self.editor.document.$)
-              .find('.atwho-inserted')
-              .each(function() {
-                $(this).on('click', '.remove', function() {
-                  $(this).closest('[data-atwho-at-query]').remove();
-                });
-              });
+            self.watchContent(self.editor);
+            // Setting a text or moving the editor in the page gives it a new content, without the listeners of the last one
+            self.editor.on('contentDom', () => self.watchContent(self.editor));
 
             self.setEditorReady();
             if (self.autofocus) {
@@ -674,7 +659,7 @@ export default {
       content = content.replace(/@([A-Za-z0-9_'.+-]+:[0-9]+)/g, '');
       const mentionedUsers =  content.match(/@([A-Za-z0-9_'.+-]+(:[0-9]+)?)/g)?.map(a => a.replace('@', '')) || null;
       if (mentionedUsers?.length) {
-        this.replaceSuggestedUsers(content, mentionedUsers, this.spaceId);
+        this.replaceSuggestedUsers(mentionedUsers, this.spaceId);
       }
       if (content.includes('<oembed>') && content.includes('</oembed>')) {
         const oembedUrl = window.decodeURIComponent(content.match(/<oembed>\n* *(.*)\n*<\/oembed>/i)[1]);
@@ -898,6 +883,26 @@ export default {
         });
       return tempdiv[0].innerHTML;
     },
+    /**
+     * Reports every text entered in the current content of the editor, with or without a key press, and removes a
+     * mention when its cross is clicked.
+     * @param {object} editor - the CKEditor instance
+     * @returns {void}
+     */
+    watchContent(editor) {
+      const editable = editor?.editable?.();
+      if (!editable) {
+        return;
+      }
+      this.composing = false;
+      editable.on('input', () => editor.fire('change'));
+      editable.on('compositionstart', () => this.composing = true);
+      editable.on('compositionend', () => this.composing = false);
+      $(editable.$).on('click', '.atwho-inserted .remove', event => {
+        $(event.target).closest('[data-atwho-at-query]').remove();
+        editor.fire('change');
+      });
+    },
     replaceValidSuggestedUser(message, profile, pattern) {
       return message.replace(new RegExp(pattern, 'g'), ExtendedDomPurify.purify(`
                       <span class="atwho-inserted" data-atwho-at-query="@${profile.username}" data-atwho-at-value="${profile.username}" contenteditable="false">
@@ -919,8 +924,29 @@ export default {
                       </span>
                     `));
     },
-    replaceSuggestedUsers(message, mentionedUsers, spaceId) {
+    /**
+     * Looks up the users mentioned in the text of the editor, for the current space.
+     * @returns {void}
+     */
+    lookupMentionedUsers() {
+      // Ignores the answer of an earlier lookup, even when the text mentions nobody any more
+      this.lookupCount++;
+      const mentionedUsers = this.inputVal?.replace(/@([A-Za-z0-9_'.+-]+:[0-9]+)/g, '')
+        .match(/@([A-Za-z0-9_'.+-]+)/g)?.map(name => name.replace('@', ''));
+      if (mentionedUsers?.length) {
+        this.replaceSuggestedUsers(mentionedUsers, this.spaceId);
+      }
+    },
+    /**
+     * Looks up the mentioned users, then shows each one found by its full name in the text the editor then holds, and
+     * the others as the @username written.
+     * @param {Array<string>} mentionedUsers - the user names written after an @
+     * @param {string|number} spaceId - the space they have to be a member of, if any
+     * @returns {void}
+     */
+    replaceSuggestedUsers(mentionedUsers, spaceId) {
       this.containInvalidUsers = false;
+      const lookup = ++this.lookupCount;
       Promise
         .all(mentionedUsers.map(username => {
           return this.$identityService.getIdentityByProviderIdAndRemoteId('organization', username)
@@ -949,29 +975,165 @@ export default {
         }))
         .then(userProfiles => userProfiles.filter(p => p))
         .then(userProfiles => {
-          const containsExoMentionClass = message.search('exo-mention') >= 0;
+          if (lookup !== this.lookupCount) {
+            // A later lookup, for another space or another text, replaces this one
+            return;
+          }
           this.containInvalidUsers = !!userProfiles.find(profile => profile.isMember !== true);
-          let hasInvalidUsers = false;
-          userProfiles.forEach(profile => {
-            const pattern = containsExoMentionClass ? `<span [^>]* data-atwho-at-query="@${profile.username}" class="atwho-inserted">(.*?)</span> </span>` : `@${profile.username}`;
-            if (profile.isMember) {
-              message = this.replaceValidSuggestedUser(message, profile, pattern);
-            } else {
-              hasInvalidUsers = true;
-              message = this.replaceInvalidSuggestedUser(message, profile, pattern);
-            }
-          });
-          this.backUpMessage = hasInvalidUsers && message || null;
-          this.editor?.setData(message);
+          this.hideMentionedUsers(mentionedUsers.filter(username => !userProfiles.some(profile => profile.username === username)));
+          this.showMentionedUsers(userProfiles, lookup);
         });
+    },
+    /**
+     * Writes back as @username the mentions of users who are not found, or not members of the space chosen since.
+     * @param {Array<string>} usernames - the user names
+     * @returns {void}
+     */
+    hideMentionedUsers(usernames) {
+      const editor = this.editor;
+      const mentions = Array.from(editor?.editable?.()?.$.querySelectorAll('[data-atwho-at-value]') || [])
+        .filter(mention => usernames.includes(mention.dataset.atwhoAtValue));
+      if (mentions.length) {
+        editor.fire('saveSnapshot');
+        mentions.forEach(mention => {
+          // The server reads a name up to the next space, punctuation included
+          const suffix = /^\S/.test(mention.nextSibling?.textContent || '') ? ' ' : '';
+          mention.replaceWith(`@${mention.dataset.atwhoAtValue}${suffix}`);
+        });
+        editor.fire('updateSnapshot');
+        editor.fire('change');
+      }
+    },
+    /**
+     * Shows by their full name the users written as @username in the editor. Only these names are replaced, never the
+     * whole text: the user may have typed since the lookup started, and keeps the cursor and the typed text. A name the
+     * user is typing at waits for the next change.
+     * @param {Array<object>} userProfiles - the profiles found
+     * @param {number} lookup - the lookup that found them, ignored once a later one has started
+     * @returns {void}
+     */
+    showMentionedUsers(userProfiles, lookup) {
+      const editor = this.editor;
+      const editable = editor?.editable?.();
+      if (!editable || !userProfiles.length || lookup !== this.lookupCount) {
+        return;
+      }
+      const profiles = new Map(userProfiles.map(profile => [profile.username, profile]));
+      const names = this.findMentionedNames(editable.$, profiles);
+      // Changing the text under an input method loses what it is composing
+      const replaceable = this.composing ? [] : names.filter(name => !this.isTypingAt(name));
+      if (replaceable.length) {
+        editor.fire('saveSnapshot');
+        // From the last one to the first one, so that the positions found in a same text node remain valid
+        replaceable.reverse().forEach(name => this.replaceMentionedName(editor, name));
+        editor.fire('updateSnapshot');
+        editor.fire('change');
+      }
+      if (replaceable.length < names.length) {
+        editor.once('change', () => window.setTimeout(() => this.showMentionedUsers(userProfiles, lookup)));
+      }
+    },
+    /**
+     * @param {HTMLElement} body - the editable element
+     * @param {Map} profiles - the profiles to find, by user name
+     * @returns {Array<object>} each @username written as text, in the order of the text
+     */
+    findMentionedNames(body, profiles) {
+      const names = [];
+      const walker = body.ownerDocument.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (!node.parentElement.closest('[data-atwho-at-query], a')) {
+          for (const match of node.data.matchAll(/@([A-Za-z0-9_'.+-]+)/g)) {
+            // What is typed right after a name can be read as a part of it: @john. or @john's
+            const username = [match[1], match[1].replace(/('s|[.'+-]+)$/, '')].find(name => profiles.has(name));
+            if (username) {
+              names.push({node, start: match.index, text: `@${username}`, profile: profiles.get(username)});
+            }
+          }
+        }
+      }
+      return names;
+    },
+    /**
+     * @param {Node} container - the node holding one end of the selection
+     * @param {number} offset - the position in this node
+     * @returns {Array} the same position, in the text node it touches if there is one
+     */
+    toTextPosition(container, offset) {
+      const previous = container?.childNodes[offset - 1];
+      const next = container?.childNodes[offset];
+      if (previous?.nodeType === Node.TEXT_NODE) {
+        return [previous, previous.length];
+      } else if (next?.nodeType === Node.TEXT_NODE) {
+        return [next, 0];
+      }
+      return [container, offset];
+    },
+    /**
+     * Whether the user is typing this name: the list of people offers someone for it, or the cursor is inside the name.
+     * @param {object} name - the name, as found by findMentionedNames
+     * @returns {boolean} true when the name has to stay as written for now
+     */
+    isTypingAt({node, start, text}) {
+      if (node.parentElement.closest('.atwho-query') && $('.atwho-view:visible li').is((_index, item) => !!$(item).data('item-data'))) {
+        return true;
+      }
+      const selection = node.ownerDocument.getSelection() || {};
+      const [container, offset] = this.toTextPosition(selection.focusNode, selection.focusOffset);
+      return container === node && offset > start && offset < start + text.length;
+    },
+    /**
+     * Replaces one @username by its mention element. The cursor stays in the text around it.
+     * @param {object} editor - the CKEditor instance
+     * @param {object} name - the name, as found by findMentionedNames
+     * @returns {void}
+     */
+    replaceMentionedName(editor, {node, start, text, profile}) {
+      // The whole name is the pattern to replace: written in a pattern, a character such as + would not match itself
+      const html = profile.isMember ? this.replaceValidSuggestedUser(text, profile, '.+') : this.replaceInvalidSuggestedUser(text, profile, '.+');
+      const holder = node.ownerDocument.createElement('div');
+      holder.innerHTML = editor.dataProcessor.toHtml(html, {context: 'p', fixForBody: false});
+      const mention = holder.querySelector('[data-atwho-at-query]');
+      // Set again as the sanitizer removes it, or the browser types inside the mention
+      mention.setAttribute('contenteditable', 'false');
+      // The blanks of the template would hide the space written after the name, which the browser then drops
+      Array.from(mention.childNodes)
+        .filter(child => child.nodeType === Node.TEXT_NODE)
+        .forEach(child => child.remove());
+
+      const selection = node.ownerDocument.getSelection() || {};
+      const positions = [
+        this.toTextPosition(selection.anchorNode, selection.anchorOffset),
+        this.toTextPosition(selection.focusNode, selection.focusOffset),
+      ];
+      // What follows an @ is wrapped by the people suggester as its search, which a mention must not be part of
+      const search = node.parentElement.closest('.atwho-query');
+      search?.replaceWith(...search.childNodes);
+      const nameNode = node.splitText(start);
+      const nextNode = nameNode.splitText(text.length);
+      nameNode.replaceWith(mention);
+      if (positions.some(([container]) => container === node)) {
+        const end = start + text.length;
+        selection.setBaseAndExtent(...positions.flatMap(([container, offset]) => {
+          if (container !== node) {
+            return [container, offset];
+          }
+          return offset < end ? [node, Math.min(offset, start)] : [nextNode, offset - end];
+        }));
+      }
     },
     replaceSuggesterHtmlToText(message) {
       const tempdiv = $(this.parseInert(message));
       tempdiv.find('[data-atwho-at-value]')
         .each(function() {
           const value = $(this).attr('data-atwho-at-value');
-          const pattern = new RegExp(`<span class="atwho-inserted" data-atwho-at-query="[^"]*" data-atwho-at-value="${value}"[^>]*>(.*?)</span> </span>`, 'g');
-          message = message.replace(pattern, value ? `@${value}` : '');
+          const pattern = new RegExp(`<span class="atwho-inserted"[^>]* data-atwho-at-value="${value}"[^>]*>(.*?)</span> ?</span>(?=(&nbsp;|\\s|</)?)`, 'g');
+          // The server reads a name up to the next space, punctuation included
+          message = message.replace(pattern, (_mention, _name, separator) => {
+            const suffix = typeof separator === 'string' ? '' : ' ';
+            return value ? `@${value}${suffix}` : '';
+          });
         });
       return message;
     },
@@ -981,19 +1143,19 @@ export default {
           this.spaceId = this.suggesterSpaceId;
         }
         if (this.editorReady) {
-          this.initCKEditor(true, this.backUpMessage || this.inputVal);
+          this.lookupMentionedUsers();
         }
       } else if (this.suggesterSpaceURL || this.suggesterSpacePrettyName) {
         this.getSpaceId()
           .then(() => {
             if (this.editorReady) {
-              this.initCKEditor(true, this.backUpMessage || this.inputVal);
+              this.lookupMentionedUsers();
             }
           });
       } else {
         this.spaceId = null;
         if (this.editorReady) {
-          this.initCKEditor(true, this.backUpMessage || this.inputVal);
+          this.lookupMentionedUsers();
         }
       }
     },
