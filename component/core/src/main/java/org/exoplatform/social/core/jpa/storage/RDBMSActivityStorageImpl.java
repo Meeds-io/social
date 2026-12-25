@@ -222,15 +222,12 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
                                          List<String> replyToIds,
                                          boolean isSubComment) {
 
-    List<ActivityEntity> comments = activityDAO.findCommentsAndSubCommentsOfActivity(activity.getId());
-    List<Long> commentIds = new ArrayList<>();
-    for (ActivityEntity comment : comments) {
-      if (!commentPosterIds.contains(comment.getPosterId())) {
-        commentPosterIds.add(comment.getPosterId());
+    activityDAO.findCommentsAndSubCommentsPosters(activity.getId()).forEach((commentId, posterId) -> {
+      if (!commentPosterIds.contains(posterId)) {
+        commentPosterIds.add(posterId);
       }
-      replyToIds.add(getExoCommentID(comment.getId()));
-      commentIds.add(comment.getId());
-    }
+      replyToIds.add(getExoCommentID(commentId));
+    });
   }
 
   private ExoSocialActivity convertActivityEntityToActivity(ActivityEntity activityEntity) {
