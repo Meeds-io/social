@@ -584,6 +584,61 @@ public class ActivityStorageTest extends AbstractCoreTest {
     assertEquals(4, activityStorage.getNumberOfOlderOnUserSpacesActivities(demoIdentity, baseActivity));
   }
 
+  public void testCommentsAndRepliesOfAnActivity() {
+    ExoSocialActivity activity = createActivity(1);
+    activityStorage.saveActivity(rootIdentity, activity);
+    ExoSocialActivity otherActivity = createActivity(2);
+    activityStorage.saveActivity(rootIdentity, otherActivity);
+    ExoSocialActivity emptyActivity = createActivity(3);
+    activityStorage.saveActivity(rootIdentity, emptyActivity);
+
+    // Posted in another order than the creation one
+    ExoSocialActivity comment1 = saveComment(activity, johnIdentity, null, 1000);
+    ExoSocialActivity comment2 = saveComment(activity, maryIdentity, null, 3000);
+    ExoSocialActivity reply = saveComment(activity, demoIdentity, comment1, 2000);
+    ExoSocialActivity comment3 = saveComment(activity, johnIdentity, null, 3000);
+    saveComment(activity, rootIdentity, reply, 4000);
+    saveComment(otherActivity, rootIdentity, null, 500);
+    ((CachedActivityStorage) activityStorage).clearCache();
+
+    // The reply of a reply isn't listed
+    ExoSocialActivity got = activityStorage.getActivity(activity.getId());
+    assertEquals(List.of(comment1.getId(), reply.getId(), comment2.getId(), comment3.getId()),
+                 Arrays.asList(got.getReplyToId()));
+    assertEquals(List.of(johnIdentity.getId(), demoIdentity.getId(), maryIdentity.getId()),
+                 Arrays.asList(got.getCommentedIds()));
+    assertEquals(4, activityStorage.getNumberOfAllComments(activity.getId()));
+
+    // Given the id of a comment, its replies are read
+    String comment1TechnicalId = comment1.getId().replace("comment", "");
+    assertEquals(2, activityStorage.getNumberOfAllComments(comment1TechnicalId));
+    assertEquals(2,
+                 getService(ActivityDAO.class).findCommentsAndSubCommentsPosters(Long.valueOf(comment1TechnicalId)).size());
+
+    got = activityStorage.getActivity(emptyActivity.getId());
+    assertEquals(0, got.getReplyToId().length);
+    assertEquals(0, got.getCommentedIds().length);
+    assertEquals(0, activityStorage.getNumberOfAllComments(emptyActivity.getId()));
+  }
+
+  private ExoSocialActivity saveComment(ExoSocialActivity activity,
+                                        Identity poster,
+                                        ExoSocialActivity parentComment,
+                                        long postedTime) {
+    ExoSocialActivity comment = new ExoSocialActivityImpl();
+    comment.setTitle("comment of " + poster.getRemoteId());
+    comment.setUserId(poster.getId());
+    if (parentComment != null) {
+      comment.setParentCommentId(parentComment.getId());
+    }
+    activityStorage.saveComment(activity, comment);
+    ActivityDAO activityDAO = getService(ActivityDAO.class);
+    ActivityEntity entity = activityDAO.find(Long.valueOf(comment.getId().replace("comment", "")));
+    entity.setPosted(new Date(postedTime));
+    activityDAO.update(entity);
+    return comment;
+  }
+
   public void testGetNewerComments() {
     int totalNumber = 3;
 
