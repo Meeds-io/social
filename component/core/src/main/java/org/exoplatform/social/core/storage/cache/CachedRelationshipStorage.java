@@ -41,14 +41,11 @@ import org.exoplatform.social.core.storage.api.RelationshipStorage;
 import org.exoplatform.social.core.storage.cache.loader.ServiceContext;
 import org.exoplatform.social.core.storage.cache.model.data.IdentityData;
 import org.exoplatform.social.core.storage.cache.model.data.IntegerData;
-import org.exoplatform.social.core.storage.cache.model.data.ListActivitiesData;
 import org.exoplatform.social.core.storage.cache.model.data.ListIdentitiesData;
 import org.exoplatform.social.core.storage.cache.model.data.RelationshipData;
 import org.exoplatform.social.core.storage.cache.model.data.SuggestionsData;
-import org.exoplatform.social.core.storage.cache.model.key.ActivityListKey;
 import org.exoplatform.social.core.storage.cache.model.key.IdentityFilterKey;
 import org.exoplatform.social.core.storage.cache.model.key.IdentityKey;
-import org.exoplatform.social.core.storage.cache.model.key.ListActivitiesKey;
 import org.exoplatform.social.core.storage.cache.model.key.ListRelationshipsKey;
 import org.exoplatform.social.core.storage.cache.model.key.RelationshipCountKey;
 import org.exoplatform.social.core.storage.cache.model.key.RelationshipIdentityKey;
@@ -78,10 +75,6 @@ public class CachedRelationshipStorage implements RelationshipStorage {
   private final ExoCache<ListRelationshipsKey, ListIdentitiesData>                                           exoRelationshipsCache;
 
   private final ExoCache<SuggestionKey, SuggestionsData>                                                     exoSuggestionCache;
-
-  private final ExoCache<ActivityListKey, IntegerData>                                                      exoActivitiesCountCache;
-
-  private final ExoCache<ListActivitiesKey, ListActivitiesData>                                              exoActivitiesCache;
 
   //
   private final FutureExoCache<RelationshipKey, RelationshipData, ServiceContext<RelationshipData>>          relationshipCache;
@@ -121,8 +114,6 @@ public class CachedRelationshipStorage implements RelationshipStorage {
       exoRelationshipsCache.select(new RelationshipCacheSelector(identities.toArray(new String[] {})));
       exoRelationshipCountCache.select(new RelationshipCacheSelector(identities.toArray(new String[] {})));
       exoSuggestionCache.select(new SuggestionCacheSelector(identities.toArray(new String[] {})));
-      exoActivitiesCache.clearCache();
-      exoActivitiesCountCache.clearCache();
     } catch (Exception e) {
       LOG.error(e);
     }
@@ -237,8 +228,6 @@ public class CachedRelationshipStorage implements RelationshipStorage {
     this.exoRelationshipCountCache = cacheService.getRelationshipsCount();
     this.exoRelationshipsCache = cacheService.getRelationshipsCache();
     this.exoSuggestionCache = cacheService.getSuggestionCache();
-    this.exoActivitiesCountCache = cacheService.getActivitiesCountCache();
-    this.exoActivitiesCache = cacheService.getActivitiesCache();
 
     //
     this.relationshipCache = CacheType.RELATIONSHIP.createFutureCache(exoRelationshipCache);
