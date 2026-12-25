@@ -1187,7 +1187,15 @@ public class UserRest implements ResourceContainer, Startable {
           return Response.status(Status.NOT_FOUND).build();
         }
 
-        int[] dimension = Utils.parseDimension(size);
+        int[] dimension;
+        try {
+          dimension = Utils.parseDimension(size);
+        } catch (NumberFormatException e) {
+          return Response.status(Status.BAD_REQUEST).entity("size_invalid").build();
+        }
+        if (dimension[0] < 0 || dimension[1] < 0) {
+          return Response.status(Status.BAD_REQUEST).entity("size_invalid").build();
+        }
         byte[] avatarContent = null;
         try {
           FileItem avatarFile = identityManager.getAvatarFile(identity);
