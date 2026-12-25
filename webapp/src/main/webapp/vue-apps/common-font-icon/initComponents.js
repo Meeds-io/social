@@ -18,10 +18,16 @@
  */
 import FontIconInput from './components/FontIconInput.vue';
 import FontIconDrawer from './components/FontIconDrawer.vue';
+import IconImageInput from './components/IconImageInput.vue';
+import IconImagePreview from './components/IconImagePreview.vue';
+import IconImageUpload from './components/IconImageUpload.vue';
 
 const components = {
   'font-icon-input': FontIconInput,
   'font-icon-drawer': FontIconDrawer,
+  'icon-image-input': IconImageInput,
+  'icon-image-preview': IconImagePreview,
+  'icon-image-upload': IconImageUpload,
 };
 
 for (const key in components) {
