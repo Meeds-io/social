@@ -57,6 +57,7 @@ import org.exoplatform.social.core.identity.SocialUserSearchServiceImplTest;
 import org.exoplatform.social.core.identity.model.GlobalIdTest;
 import org.exoplatform.social.core.identity.model.IdentityTest;
 import org.exoplatform.social.core.image.ImageUtilsTest;
+import org.exoplatform.social.core.jpa.storage.dao.jpa.ShortStreamsTest;
 import org.exoplatform.social.core.jpa.storage.entity.PortableSequenceChangelogCoverageTest;
 import org.exoplatform.social.core.plugin.ActivityAttachmentPluginTest;
 import org.exoplatform.social.core.processor.ActivityResourceBundlePluginTest;
@@ -239,6 +240,7 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     AccountDeactivationServiceTest.class,
     AccountDeletionServiceTest.class,
     BrandedEmailSenderTest.class,
+    ShortStreamsTest.class,
     PortableSequenceChangelogCoverageTest.class,
     CollaborativeActivityDeclarationTest.class,
     CachedProfileSettingStorageClusterTest.class,
