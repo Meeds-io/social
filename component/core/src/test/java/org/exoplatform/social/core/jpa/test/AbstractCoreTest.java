@@ -330,4 +330,12 @@ public abstract class AbstractCoreTest extends BaseExoTestCase {
       Thread.currentThread().interrupt();
     }
   }
+
+  /** Waits for the millisecond clock to move, so that what is saved next can't share a date with what was saved before */
+  public static void waitForNextMillisecond() {
+    long now = System.currentTimeMillis();
+    while (System.currentTimeMillis() <= now) {
+      Thread.onSpinWait();
+    }
+  }
 }
