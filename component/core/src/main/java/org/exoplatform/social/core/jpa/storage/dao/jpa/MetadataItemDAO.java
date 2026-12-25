@@ -266,6 +266,16 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
     return query.getResultList();
   }
 
+  public List<Tuple> getMetadataObjectsByMetadataTypeAndObjectTypes(long metadataType, List<String> objectTypes) {
+    TypedQuery<Tuple> query = getEntityManager().createQuery("SELECT mi.metadata.id, mi.objectType, mi.objectId"
+        + " FROM SocMetadataItemEntity mi"
+        + " WHERE mi.metadata.type = :metadataType AND mi.objectType IN (:objectTypes)"
+        + " ORDER BY COALESCE(mi.updatedDate, mi.createdDate) DESC, mi.createdDate DESC, mi.id DESC", Tuple.class);
+    query.setParameter(METADATA_TYPE, metadataType);
+    query.setParameter(OBJECT_TYPES, objectTypes);
+    return query.getResultList();
+  }
+
   public List<MetadataItemEntity> getMetadataItemsByMetadataNameAndTypeAndObjectAndMetadataItemProperty(String metadataName,
                                                                                                         long metadataType,
                                                                                                         String objectType,

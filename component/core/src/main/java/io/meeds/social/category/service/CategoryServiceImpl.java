@@ -108,7 +108,6 @@ public class CategoryServiceImpl implements CategoryService {
     if (StringUtils.isBlank(filter.getObjectType())) {
       categoryIds = Collections.emptySet();
     } else {
-      categoryStorage.getLinkedIds(filter.getObjectType());
       categoryIds = categoryPluginService.getCategoryIds(filter.getObjectType(), filter.getSpaceId(), username)
                                          .stream()
                                          .flatMap(id -> Stream.concat(this.getAncestorIds(id).stream(), Stream.of(id)))
