@@ -26,6 +26,7 @@ import io.meeds.social.cms.service.PageContentBlockPluginServiceImplTest;
 import io.meeds.social.cms.service.PageUrlResolverServiceImplTest;
 import io.meeds.social.cms.storage.elasticsearch.PageContentIndexingConnectorTest;
 import io.meeds.social.cms.storage.elasticsearch.PageContentSearchConnectorTest;
+import org.exoplatform.social.core.listeners.UnreadMetadataItemListenerTest;
 import org.exoplatform.social.core.listeners.UpdateLoginTimeListenerImplTest;
 import org.exoplatform.social.core.listeners.SynchronizedUserProfileListenerTest;
 import org.exoplatform.social.core.listeners.AccountKindUsersListenerImplUnitTest;
@@ -152,6 +153,7 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     CachedTranslationStorageTest.class,
     CachedCMSStorageTest.class,
     MetadataStorageCacheTest.class,
+    UnreadMetadataItemListenerTest.class,
     ReactionServiceImplTest.class,
     ActivityReportServiceImplTest.class,
     HiddenApplicationServiceImplTest.class,

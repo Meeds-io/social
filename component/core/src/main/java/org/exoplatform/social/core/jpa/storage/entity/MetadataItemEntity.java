@@ -47,6 +47,26 @@ import jakarta.persistence.Table;
         + " ORDER BY mi.createdDate DESC, mi.id DESC"
 )
 @NamedQuery(
+    name = "SocMetadataItemEntity.getMetadataItemsByObjectExcludingType",
+    query = "SELECT mi FROM SocMetadataItemEntity mi WHERE "
+        + " mi.objectType = :objectType AND"
+        + " mi.objectId = :objectId AND"
+        + " mi.metadata.type <> :metadataType"
+        + " ORDER BY mi.createdDate DESC, mi.id DESC"
+)
+// Properties and metadata are fetched by the query itself: the eager properties
+// collection would otherwise cost one more statement per returned item
+@NamedQuery(
+    name = "SocMetadataItemEntity.getMetadataItemsByMetadataAndObjects",
+    query = "SELECT mi FROM SocMetadataItemEntity mi"
+        + " JOIN FETCH mi.metadata"
+        + " LEFT JOIN FETCH mi.properties"
+        + " WHERE mi.metadata.id = :metadataId AND"
+        + " mi.objectType IN (:objectTypes) AND"
+        + " mi.objectId IN (:objectIds)"
+        + " ORDER BY mi.createdDate DESC, mi.id DESC"
+)
+@NamedQuery(
     name = "SocMetadataItemEntity.getMetadataNamesByObject",
     query = "SELECT mi.metadata.name FROM SocMetadataItemEntity mi WHERE "
         + " mi.objectType = :objectType AND"

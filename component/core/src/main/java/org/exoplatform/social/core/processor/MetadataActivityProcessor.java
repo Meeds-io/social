@@ -29,6 +29,7 @@ import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.model.MetadataItem;
 import org.exoplatform.social.metadata.model.MetadataObject;
+import org.exoplatform.social.notification.service.SpaceWebNotificationService;
 
 /**
  * Retrieves the list of Metadatas to attach to activity. This will allow to
@@ -47,7 +48,11 @@ public class MetadataActivityProcessor extends BaseActivityProcessorPlugin {
   public void processActivity(ExoSocialActivity activity) {
     if (activity != null) {
       MetadataObject metadataObject = activity.getMetadataObject();
-      List<MetadataItem> metadataItems = metadataService.getMetadataItemsByObject(metadataObject);
+      // The unread markers belong to one reader each: they are left out of the
+      // cached activity and read for the authenticated user at rendering
+      List<MetadataItem> metadataItems =
+                                       metadataService.getMetadataItemsByObjectExcludingType(metadataObject,
+                                                                                             SpaceWebNotificationService.UNREAD_METADATA_TYPE_NAME);
       Map<String, List<MetadataItem>> metadatas = new HashMap<>();
       metadataItems.forEach(metadataItem -> {
         String type = metadataItem.getMetadata().getType().getName();

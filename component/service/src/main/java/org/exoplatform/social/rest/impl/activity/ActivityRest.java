@@ -19,7 +19,9 @@
 package org.exoplatform.social.rest.impl.activity;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -71,6 +73,8 @@ import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
+import org.exoplatform.social.metadata.model.MetadataItem;
+import org.exoplatform.social.metadata.model.MetadataObject;
 import org.exoplatform.social.rest.api.EntityBuilder;
 import org.exoplatform.social.rest.api.RestUtils;
 import org.exoplatform.social.rest.entity.ActivityCommentCollectionEntity;
@@ -357,7 +361,14 @@ public class ActivityRest implements ResourceContainer {
     }
 
     long cacheTime = computeCacheTime(activity);
+    // The reader's unread markers change without touching the cached activity,
+    // thus they are part of the entity tag
+    Map<MetadataObject, List<MetadataItem>> unreadItems = EntityBuilder.loadUnreadItems(Collections.singletonList(activity),
+                                                                                        currentUser,
+                                                                                        expand);
+    List<Long> unreadItemIds = unreadItems.values().stream().flatMap(List::stream).map(MetadataItem::getId).sorted().toList();
     String eTagValue = String.valueOf(Objects.hash(cacheTime,
+                                                   unreadItemIds,
                                                    authenticatedUser,
                                                    expand,
                                                    LocalizationFilter.getCurrentLocale(),
@@ -365,7 +376,11 @@ public class ActivityRest implements ResourceContainer {
     EntityTag eTag = new EntityTag(eTagValue, true);
     Response.ResponseBuilder builder = request.evaluatePreconditions(eTag);
     if (builder == null) {
-      ActivityEntity activityEntity = EntityBuilder.buildEntityFromActivity(activity, currentUser, uriInfo.getPath(), expand);
+      ActivityEntity activityEntity = EntityBuilder.buildEntityFromActivity(activity,
+                                                                            currentUser,
+                                                                            uriInfo.getPath(),
+                                                                            expand,
+                                                                            unreadItems);
       builder = Response.ok(activityEntity.getDataEntity(), MediaType.APPLICATION_JSON);
       builder.tag(eTag);
       Date cacheTimeDate = new Date(computeLastUpdated(activity));
@@ -1120,6 +1135,16 @@ public class ActivityRest implements ResourceContainer {
 
     ActivitySearchFilter filter = new ActivitySearchFilter(query, tagNames, categoryIds, spaceIdentityIds, isFavorite, sortField, sortDirection);
     List<ActivitySearchResult> searchResults = activitySearchConnector.search(currentUserIdentity, filter, offset, limit);
+    Map<String, ExoSocialActivity> existingActivities = new HashMap<>();
+    searchResults.forEach(searchResult -> existingActivities.put(String.valueOf(searchResult.getId()),
+                                                                 activityManager.getActivity(String.valueOf(searchResult.getId()))));
+    Map<MetadataObject, List<MetadataItem>> unreadItems =
+                                                        EntityBuilder.loadUnreadItems(existingActivities.values()
+                                                                                                        .stream()
+                                                                                                        .filter(Objects::nonNull)
+                                                                                                        .toList(),
+                                                                                      currentUserIdentity,
+                                                                                      expand);
     List<ActivitySearchResultEntity> results = searchResults.stream().map(searchResult -> {
       ActivitySearchResultEntity entity = EntityBuilder.buildEntityFromActivitySearchResult(searchResult);
       entity.setPoster(EntityBuilder.buildEntityIdentity(searchResult.getPoster(), uriInfo.getPath(), "all"));
@@ -1132,16 +1157,18 @@ public class ActivityRest implements ResourceContainer {
         entity.setComment(commentEntity);
       }
 
-      ExoSocialActivity existingActivity = activityManager.getActivity(entity.getId());
+      ExoSocialActivity existingActivity = existingActivities.get(entity.getId());
       Map<String, List<MetadataItemEntity>> activityMetadatasToPublish = EntityBuilder.retrieveMetadataItems(existingActivity,
-              currentUserIdentity);
+              currentUserIdentity,
+              unreadItems);
       if (MapUtils.isNotEmpty(activityMetadatasToPublish)) {
         entity.setMetadatas(activityMetadatasToPublish);
       }
       DataEntity activityDataEntity = EntityBuilder.buildEntityFromActivity(existingActivity,
                       currentUserIdentity,
                       uriInfo.getPath(),
-                      expand)
+                      expand,
+                      unreadItems)
               .getDataEntity();
       entity.setDataEntity(activityDataEntity);
       return entity;
@@ -1155,11 +1182,13 @@ public class ActivityRest implements ResourceContainer {
                                              UriInfo uriInfo,
                                              String expand) {
     List<DataEntity> activityEntities = new ArrayList<>();
+    Map<MetadataObject, List<MetadataItem>> unreadItems = EntityBuilder.loadUnreadItems(activities, currentUserIdentity, expand);
     for (ExoSocialActivity activity : activities) {
       ActivityEntity activityEntity = EntityBuilder.buildEntityFromActivity(activity,
                                                                             currentUserIdentity,
                                                                             uriInfo.getPath(),
-                                                                            expand);
+                                                                            expand,
+                                                                            unreadItems);
       activityEntities.add(activityEntity.getDataEntity());
     }
     return activityEntities;

@@ -39,6 +39,7 @@ import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.model.MetadataItem;
 import org.exoplatform.social.metadata.model.MetadataKey;
 import org.exoplatform.social.metadata.model.MetadataObject;
+import org.exoplatform.social.notification.service.SpaceWebNotificationService;
 
 import io.meeds.social.report.service.ActivityReportService;
 
@@ -79,6 +80,12 @@ public abstract class AbstractMetadataItemListener<S, D> extends Listener<S, D> 
     if (metadataItem != null) {
       String objectType = metadataItem.getObjectType();
       String objectId = metadataItem.getObjectId();
+      if (isUnreadMetadataItem(metadataItem)) {
+        // One reader's state, held by neither the cached activity nor its index
+        // document: nothing to evict, only the move of a redirected activity's item remains
+        moveToRedirectedObject(metadataItem);
+        return;
+      }
       if (cachedActivityStorage != null) {
         if (isActivityEvent(objectType)) {
           ExoSocialActivity activity = cachedActivityStorage.getActivity(objectId);
@@ -118,6 +125,9 @@ public abstract class AbstractMetadataItemListener<S, D> extends Listener<S, D> 
   }
 
   protected void handleMetadataDeletion(MetadataItem metadataItem) {
+    if (isUnreadMetadataItem(metadataItem)) {
+      return;
+    }
     String objectType = metadataItem.getObjectType();
     String objectId = metadataItem.getObjectId();
     handleMetadataModification(objectType, objectId);
@@ -149,6 +159,21 @@ public abstract class AbstractMetadataItemListener<S, D> extends Listener<S, D> 
   private boolean isReportMetadataItem(MetadataItem metadataItem) {
     return metadataItem.getMetadata() != null
            && StringUtils.equals(metadataItem.getMetadata().getTypeName(), ActivityReportService.METADATA_TYPE_NAME);
+  }
+
+  private boolean isUnreadMetadataItem(MetadataItem metadataItem) {
+    return metadataItem.getMetadata() != null
+           && StringUtils.equals(metadataItem.getMetadata().getTypeName(),
+                                 SpaceWebNotificationService.UNREAD_METADATA_TYPE_NAME);
+  }
+
+  private void moveToRedirectedObject(MetadataItem metadataItem) {
+    if (cachedActivityStorage != null && isActivityEvent(metadataItem.getObjectType())) {
+      ExoSocialActivity activity = cachedActivityStorage.getActivity(metadataItem.getObjectId());
+      if (activity != null && activity.hasSpecificMetadataObject()) {
+        moveMetadataItemToTargetObject(metadataItem, activity.getMetadataObject());
+      }
+    }
   }
 
   private void moveMetadataItemToTargetObject(MetadataItem metadataItem, MetadataObject targetMetadataObject) {

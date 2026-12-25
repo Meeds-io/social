@@ -129,9 +129,12 @@ import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
 import org.exoplatform.social.core.utils.MentionUtils;
+import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.favorite.FavoriteService;
 import org.exoplatform.social.metadata.favorite.model.Favorite;
 import org.exoplatform.social.metadata.model.MetadataItem;
+import org.exoplatform.social.metadata.model.MetadataKey;
+import org.exoplatform.social.metadata.model.MetadataObject;
 import org.exoplatform.social.notification.service.SpaceWebNotificationService;
 import org.exoplatform.social.rest.entity.*;
 import org.exoplatform.social.rest.impl.spacemembership.SpaceMembershipRest.MembershipType;
@@ -266,6 +269,8 @@ public class EntityBuilder {
   private static ActivityManager     activityManager;
 
   private static TranslationService  translationService;
+
+  private static MetadataService     metadataService;
 
   private EntityBuilder() {
     // Static class for utilities, thus a private constructor is declared
@@ -1338,6 +1343,19 @@ public class EntityBuilder {
                                                        Identity authentiatedUser,
                                                        String restPath,
                                                        String expand) {
+    return buildEntityFromActivity(activity, authentiatedUser, restPath, expand, null);
+  }
+
+  /**
+   * @param unreadItems unread markers of the authenticated user already read by
+   *          {@link #loadUnreadItems(List, Identity, String)}, or null to read
+   *          them for this activity alone
+   */
+  public static ActivityEntity buildEntityFromActivity(ExoSocialActivity activity,
+                                                       Identity authentiatedUser,
+                                                       String restPath,
+                                                       String expand,
+                                                       Map<MetadataObject, List<MetadataItem>> unreadItems) {
     if (activity.isComment() || activity.getParentId() != null) {
       CommentEntity commentEntity = buildEntityFromComment(activity, authentiatedUser, restPath, expand, false);
       DataEntity as = getActivityStream(getActivityManager().getParentActivity(activity), restPath, authentiatedUser);
@@ -1450,7 +1468,8 @@ public class EntityBuilder {
           ActivityEntity originalActivityEntity = buildEntityFromActivity(originalActivity,
                                                                           authentiatedUser,
                                                                           restPath,
-                                                                          expand.replace(RestProperties.SHARED, ""));
+                                                                          expand.replace(RestProperties.SHARED, ""),
+                                                                          unreadItems);
           activityEntity.setOriginalActivity(originalActivityEntity.getDataEntity());
         }
       }
@@ -1458,7 +1477,9 @@ public class EntityBuilder {
     if (activity.getLinkedProcessedEntities() != null) {
       activityEntity.getDataEntity().putAll(activity.getLinkedProcessedEntities());
     }
-    Map<String, List<MetadataItemEntity>> activityMetadatasToPublish = retrieveMetadataItems(activity, authentiatedUser);
+    Map<String, List<MetadataItemEntity>> activityMetadatasToPublish = retrieveMetadataItems(activity,
+                                                                                             authentiatedUser,
+                                                                                             unreadItems);
     if (MapUtils.isNotEmpty(activityMetadatasToPublish)) {
       activityEntity.setMetadatas(activityMetadatasToPublish);
     }
@@ -1485,9 +1506,82 @@ public class EntityBuilder {
     return entity;
   }
 
+  /**
+   * Reads in one query the unread markers of a user on the posts of a list of
+   * activities, and of the activities they share when expanded. The cached
+   * activities do not hold those markers.
+   *
+   * @return markers by metadata object, with an entry, possibly empty, for each
+   *         object that can hold one
+   */
+  public static Map<MetadataObject, List<MetadataItem>> loadUnreadItems(List<ExoSocialActivity> activities,
+                                                                        Identity user,
+                                                                        String expand) {
+    List<ExoSocialActivity> renderedActivities = new ArrayList<>(activities);
+    if (StringUtils.isNotBlank(expand) && Arrays.asList(expand.split(",")).contains(RestProperties.SHARED)) {
+      for (ExoSocialActivity activity : activities) {
+        String originalActivityId = activity.getTemplateParams() == null ? null :
+                                                                         activity.getTemplateParams()
+                                                                                 .get(ActivityManager.SHARED_ACTIVITY_ID_PARAM);
+        if (StringUtils.isNotBlank(originalActivityId)) {
+          ExoSocialActivity originalActivity = getActivityManager().getActivity(originalActivityId);
+          if (originalActivity != null) {
+            renderedActivities.add(originalActivity);
+          }
+        }
+      }
+    }
+    Map<MetadataObject, List<MetadataItem>> unreadItems = new HashMap<>();
+    renderedActivities.stream()
+                      .filter(EntityBuilder::canHoldUnreadItems)
+                      .forEach(activity -> unreadItems.put(activity.getMetadataObject(), new ArrayList<>()));
+    if (unreadItems.isEmpty()) {
+      return unreadItems;
+    }
+    long userId = Long.parseLong(user.getId());
+    MetadataKey unreadKey = new MetadataKey(SpaceWebNotificationService.UNREAD_METADATA_TYPE_NAME,
+                                            String.valueOf(userId),
+                                            userId);
+    getMetadataService().getMetadataItemsByMetadataAndObjects(unreadKey, new ArrayList<>(unreadItems.keySet()))
+                        .forEach(item -> {
+                          List<MetadataItem> objectItems = unreadItems.get(item.getObject());
+                          if (objectItems != null) {
+                            objectItems.add(item);
+                          }
+                        });
+    return unreadItems;
+  }
+
+  /**
+   * A marker is only set on the post of a space, never on a comment
+   */
+  private static boolean canHoldUnreadItems(ExoSocialActivity activity) {
+    return !activity.isComment()
+           && activity.getParentId() == null
+           && activity.getMetadataObject().getSpaceId() > 0;
+  }
+
   public static Map<String, List<MetadataItemEntity>> retrieveMetadataItems(ExoSocialActivity activity,
                                                                             Identity authentiatedUser) {
+    return retrieveMetadataItems(activity, authentiatedUser, null);
+  }
+
+  public static Map<String, List<MetadataItemEntity>> retrieveMetadataItems(ExoSocialActivity activity,
+                                                                            Identity authentiatedUser,
+                                                                            Map<MetadataObject, List<MetadataItem>> unreadItems) {
     Map<String, List<MetadataItem>> activityMetadatas = activity.getMetadatas();
+    if (canHoldUnreadItems(activity)) {
+      MetadataObject metadataObject = activity.getMetadataObject();
+      List<MetadataItem> readerUnreadItems = unreadItems == null ? null : unreadItems.get(metadataObject);
+      if (readerUnreadItems == null) {
+        readerUnreadItems = loadUnreadItems(Collections.singletonList(activity), authentiatedUser, null).get(metadataObject);
+      }
+      if (CollectionUtils.isNotEmpty(readerUnreadItems)) {
+        // A copy: the activity's map is the cached one, shared by every reader
+        activityMetadatas = activityMetadatas == null ? new HashMap<>() : new HashMap<>(activityMetadatas);
+        activityMetadatas.put(SpaceWebNotificationService.UNREAD_METADATA_TYPE_NAME, readerUnreadItems);
+      }
+    }
     if (MapUtils.isEmpty(activityMetadatas)) {
       return null;// NOSONAR
     }
@@ -2449,6 +2543,13 @@ public class EntityBuilder {
       activityManager = ExoContainerContext.getService(ActivityManager.class);
     }
     return activityManager;
+  }
+
+  public static MetadataService getMetadataService() {
+    if (metadataService == null) {
+      metadataService = ExoContainerContext.getService(MetadataService.class);
+    }
+    return metadataService;
   }
 
   public static IdentityManager getIdentityManager() {
