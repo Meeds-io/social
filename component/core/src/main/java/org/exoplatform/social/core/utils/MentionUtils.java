@@ -23,6 +23,7 @@ import static org.exoplatform.social.core.BaseActivityProcessorPlugin.TEMPLATE_P
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -32,8 +33,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.commons.collections.MapUtils;
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
+import org.apache.commons.text.StringEscapeUtils;
 
 import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.services.log.ExoLogger;
@@ -57,6 +60,25 @@ public class MentionUtils {
                                                       Pattern.compile("@((?![\\s<>/%'\"=])[\\p{ASCII}])+:(\\d+)([<\\s]|$)");
 
   private static final int       ROLE_MENTION_IDENTITY_ID_GROUP = 2;
+
+  private static final String    MENTION_LINK_CLASS           = "user-suggester";
+
+  private static final String    LINK_END                     = "</a>";
+
+  /** The opening tag of a link, its attributes in group 1 */
+  private static final Pattern   LINK_PATTERN                 =
+                                              Pattern.compile("<a\\b((?:[^<>\"']++|\"[^\"]*+\"|'[^']*+'){0,100}+)>",
+                                                              Pattern.CASE_INSENSITIVE);
+
+  /** A text the sanitizer wrote with an encoded @, up to a whitespace or a tag */
+  private static final Pattern   ENCODED_MENTION_PATTERN      = Pattern.compile("&#64;([^<\\s]++)");
+
+  /** An attribute of a tag: its name, then its value in group 2 or 3 */
+  private static final Pattern   ATTRIBUTE_PATTERN            =
+                                                   Pattern.compile("(?<![\\w:-])([\\w:-]++)\\s*+=\\s*+(?:\"([^\"]*+)\"|'([^']*+)')");
+
+  /** The address of a user's profile, the username in group 1 */
+  private static final Pattern   PROFILE_PATTERN              = Pattern.compile("/profile/([^/?#\\s]++)/?(?:[?#].*)?$");
 
   private static IdentityManager identityManager;
 
@@ -224,6 +246,80 @@ public class MentionUtils {
     return message;
   }
 
+  /**
+   * Turns the links written by {@link #substituteUsernames(String)} back into
+   * the mentions they display, for a text that was read with its links and is
+   * saved again. Only the users and the roles the stored text mentions are
+   * turned back: any other link stays a link, since turning it into a mention
+   * would notify someone nobody mentioned. A stored mention that names nobody
+   * to link, as a disabled user, is read with its {@code @} encoded by the
+   * sanitizer: it is turned back too.
+   *
+   * @param message the text to save, may be null
+   * @param storedMessage the text as it is stored, with its mentions, may be
+   *          null
+   * @return the text to save with the stored mentions in place of their links
+   */
+  public static String restoreMentions(String message, String storedMessage) {
+    if (StringUtils.isBlank(message) || StringUtils.isBlank(storedMessage)) {
+      return message;
+    }
+    Map<String, String> storedMentions = getMentionTexts(storedMessage);
+    if (storedMentions.isEmpty()) {
+      return message;
+    }
+    message = decodeMentions(message, storedMentions);
+    StringBuilder text = new StringBuilder();
+    Matcher link = LINK_PATTERN.matcher(message);
+    int copied = 0;
+    int from = 0;
+    while (link.find(from)) {
+      from = link.end();
+      int linkEnd = message.indexOf(LINK_END, link.end());
+      if (linkEnd < 0) {
+        break;
+      }
+      String linkedMention = getLinkedMention(link.group(1));
+      String mention = linkedMention == null ? null : storedMentions.get(linkedMention.toLowerCase(Locale.ROOT));
+      if (mention != null) {
+        text.append(message, copied, link.start());
+        if (endsWithMention(text)) {
+          // two mentions side by side would be read as a single name
+          text.append(' ');
+        }
+        text.append('@').append(mention);
+        copied = linkEnd + LINK_END.length();
+        from = copied;
+        // any character but a whitespace or a tag would be read as part of the
+        // name
+        if (copied < message.length() && message.charAt(copied) != '<' && !isMentionSpace(message.charAt(copied))) {
+          text.append(' ');
+        }
+      }
+    }
+    return text.append(message, copied, message.length()).toString();
+  }
+
+  /**
+   * Gives the mentions of a text, of users as {@code username} and of roles as
+   * {@code role:spaceIdentityId}, whether they name someone or not.
+   *
+   * @param message the message text or HTML, may be null
+   * @return the mentions as they are written, by their lower case form
+   */
+  public static Map<String, String> getMentionTexts(String message) {
+    Map<String, String> mentions = new HashMap<>();
+    if (StringUtils.isBlank(message)) {
+      return mentions;
+    }
+    Matcher matcher = USER_MENTION_PATTERN.matcher(message);
+    while (matcher.find()) {
+      String mention = mentionText(matcher);
+      mentions.putIfAbsent(mention.toLowerCase(Locale.ROOT), mention);
+    }
+    return mentions;
+  }
+
   public static void substituteRoleWithLocale(ExoSocialActivity activity, Locale locale) {
     activity.setTitle(substituteRoleWithLocale(activity.getTitle(), locale));
     activity.setBody(substituteRoleWithLocale(activity.getBody(), locale));
@@ -366,6 +462,76 @@ public class MentionUtils {
    */
   private static String mentionDelimiter(Matcher matcher) {
     return matcher.group().endsWith("<") ? "<" : " ";
+  }
+
+  /**
+   * Gives the mention a link displays.
+   *
+   * @param linkAttributes the attributes of the link's opening tag
+   * @return the username, or the role and space identity id joined by
+   *         {@code :}, null when the link isn't one of a mention
+   */
+  private static String getLinkedMention(String linkAttributes) {
+    Map<String, String> attributes = new HashMap<>();
+    Matcher matcher = ATTRIBUTE_PATTERN.matcher(linkAttributes);
+    while (matcher.find()) {
+      String value = matcher.group(2) == null ? matcher.group(3) : matcher.group(2);
+      attributes.putIfAbsent(matcher.group(1).toLowerCase(Locale.ROOT), StringEscapeUtils.unescapeHtml4(value));
+    }
+    if (!ArrayUtils.contains(StringUtils.split(attributes.get("class")), MENTION_LINK_CLASS)) {
+      return null;
+    }
+    String role = attributes.get("data-role");
+    if (StringUtils.isNotBlank(role)) {
+      return role + ":" + attributes.get("data-identity-id");
+    }
+    Matcher profile = PROFILE_PATTERN.matcher(StringUtils.defaultString(attributes.get("href")));
+    return profile.find() ? profile.group(1) : null;
+  }
+
+  /**
+   * Turns the mentions the sanitizer encoded back into the stored ones. Any
+   * other encoded text stays as it is.
+   *
+   * @param message the text to save
+   * @param storedMentions the stored mentions, by their lower case form
+   * @return the text with its stored mentions decoded
+   */
+  private static String decodeMentions(String message, Map<String, String> storedMentions) {
+    return ENCODED_MENTION_PATTERN.matcher(message).replaceAll(match -> {
+      String mention = storedMentions.get(StringEscapeUtils.unescapeHtml4(match.group(1)).toLowerCase(Locale.ROOT));
+      return Matcher.quoteReplacement(mention == null ? match.group() : "@" + mention);
+    });
+  }
+
+  /**
+   * Tells whether a text ends inside a mention: what follows would be read as
+   * part of the name.
+   *
+   * @param text the text
+   * @return true when a mention is still open at the end of the text
+   */
+  private static boolean endsWithMention(StringBuilder text) {
+    for (int i = text.length() - 1; i >= 0; i--) {
+      char character = text.charAt(i);
+      if (character == '@') {
+        return true;
+      } else if (character > 127 || isMentionSpace(character) || "<>/%'\"=".indexOf(character) >= 0) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Tells whether a character is one of the whitespaces the mention patterns
+   * end on, which a non-breaking space isn't.
+   *
+   * @param character the character that follows a mention
+   * @return true when the mention ends there
+   */
+  private static boolean isMentionSpace(char character) {
+    return character == ' ' || (character >= '\t' && character <= '\r');
   }
 
   private static boolean isUserEnabled(String username) {
