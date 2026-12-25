@@ -51,6 +51,7 @@ import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
 import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 import org.exoplatform.social.core.storage.api.IdentityStorage;
 import org.exoplatform.social.rest.api.EntityBuilder;
+import org.exoplatform.social.rest.api.RestUtils;
 import org.exoplatform.web.login.recovery.PasswordRecoveryService;
 import org.exoplatform.web.register.RegisterUIParamsExtension;
 import org.exoplatform.web.security.security.CookieTokenService;
@@ -278,7 +279,7 @@ public class LoginRest {
                                                     .put(ERROR_MESSAGE_PARAM, USERNAME_TAKEN_MESSAGE).toString());
       }
       try {
-        String email = finishUserCreation(username, request, token, tokenType, request.getLocale());
+        String email = finishUserCreation(username, token, tokenType, request.getLocale());
         cleanCapcha(request.getSession(),"email-validation");
         return ResponseEntity.status(HttpStatus.FOUND).header(LOCATION_HEADER, LOGIN_PATH).body(new JSONObject()
                                                                                                     .put("username", email).toString());
@@ -514,7 +515,7 @@ public class LoginRest {
     try {
       HttpSession session = request.getSession();
       username = createUser(email, firsname, lastname, password);
-      passwordRecoveryService.sendAccountCreatedConfirmationEmail(username, locale, getUrl(request));
+      passwordRecoveryService.sendAccountCreatedConfirmationEmail(username, locale, getUrl());
       // The token was created with its type, which its deletion names
       remindPasswordTokenService.deleteToken(token, CookieTokenService.EXTERNAL_REGISTRATION_TOKEN);
       cleanCapcha(session, "external-registration");
@@ -627,7 +628,7 @@ public class LoginRest {
                                                              lastname,
                                                              email,
                                                              locale,
-                                                             getUrl(request))) {
+                                                             getUrl())) {
       // the registration goes on through the verification email's link
       remindPasswordTokenService.deleteToken(token, CookieTokenService.EXTERNAL_REGISTRATION_TOKEN);
     }
@@ -993,7 +994,7 @@ public class LoginRest {
 
   private boolean sendOnboardingEmail(String email, String initialUri, HttpServletRequest request) {
     try {
-      StringBuilder url = getUrl(request);
+      StringBuilder url = getUrl();
       Locale locale = request.getLocale();
       passwordRecoveryService.sendExternalRegisterEmail(null, email, locale, null, url, false, initialUri);
     } catch (Exception e) {
@@ -1003,16 +1004,8 @@ public class LoginRest {
     return true;
   }
 
-  private StringBuilder getUrl(HttpServletRequest request) {
-    StringBuilder url = new StringBuilder();
-    if (request != null) {
-      url.append(request.getScheme()).append("://").append(request.getServerName());
-      if (request.getServerPort() != 80 && request.getServerPort() != 443) {
-        url.append(':').append(request.getServerPort());
-      }
-      url.append("/").append(PortalContainer.getCurrentPortalContainerName());
-    }
-    return url;
+  private StringBuilder getUrl() {
+    return new StringBuilder(RestUtils.getConfiguredDomain()).append("/").append(PortalContainer.getCurrentPortalContainerName());
   }
 
 
@@ -1111,13 +1104,12 @@ public class LoginRest {
   }
 
   private String finishUserCreation(String username,
-                                    HttpServletRequest request,
                                     String token,
                                     String tokenType,
                                     Locale locale) throws Exception {
     User user = generateUserFromCredential(username);
     username = createUser(user);
-    passwordRecoveryService.sendAccountCreatedConfirmationEmail(username, locale, getUrl(request));
+    passwordRecoveryService.sendAccountCreatedConfirmationEmail(username, locale, getUrl());
     passwordRecoveryService.deleteToken(token, tokenType);
     return user.getEmail();
   }
