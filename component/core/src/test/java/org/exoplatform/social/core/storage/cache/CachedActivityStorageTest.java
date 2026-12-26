@@ -20,7 +20,9 @@ package org.exoplatform.social.core.storage.cache;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -31,7 +33,9 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.Before;
@@ -45,8 +49,10 @@ import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.jpa.storage.RDBMSActivityStorageImpl;
 import org.exoplatform.social.core.storage.api.ActivityStorage;
+import org.exoplatform.social.core.storage.cache.model.data.ActivityData;
 import org.exoplatform.social.core.storage.cache.model.data.IntegerData;
 import org.exoplatform.social.core.storage.cache.model.data.ListActivitiesData;
+import org.exoplatform.social.core.storage.cache.model.key.ActivityKey;
 import org.exoplatform.social.core.storage.cache.model.key.ActivityListKey;
 import org.exoplatform.social.core.storage.cache.model.key.ListActivitiesKey;
 
@@ -67,6 +73,8 @@ public class CachedActivityStorageTest {
 
   private RDBMSActivityStorageImpl                             storage;
 
+  private ExoCache<ActivityKey, ActivityData>                  activityCache;
+
   private ExoCache<ActivityListKey, IntegerData>               activitiesCountCache;
 
   private ExoCache<ListActivitiesKey, ListActivitiesData>      activitiesCache;
@@ -86,10 +94,11 @@ public class CachedActivityStorageTest {
         return null;
       }
     });
+    activityCache = mock(ExoCache.class);
     activitiesCountCache = mock(ExoCache.class);
     activitiesCache = mock(ExoCache.class);
     SocialStorageCacheService cacheService = mock(SocialStorageCacheService.class);
-    when(cacheService.getActivityCache()).thenReturn(mock(ExoCache.class));
+    when(cacheService.getActivityCache()).thenReturn(activityCache);
     when(cacheService.getActivitiesCountCache()).thenReturn(activitiesCountCache);
     when(cacheService.getActivitiesCache()).thenReturn(activitiesCache);
     cachedActivityStorage = new CachedActivityStorage(storage, cacheService);
@@ -126,6 +135,29 @@ public class CachedActivityStorageTest {
     }
     assertEquals(Collections.emptyList(), cached);
     verifyNoInteractions(activitiesCache, activitiesCountCache);
+  }
+
+  @Test
+  public void testActivityCachedDuringTheStorageReadIsKept() {
+    Map<ActivityKey, ActivityData> cached = new HashMap<>();
+    when(activityCache.get(any())).thenAnswer(invocation -> cached.get(invocation.getArgument(0)));
+    doAnswer(invocation -> cached.put(invocation.getArgument(0), invocation.getArgument(1))).when(activityCache)
+                                                                                           .putLocal(any(), any());
+    // Another read caches a newer state while this one reads the storage
+    doAnswer(invocation -> {
+      cached.put(new ActivityKey("2"), new ActivityData(activity("2", "newer")));
+      return List.of(activity("2", "older"));
+    }).when(storage).getActivities(List.of("2"));
+
+    assertEquals("newer", cachedActivityStorage.getActivities(List.of("2")).get(0).getTitle());
+    assertEquals("newer", cached.get(new ActivityKey("2")).build().getTitle());
+  }
+
+  private static ExoSocialActivity activity(String id, String title) {
+    ExoSocialActivity activity = new ExoSocialActivityImpl();
+    activity.setId(id);
+    activity.setTitle(title);
+    return activity;
   }
 
   private static boolean isReadByIds(Method method) {

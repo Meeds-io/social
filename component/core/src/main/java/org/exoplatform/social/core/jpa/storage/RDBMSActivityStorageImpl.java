@@ -34,11 +34,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 
 import org.exoplatform.commons.api.persistence.ExoTransactional;
 import org.exoplatform.commons.persistence.impl.EntityManagerHolder;
@@ -1574,6 +1576,48 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
   }
 
   @Override
+  public List<String> getCommentIds(ExoSocialActivity existingActivity,
+                                    boolean loadSubComments,
+                                    int offset,
+                                    int limit,
+                                    boolean sortDescending) {
+    long activityId = NumberUtils.toLong(existingActivity.getId());
+    if (activityId <= 0) {
+      return Collections.emptyList();
+    }
+    List<Tuple> commentKeys = activityDAO.findCommentKeys(activityId, offset, limit, sortDescending);
+    if (!loadSubComments || commentKeys.isEmpty()) {
+      return commentKeys.stream().map(key -> getExoCommentID(key.get(1, Long.class))).toList();
+    }
+    // Entities holding the keys only, so that CommentComparator orders them as
+    // it orders the loaded comments
+    Map<Long, ActivityEntity> comments = new LinkedHashMap<>();
+    commentKeys.forEach(key -> comments.put(key.get(1, Long.class), toKeyEntity(key, null)));
+    List<ActivityEntity> commentsAndReplies = new ArrayList<>(comments.values());
+    activityDAO.findCommentKeys(new ArrayList<>(comments.keySet()))
+               .forEach(key -> commentsAndReplies.add(toKeyEntity(key, comments.get(key.get(0, Long.class)))));
+    commentsAndReplies.sort(new CommentComparator(sortDescending));
+    return commentsAndReplies.stream().map(comment -> getExoCommentID(comment.getId())).toList();
+  }
+
+  @Override
+  public List<String> getSubCommentIds(ExoSocialActivity comment) {
+    return activityDAO.findCommentKeys(getCommentID(comment.getId()), 0, -1, false)
+                      .stream()
+                      .map(key -> getExoCommentID(key.get(1, Long.class)))
+                      .toList();
+  }
+
+  private ActivityEntity toKeyEntity(Tuple key, ActivityEntity parent) {
+    ActivityEntity comment = new ActivityEntity();
+    comment.setId(key.get(1, Long.class));
+    comment.setPosted(new Date(key.get(2, Long.class)));
+    comment.setComment(true);
+    comment.setParent(parent);
+    return comment;
+  }
+
+  @Override
   public int getNumberOfComments(ExoSocialActivity existingActivity) {
     return (int) activityDAO.getNumberOfComments(Long.valueOf(existingActivity.getId()));
   }
@@ -1944,27 +1988,44 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     if (CollectionUtils.isEmpty(commentIds)) {
       return Collections.emptyMap();
     }
-    return activityDAO.findSubCommentKeys(commentIds.stream().map(this::getCommentID).toList())
-                      .stream()
-                      .collect(Collectors.groupingBy(reply -> reply.get(0, Long.class)))
-                      .entrySet()
-                      .stream()
-                      .collect(Collectors.toMap(entry -> getExoCommentID(entry.getKey()),
-                                                entry -> toSubCommentsPreview(entry.getValue(), limit)));
+    Map<Long, List<Tuple>> replyKeys = activityDAO.findSubCommentKeys(commentIds.stream().map(this::getCommentID).toList())
+                                                  .stream()
+                                                  .collect(Collectors.groupingBy(reply -> reply.get(0, Long.class)));
+    // The replies to display of all the comments are read together. Use
+    // getActivityStorage to take from the cache those it holds
+    List<String> lastReplyIds = replyKeys.values()
+                                         .stream()
+                                         .flatMap(keys -> getLastReplyIds(keys, limit).stream())
+                                         .toList();
+    Map<String, ExoSocialActivity> lastReplies = getActivityStorage().getActivities(lastReplyIds)
+                                                                     .stream()
+                                                                     .collect(Collectors.toMap(ExoSocialActivity::getId,
+                                                                                               Function.identity()));
+    return replyKeys.entrySet()
+                    .stream()
+                    .collect(Collectors.toMap(entry -> getExoCommentID(entry.getKey()),
+                                              entry -> toSubCommentsPreview(entry.getValue(), lastReplies, limit)));
   }
 
-  private SubCommentsPreview toSubCommentsPreview(List<Tuple> replyKeys, int limit) {
-    // Use getActivityStorage to benefit from Cached Storage
-    List<ExoSocialActivity> lastSubComments = replyKeys.subList(Math.max(0, replyKeys.size() - limit), replyKeys.size())
-                                                       .stream()
-                                                       .map(reply -> getActivityStorage().getActivity(getExoCommentID(reply.get(1,
-                                                                                                                                Long.class))))
-                                                       .filter(Objects::nonNull)
-                                                       .toList();
+  private SubCommentsPreview toSubCommentsPreview(List<Tuple> replyKeys,
+                                                  Map<String, ExoSocialActivity> lastReplies,
+                                                  int limit) {
+    // A reply deleted since its key was read is left out
+    List<ExoSocialActivity> lastSubComments = getLastReplyIds(replyKeys, limit).stream()
+                                                                               .map(lastReplies::get)
+                                                                               .filter(Objects::nonNull)
+                                                                               .toList();
     Set<String> posterIds = replyKeys.stream()
                                      .map(reply -> reply.get(2, String.class))
                                      .collect(Collectors.toSet());
     return new SubCommentsPreview(lastSubComments, replyKeys.size(), posterIds);
+  }
+
+  private List<String> getLastReplyIds(List<Tuple> replyKeys, int limit) {
+    return replyKeys.subList(Math.max(0, replyKeys.size() - limit), replyKeys.size())
+                    .stream()
+                    .map(reply -> getExoCommentID(reply.get(1, Long.class)))
+                    .toList();
   }
 
   @Override
@@ -2085,16 +2146,21 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
       boolean isParentActivity2 = parent2 == null || !parent2.isComment();
 
       if (isParentActivity1 && isParentActivity2) {
-        return sortDescending ? o2.getPosted().compareTo(o1.getPosted()) : o1.getPosted().compareTo(o2.getPosted());
+        return sortDescending ? compareByDateThenId(o2, o1) : compareByDateThenId(o1, o2);
       } else if (isParentActivity1) {
         return compare(o1, parent2);
       } else if (isParentActivity2) {
         return compare(parent1, o2);
-      } else if (parent1.getId() == parent2.getId()) {
-        return o1.getPosted().compareTo(o2.getPosted());
+      } else if (Objects.equals(parent1.getId(), parent2.getId())) {
+        return compareByDateThenId(o1, o2);
       } else {
         return compare(parent1, parent2);
       }
+    }
+
+    private static int compareByDateThenId(ActivityEntity o1, ActivityEntity o2) {
+      int result = o1.getPosted().compareTo(o2.getPosted());
+      return result == 0 ? o1.getId().compareTo(o2.getId()) : result;
     }
   }
 
@@ -2132,7 +2198,8 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     }
     List<ExoSocialActivity> activityDTOs = new ArrayList<>();
     for (ActivityEntity activityEntity : activityEntities) {
-      activityDTOs.add(convertActivityEntityToActivity(activityEntity));
+      activityDTOs.add(activityEntity.isComment() ? convertCommentEntityToComment(activityEntity)
+                                                  : convertActivityEntityToActivity(activityEntity));
     }
     return activityDTOs;
   }

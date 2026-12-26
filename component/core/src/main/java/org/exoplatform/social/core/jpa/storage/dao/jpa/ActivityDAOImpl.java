@@ -945,6 +945,29 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
   }
 
   @Override
+  public List<Tuple> findCommentKeys(long activityId, int offset, int limit, boolean sortDescending) {
+    String queryName = sortDescending ? "SocActivity.findLastCommentKeysOfActivity" : "SocActivity.findCommentKeysOfActivity";
+    TypedQuery<Tuple> query = getEntityManager().createNamedQuery(queryName, Tuple.class);
+    query.setParameter(ACTIVITY_ID_PARAM, activityId);
+    if (limit > 0) {
+      query.setFirstResult(offset >= 0 ? offset : 0);
+      query.setMaxResults(limit);
+    }
+    return query.getResultList();
+  }
+
+  @Override
+  public List<Tuple> findCommentKeys(List<Long> activityIds) {
+    // Hibernate keeps no plan for a query with a list parameter
+    if (activityIds.size() == 1) {
+      return findCommentKeys(activityIds.get(0), 0, -1, false);
+    }
+    TypedQuery<Tuple> query = getEntityManager().createNamedQuery("SocActivity.findCommentKeysOfActivities", Tuple.class);
+    query.setParameter("ids", activityIds);
+    return query.getResultList();
+  }
+
+  @Override
   public List<ActivityEntity> getNewerComments(long activityId, Date sinceTime, int offset, int limit) {
     TypedQuery<ActivityEntity> query = getEntityManager().createNamedQuery("SocActivity.findNewerCommentsOfActivity", ActivityEntity.class);
     query.setParameter(ACTIVITY_ID_PARAM, activityId);
@@ -1026,6 +1049,11 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
 
   @Override
   public List<ActivityEntity> findActivities(List<Long> activityIds) {
+    // By primary key: Hibernate keeps no plan for a query with a list parameter
+    if (activityIds.size() == 1) {
+      ActivityEntity activity = find(activityIds.get(0));
+      return activity == null ? Collections.emptyList() : Collections.singletonList(activity);
+    }
     TypedQuery<ActivityEntity> query = getEntityManager().createNamedQuery("SocActivity.findActivities", ActivityEntity.class);
     query.setParameter("ids", activityIds);
     return query.getResultList();
