@@ -31,6 +31,7 @@ import org.junit.runners.Suite.SuiteClasses;
 
 import org.exoplatform.commons.testing.BaseExoContainerTestSuite;
 import org.exoplatform.commons.testing.ConfigTestCase;
+import org.exoplatform.social.rest.impl.activity.ActivityCommentsPreviewRestTest;
 import org.exoplatform.social.rest.impl.activity.ActivityRestResourcesTest;
 import org.exoplatform.social.rest.impl.favorite.FavoriteRestTest;
 import org.exoplatform.social.rest.impl.identity.IdentityRestResourcesTest;
@@ -70,6 +71,7 @@ import org.exoplatform.social.websocket.listener.SpaceWebNotificationWebSocketSe
   IntranetNotificationsRestServiceTest.class,
   NotificationsRestServiceTest.class,
   ActivityRestResourcesTest.class,
+  ActivityCommentsPreviewRestTest.class,
   IdentityRestResourcesTest.class,
   RelationshipsRestResourcesTest.class,
   SpaceRestResourcesTest.class,

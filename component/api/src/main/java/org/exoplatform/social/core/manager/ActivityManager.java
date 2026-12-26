@@ -20,6 +20,7 @@ package org.exoplatform.social.core.manager;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.social.common.RealtimeListAccess;
@@ -32,6 +33,7 @@ import org.exoplatform.social.core.activity.ActivityListenerPlugin;
 import org.exoplatform.social.core.activity.ActivitySystemTypePlugin;
 import org.exoplatform.social.core.activity.model.ActivityShareAction;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
+import org.exoplatform.social.core.activity.model.SubCommentsPreview;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.space.model.Space;
 
@@ -476,6 +478,20 @@ public interface ActivityManager {
    * @return
    */
   List<ExoSocialActivity> getSubComments(ExoSocialActivity comment);
+
+  /**
+   * Gets, for each of the given comments, its newest replies, the number of all
+   * its replies and their authors. The older replies are not loaded.
+   *
+   * @param commentIds identifiers of comments, as given by
+   *          {@link ExoSocialActivity#getId()}
+   * @param limit maximum number of replies loaded for each comment
+   * @return the {@link SubCommentsPreview} of each comment having replies, by
+   *         comment identifier
+   */
+  default Map<String, SubCommentsPreview> getSubCommentsPreviews(List<String> commentIds, int limit) {
+    throw new UnsupportedOperationException();
+  }
 
   /**
    * Get the max uploaded size file in activity stream

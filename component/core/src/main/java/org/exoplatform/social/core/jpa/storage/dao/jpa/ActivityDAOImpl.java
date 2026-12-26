@@ -911,6 +911,19 @@ public class ActivityDAOImpl extends GenericDAOJPAImpl<ActivityEntity, Long> imp
   }
   
   @Override
+  public List<Tuple> findSubCommentKeys(List<Long> commentIds) {
+    TypedQuery<Tuple> query;
+    if (commentIds.size() == 1) {
+      query = getEntityManager().createNamedQuery("SocActivity.findSubCommentKeysOfComment", Tuple.class);
+      query.setParameter("commentId", commentIds.get(0));
+    } else {
+      query = getEntityManager().createNamedQuery("SocActivity.findSubCommentKeysOfComments", Tuple.class);
+      query.setParameter("ids", commentIds);
+    }
+    return query.getResultList();
+  }
+
+  @Override
   public Map<Long, String> findCommentsAndSubCommentsPosters(Long activityId) {
     TypedQuery<Tuple> query = getEntityManager().createNamedQuery("SocActivity.findCommentsAndSubCommentsPosters", Tuple.class);
     query.setParameter(ACTIVITY_ID_PARAM, activityId);

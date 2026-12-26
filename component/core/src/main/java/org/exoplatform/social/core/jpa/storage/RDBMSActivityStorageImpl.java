@@ -57,6 +57,7 @@ import org.exoplatform.social.core.activity.model.ActivityStream;
 import org.exoplatform.social.core.activity.model.ActivityStreamImpl;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivityImpl;
+import org.exoplatform.social.core.activity.model.SubCommentsPreview;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.identity.provider.SpaceIdentityProvider;
@@ -85,6 +86,7 @@ import org.exoplatform.social.notification.service.SpaceWebNotificationService;
 import io.meeds.social.space.constant.SpaceMembershipStatus;
 
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.Tuple;
 
 public class RDBMSActivityStorageImpl implements ActivityStorage {
 
@@ -1935,6 +1937,34 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     long commentId = getCommentID(comment.getId());
     List<ActivityEntity> subComments = activityDAO.getComments(commentId, 0, -1, false);
     return convertCommentEntitiesToComments(subComments, false);
+  }
+
+  @Override
+  public Map<String, SubCommentsPreview> getSubCommentsPreviews(List<String> commentIds, int limit) {
+    if (CollectionUtils.isEmpty(commentIds)) {
+      return Collections.emptyMap();
+    }
+    return activityDAO.findSubCommentKeys(commentIds.stream().map(this::getCommentID).toList())
+                      .stream()
+                      .collect(Collectors.groupingBy(reply -> reply.get(0, Long.class)))
+                      .entrySet()
+                      .stream()
+                      .collect(Collectors.toMap(entry -> getExoCommentID(entry.getKey()),
+                                                entry -> toSubCommentsPreview(entry.getValue(), limit)));
+  }
+
+  private SubCommentsPreview toSubCommentsPreview(List<Tuple> replyKeys, int limit) {
+    // Use getActivityStorage to benefit from Cached Storage
+    List<ExoSocialActivity> lastSubComments = replyKeys.subList(Math.max(0, replyKeys.size() - limit), replyKeys.size())
+                                                       .stream()
+                                                       .map(reply -> getActivityStorage().getActivity(getExoCommentID(reply.get(1,
+                                                                                                                                Long.class))))
+                                                       .filter(Objects::nonNull)
+                                                       .toList();
+    Set<String> posterIds = replyKeys.stream()
+                                     .map(reply -> reply.get(2, String.class))
+                                     .collect(Collectors.toSet());
+    return new SubCommentsPreview(lastSubComments, replyKeys.size(), posterIds);
   }
 
   @Override

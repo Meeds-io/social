@@ -114,6 +114,8 @@ export default {
     },
   },
   created() {
+    // Each instance relays the document events, thus a deletion reaches this one several times
+    this.handledDeletedReplyIds = new Set();
     if (this.allowEdit) {
       this.$root.$on('activity-comment-editor-updated', this.updateEditorOptions);
     }
@@ -161,7 +163,12 @@ export default {
             comment.highlight = true;
             comment.updated = true;
             subComments.splice(commentReplyIndex, 1);
+            this.handledDeletedReplyIds.add(commentId);
             this.$emit('comment-updated', comment, commentIndex, commentReplyIndex);
+          } else if (displayedComment?.subCommentsSize > subComments.length && !this.handledDeletedReplyIds.has(commentId)) {
+            // A reply which isn't displayed: the comments are read again to show the right number of replies
+            this.handledDeletedReplyIds.add(commentId);
+            this.$emit('comment-updated', displayedComment, commentIndex);
           }
         }
       }

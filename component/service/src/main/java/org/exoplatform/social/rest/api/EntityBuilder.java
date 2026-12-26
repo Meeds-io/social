@@ -109,6 +109,7 @@ import org.exoplatform.social.common.RealtimeListAccess;
 import org.exoplatform.social.core.activity.model.ActivitySearchResult;
 import org.exoplatform.social.core.activity.model.ActivityStream;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
+import org.exoplatform.social.core.activity.model.SubCommentsPreview;
 import org.exoplatform.social.core.binding.model.GroupSpaceBinding;
 import org.exoplatform.social.core.binding.model.GroupSpaceBindingOperationReport;
 import org.exoplatform.social.core.binding.spi.GroupSpaceBindingService;
@@ -178,6 +179,8 @@ public class EntityBuilder {
   public static final String              COMMENTS_PREVIEW_TYPE                      = "commentsPreview";
 
   public static final int                 COMMENTS_PREVIEW_LIMIT                     = 2;
+
+  public static final int                 COMMENTS_PREVIEW_REPLIES_LIMIT             = 5;
 
   public static final String              LIKES_TYPE                                 = "likes";
 
@@ -1486,13 +1489,7 @@ public class EntityBuilder {
       commentLink = new LinkEntity(commentsEntity);
       activityEntity.setCommentsCount(listAccess.getSize());
     } else if (expandFields.contains(COMMENTS_PREVIEW_TYPE)) {
-      List<DataEntity> commentsEntity = buildEntityFromComment(activity,
-                                                               authentiatedUser,
-                                                               restPath,
-                                                               expand,
-                                                               true,
-                                                               0,
-                                                               COMMENTS_PREVIEW_LIMIT);
+      List<DataEntity> commentsEntity = buildCommentsPreview(activity, authentiatedUser, restPath, expand);
       RealtimeListAccess<ExoSocialActivity> listAccess = getActivityManager().getCommentsWithListAccess(activity, true);
 
       commentLink = new LinkEntity(commentsEntity);
@@ -1798,6 +1795,43 @@ public class EntityBuilder {
     for (ExoSocialActivity comment : comments) {
       CommentEntity commentInfo = buildEntityFromComment(comment, authentiatedUser, restPath, expand, true);
       commentsEntity.add(commentInfo.getDataEntity());
+    }
+    return commentsEntity;
+  }
+
+  /**
+   * Builds the last comments of an activity, newest first, each followed by its
+   * newest replies when sub comments are expanded. Each comment then has the
+   * number of all its replies, as not all of them are built.
+   */
+  private static List<DataEntity> buildCommentsPreview(ExoSocialActivity activity,
+                                                       Identity authentiatedUser,
+                                                       String restPath,
+                                                       String expand) {
+    if (!expandSubComments(expand)) {
+      return buildEntityFromComment(activity, authentiatedUser, restPath, expand, true, 0, COMMENTS_PREVIEW_LIMIT);
+    }
+    ActivityManager activityManager = getActivityManager();
+    List<ExoSocialActivity> comments = activityManager.getCommentsWithListAccess(activity, false, true)
+                                                      .loadAsList(0, COMMENTS_PREVIEW_LIMIT);
+    Map<String, SubCommentsPreview> previews =
+                                             activityManager.getSubCommentsPreviews(comments.stream()
+                                                                                            .map(ExoSocialActivity::getId)
+                                                                                            .toList(),
+                                                                                    COMMENTS_PREVIEW_REPLIES_LIMIT);
+    List<DataEntity> commentsEntity = new ArrayList<>();
+    for (ExoSocialActivity comment : comments) {
+      SubCommentsPreview preview = previews.getOrDefault(comment.getId(),
+                                                         new SubCommentsPreview(Collections.emptyList(),
+                                                                                0,
+                                                                                Collections.emptySet()));
+      comment.setCommentedIds(preview.posterIds().toArray(new String[0]));
+      CommentEntity commentEntity = buildEntityFromComment(comment, authentiatedUser, restPath, expand, true);
+      commentEntity.setSubCommentsSize(preview.size());
+      commentsEntity.add(commentEntity.getDataEntity());
+      preview.lastSubComments()
+             .forEach(reply -> commentsEntity.add(buildEntityFromComment(reply, authentiatedUser, restPath, expand, true)
+                                                                                                                         .getDataEntity()));
     }
     return commentsEntity;
   }

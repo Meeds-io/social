@@ -66,4 +66,9 @@ public class CommentEntity extends ActivityEntity {
     return getString("parentCommentId");
   }
 
+  public CommentEntity setSubCommentsSize(int subCommentsSize) {
+    setProperty("subCommentsSize", subCommentsSize);
+    return this;
+  }
+
 }
