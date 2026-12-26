@@ -70,9 +70,9 @@ public class SpaceTemplateSidebarPlugin extends AbstractSpaceSidebarPlugin {
   @Override
   public SidebarItem resolveProperties(SidebarItem item, String username, Locale locale) {
     String spaceTemplateId = item.getProperties().get(SPACE_TEMPLATE_ID_PROP_NAME);
-    SpaceTemplate spaceTemplate = spaceTemplateService.getSpaceTemplate(Long.parseLong(spaceTemplateId), locale, true);
+    SpaceTemplate spaceTemplate = spaceTemplateService.getSpaceTemplate(Long.parseLong(spaceTemplateId));
     if (spaceTemplate != null) {
-      item.setName(spaceTemplate.getName());
+      item.setName(spaceTemplateService.getSpaceTemplateName(spaceTemplate.getId(), locale));
       item.setIcon(spaceTemplate.getIcon());
       item.setItems(getSpaces(item, username));
     }

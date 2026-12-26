@@ -32,6 +32,8 @@ import org.exoplatform.social.core.listeners.AccountKindUsersListenerImplUnitTes
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProviderPopulateProfileTest;
 import org.exoplatform.social.core.plugin.PageFavoriteACLPluginTest;
 import io.meeds.social.navigation.service.NavigationConfigurationAllowUserHomeTest;
+import io.meeds.social.navigation.plugin.SpaceTemplateSidebarItemTest;
+import io.meeds.social.navigation.service.NavigationConfigurationSidebarItemsTest;
 import io.meeds.social.navigation.storage.NavigationConfigurationStorageTest;
 import io.meeds.social.space.invitation.storage.SpaceInvitationLinkLinkStorageTest;
 import io.meeds.social.space.listener.SpaceGroupCacheListenerTest;
@@ -223,6 +225,8 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     SpaceInvitationLinkLinkJoinListenerTest.class,
     NavigationConfigurationStorageTest.class,
     NavigationConfigurationAllowUserHomeTest.class,
+    NavigationConfigurationSidebarItemsTest.class,
+    SpaceTemplateSidebarItemTest.class,
     SpaceInvitationLinkLinkStorageTest.class,
     ContentPublicationServiceTest.class,
     ActivityPublicationPluginTest.class,
