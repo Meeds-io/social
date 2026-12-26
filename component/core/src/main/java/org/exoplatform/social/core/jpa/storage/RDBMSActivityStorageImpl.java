@@ -605,6 +605,21 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     return activityDAO.find(id) != null;
   }
 
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  @ExoTransactional
+  public Set<String> getMentionedUsernames(String activityId) {
+    ActivityEntity entity = StringUtils.isBlank(activityId) ? null : activityDAO.find(getCommentID(activityId));
+    if (entity == null) {
+      return Collections.emptySet();
+    }
+    Set<String> usernames = new HashSet<>(MentionUtils.getMentionedUsernames(entity.getTitle()));
+    getTemplateParamToProcess(entity.getTemplateParams()).forEach(value -> usernames.addAll(MentionUtils.getMentionedUsernames(value)));
+    return usernames;
+  }
+
   public ExoSocialActivity getComment(String commentId) {
     try {
       ActivityEntity entity = activityDAO.find(getCommentID(commentId));
