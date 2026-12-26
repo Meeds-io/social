@@ -67,6 +67,13 @@ if (extensionRegistry) {
 
 Vuetify.prototype.preset = eXo.env.portal.vuetifyPreset;
 Vue.prototype.vuetifyOptions = new Vuetify(eXo.env.portal.vuetifyPreset);
+// each application that uses this instance starts it again, which reads the window size and adds a resize listener;
+// the first start serves them all: with the theme disabled, no service needs the other applications
+const startVuetify = Vue.prototype.vuetifyOptions.init;
+Vue.prototype.vuetifyOptions.init = function(...args) {
+  startVuetify.apply(this, args);
+  this.init = () => null;
+};
 
 Vue.use(Vuetify);
 
