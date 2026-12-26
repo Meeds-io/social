@@ -18,6 +18,7 @@
  */
 package org.exoplatform.social.core.manager;
 
+import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.services.organization.Group;
@@ -648,6 +649,19 @@ public interface IdentityManager {
    */
   default FileItem getAvatarFile(Identity identity) {
     throw new UnsupportedOperationException();
+  }
+
+  /**
+   * Retrieves the description of the avatar file of an identity, without its
+   * content. The default picture of a user or a space that has none yet is
+   * created at this read, as at the read of the file.
+   *
+   * @param identity User social identity
+   * @return the {@link FileInfo} of the avatar file, null when there is none
+   */
+  default FileInfo getAvatarFileInfo(Identity identity) {
+    FileItem avatarFile = getAvatarFile(identity);
+    return avatarFile == null ? null : avatarFile.getFileInfo();
   }
 
   /**

@@ -20,19 +20,26 @@ package org.exoplatform.social.rest.impl.space;
 
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +54,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import io.meeds.portal.security.constant.UserRegistrationType;
+import org.exoplatform.commons.file.services.FileService;
 import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.service.LayoutService;
@@ -56,12 +64,14 @@ import org.exoplatform.services.rest.impl.ContainerResponse;
 import org.exoplatform.services.rest.impl.MultivaluedMapImpl;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.IdentityConstants;
+import org.exoplatform.services.thumbnail.ImageResizeService;
 import org.exoplatform.services.thumbnail.ImageThumbnailService;
 import org.exoplatform.social.common.RealtimeListAccess;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.identity.provider.SpaceIdentityProvider;
+import org.exoplatform.social.core.jpa.storage.RDBMSIdentityStorageImpl;
 import org.exoplatform.social.core.manager.ActivityManager;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.mock.MockUploadService;
@@ -69,6 +79,8 @@ import org.exoplatform.social.core.service.LinkProvider;
 import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
+import org.exoplatform.social.core.storage.api.IdentityStorage;
+import org.exoplatform.social.core.storage.cache.SocialStorageCacheService;
 import org.exoplatform.social.rest.api.EntityBuilder;
 import org.exoplatform.social.rest.entity.CollectionEntity;
 import org.exoplatform.social.rest.entity.DataEntity;
@@ -78,6 +90,7 @@ import org.exoplatform.social.rest.suggest.SpaceRestServices;
 import org.exoplatform.social.service.test.AbstractResourceTest;
 import org.exoplatform.upload.UploadService;
 import org.exoplatform.web.login.recovery.PasswordRecoveryService;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import io.meeds.portal.security.service.SecuritySettingService;
 import io.meeds.social.space.service.SpaceDirectoryService;
@@ -452,6 +465,100 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
     Space space = spaceService.getSpaceById(spaceEntity.getId());
     assertNotNull(space);
     assertEquals("Благодійність", space.getDisplayName());
+  }
+
+  public void testGetSpaceAvatarReadsTheOriginalOnlyWhenItIsSent() throws Exception {
+    String user = "john";
+
+    Space space = getSpaceInstance(1, user);
+    uploadSpaceAvatar(user, space.getId(), "hr-avatar.png");
+
+    space = spaceService.getSpaceById(space.getId());
+
+    startSessionAs("mary");
+
+    String avatarUrl = space.getAvatarUrl().replace("/portal/rest", "");
+    Identity identity = identityManager.getOrCreateIdentity(SpaceIdentityProvider.NAME, space.getPrettyName());
+    long originalId = identityManager.getAvatarFileInfo(identity).getId();
+
+    // creates the small picture, whose creation reads the original
+    ContainerResponse response = service("GET", avatarUrl + "&size=35x35", "", null, null);
+    assertEquals(200, response.getStatus());
+    byte[] smallPicture = (byte[]) response.getEntity();
+
+    FileService fileService = getContainer().getComponentInstanceOfType(FileService.class);
+    FileService readingFileService = mock(FileService.class, delegatesTo(fileService));
+    Object[] fileReaders = { getContainer().getComponentInstanceOfType(IdentityStorage.class),
+        getContainer().getComponentInstanceOfType(RDBMSIdentityStorageImpl.class), imageThumbnailService };
+    for (Object fileReader : fileReaders) {
+      ReflectionTestUtils.setField(fileReader, "fileService", readingFileService);
+    }
+    try {
+      // neither the profile nor the id of the avatar file are cached anymore
+      SocialStorageCacheService cacheService = getContainer().getComponentInstanceOfType(SocialStorageCacheService.class);
+      cacheService.getProfileCache().clearCache();
+      cacheService.getProfileAvatarCache().clearCache();
+
+      response = service("GET", avatarUrl + "&size=35x35", "", null, null);
+      assertEquals(200, response.getStatus());
+      assertTrue(Arrays.equals(smallPicture, (byte[]) response.getEntity()));
+      verify(readingFileService, never()).getFile(originalId);
+
+      response = service("GET", avatarUrl + "&size=0x0", "", null, null);
+      assertEquals(200, response.getStatus());
+      assertEquals(595, ImageIO.read(new ByteArrayInputStream((byte[]) response.getEntity())).getWidth());
+      verify(readingFileService, times(1)).getFile(originalId);
+    } finally {
+      for (Object fileReader : fileReaders) {
+        ReflectionTestUtils.setField(fileReader, "fileService", fileService);
+      }
+    }
+  }
+
+  public void testGetSpaceAvatarDefaultsWithoutItsFileOrASmallPicture() throws Exception {
+    String user = "john";
+
+    Space space = getSpaceInstance(1, user);
+    uploadSpaceAvatar(user, space.getId(), "hr-avatar.png");
+
+    space = spaceService.getSpaceById(space.getId());
+
+    startSessionAs("mary");
+
+    String avatarUrl = space.getAvatarUrl().replace("/portal/rest", "");
+
+    // the default picture isn't part of the test resources: the service under test
+    // is given known bytes to send as its default one
+    byte[] defaultAvatar = "default avatar".getBytes(StandardCharsets.UTF_8);
+    Object loadedDefaultAvatar = ReflectionTestUtils.getField(spaceRestResources, "defaultSpaceAvatar");
+    ReflectionTestUtils.setField(spaceRestResources, "defaultSpaceAvatar", defaultAvatar);
+    try {
+      ImageResizeService failingResizeService = mock(ImageResizeService.class);
+      when(failingResizeService.scaleImage(any(), anyInt(), anyInt(), anyBoolean(), anyBoolean()))
+                                                                                                  .thenThrow(new IllegalStateException("Resize failure"));
+      Object resizeService = ReflectionTestUtils.getField(imageThumbnailService, "imageResizeService");
+      ReflectionTestUtils.setField(imageThumbnailService, "imageResizeService", failingResizeService);
+      try {
+        ContainerResponse response = service("GET", avatarUrl + "&size=192x192", "", null, null);
+        assertEquals(200, response.getStatus());
+        // the default picture of spaces
+        assertTrue(Arrays.equals(defaultAvatar, ((InputStream) response.getEntity()).readAllBytes()));
+      } finally {
+        ReflectionTestUtils.setField(imageThumbnailService, "imageResizeService", resizeService);
+      }
+
+      Identity identity = identityManager.getOrCreateIdentity(SpaceIdentityProvider.NAME, space.getPrettyName());
+      getContainer().getComponentInstanceOfType(FileService.class)
+                    .deleteFile(identityManager.getAvatarFileInfo(identity).getId());
+      restartTransaction();
+      assertNull(identityManager.getAvatarFileInfo(identity));
+
+      ContainerResponse response = service("GET", avatarUrl + "&size=35x35", "", null, null);
+      assertEquals(200, response.getStatus());
+      assertTrue(Arrays.equals(defaultAvatar, ((InputStream) response.getEntity()).readAllBytes()));
+    } finally {
+      ReflectionTestUtils.setField(spaceRestResources, "defaultSpaceAvatar", loadedDefaultAvatar);
+    }
   }
 
   public void testGetSpaceAvatarForAnonymous() throws Exception {

@@ -74,14 +74,33 @@ import jakarta.persistence.Table;
 // Grouped by object first, then ordered within an object exactly as that per-object query
 // orders it - most recently touched first - so one object's slice of this result is the
 // same list, in the same order, that asking for it alone would return.
+// The metadata and both collections of properties are fetched by the same statement,
+// which would otherwise be followed by reads for each item and each metadata.
 @NamedQuery(
     name = "SocMetadataItemEntity.getMetadataItemsByMetadataTypeAndObjectIds",
-    query = "SELECT mi FROM SocMetadataItemEntity mi WHERE "
-        + " mi.metadata.type = :metadataType AND"
+    query = "SELECT mi FROM SocMetadataItemEntity mi"
+        + " INNER JOIN FETCH mi.metadata m"
+        + " LEFT JOIN FETCH m.properties"
+        + " LEFT JOIN FETCH mi.properties"
+        + " WHERE m.type = :metadataType AND"
         + " mi.objectType = :objectType AND"
         + " mi.objectId IN (:objectIds)"
         + " ORDER BY mi.objectId ASC,"
         + " COALESCE(mi.updatedDate, mi.createdDate) DESC,"
+        + " mi.createdDate DESC, mi.id DESC"
+)
+// The query above for a single object, bound with "=": a query with a list parameter is
+// translated to SQL again at each call, and a thumbnail lookup runs this at each request.
+@NamedQuery(
+    name = "SocMetadataItemEntity.fetchMetadataItemsByMetadataTypeAndObjectId",
+    query = "SELECT mi FROM SocMetadataItemEntity mi"
+        + " INNER JOIN FETCH mi.metadata m"
+        + " LEFT JOIN FETCH m.properties"
+        + " LEFT JOIN FETCH mi.properties"
+        + " WHERE m.type = :metadataType AND"
+        + " mi.objectType = :objectType AND"
+        + " mi.objectId = :objectId"
+        + " ORDER BY COALESCE(mi.updatedDate, mi.createdDate) DESC,"
         + " mi.createdDate DESC, mi.id DESC"
 )
 @NamedQuery(

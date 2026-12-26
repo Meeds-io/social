@@ -42,6 +42,7 @@ import javax.imageio.ImageIO;
 import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.file.services.FileService;
+import org.exoplatform.commons.persistence.impl.EntityManagerService;
 import org.exoplatform.services.thumbnail.ImageResizeService;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
@@ -51,6 +52,8 @@ import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.model.MetadataItem;
 import org.exoplatform.social.metadata.model.MetadataType;
 import org.exoplatform.social.metadata.thumbnail.model.ThumbnailObject;
+import org.hibernate.Session;
+import org.hibernate.stat.Statistics;
 
 import io.meeds.portal.thumbnail.model.FileContent;
 import io.meeds.portal.thumbnail.plugin.ImageThumbnailPlugin;
@@ -340,6 +343,51 @@ public class ImageThumbnailServiceImplTest extends AbstractCoreTest {
     } finally {
       service.removePlugin("thumbnailTest");
     }
+  }
+
+  public void testAThumbnailIsFoundWithTheSameStatementsWhateverTheSizesRecorded() throws Exception {
+    ImageThumbnailServiceImpl service = serviceResizingWith((image, width, height, fitExact, ultraQuality) -> {
+      return new byte[] { 1, 2, 3 };
+    });
+    String oneSize = id(storeImage());
+    service.createThumbnail(oneSize, content(storeImage()), userIdentity.getRemoteId(), 50, 50);
+    String fiveSizes = id(storeImage());
+    for (int side : new int[] { 50, 100, 192, 250, 400 }) {
+      service.createThumbnail(fiveSizes, content(storeImage()), userIdentity.getRemoteId(), side, side);
+    }
+
+    // a fresh persistence context for each read: nothing is answered from it
+    restartTransaction();
+    long before = countPreparedStatements();
+    assertNotNull(service.getThumbnail(oneSize, 50, 50));
+    long statementsForOneSize = countPreparedStatements() - before;
+
+    restartTransaction();
+    before = countPreparedStatements();
+    assertNotNull(service.getThumbnail(fiveSizes, 400, 400));
+    assertEquals(statementsForOneSize, countPreparedStatements() - before);
+  }
+
+  public void testTheLatestThumbnailRecordedAtASizeIsTheOneFound() throws Exception {
+    ImageThumbnailServiceImpl service = serviceResizingWith((image, width, height, fitExact, ultraQuality) -> {
+      return new byte[] { 1, 2, 3 };
+    });
+    String objectId = id(storeImage());
+    service.createThumbnail(objectId, content(storeImage()), userIdentity.getRemoteId(), 50, 50);
+    FileItem latest = service.createThumbnail(objectId, content(storeImage()), userIdentity.getRemoteId(), 50, 50);
+    restartTransaction();
+
+    assertEquals(latest.getFileInfo().getId(), service.getThumbnail(objectId, 50, 50).getFileInfo().getId());
+  }
+
+  private long countPreparedStatements() {
+    Statistics statistics = getContainer().getComponentInstanceOfType(EntityManagerService.class)
+                                          .getEntityManager()
+                                          .unwrap(Session.class)
+                                          .getSessionFactory()
+                                          .getStatistics();
+    statistics.setStatisticsEnabled(true);
+    return statistics.getPrepareStatementCount();
   }
 
   private ImageThumbnailServiceImpl serviceResizingWith(ImageResizeService resizer) {

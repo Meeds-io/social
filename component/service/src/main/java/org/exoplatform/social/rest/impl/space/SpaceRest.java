@@ -666,19 +666,22 @@ public class SpaceRest implements ResourceContainer {
         }
         try {
           byte[] avatarContent = null;
-            FileItem avatarFile = identityManager.getAvatarFile(identity);
-          if (identityManager.getAvatarFile(identity) != null) {
-              if (dimension[0] == 0 || dimension[1] == 0) {
-                  avatarContent = avatarFile.getAsByte();
-              } else {
-                  FileInfo fileInfo = avatarFile.getFileInfo();
-                  FileItem file = imageThumbnailService.getOrCreateThumbnail(FileThumbnailPlugin.FILE_TYPE,
-                          Long.toString(fileInfo.getId()),
-                          fileInfo.getUpdater(),
-                          dimension[0],
-                          dimension[1]);
-                  avatarContent = file != null ? file.getAsByte() : avatarFile.getAsByte();
-              }
+          // the description only: the original is read when its content is sent
+          FileInfo fileInfo = identityManager.getAvatarFileInfo(identity);
+          if (fileInfo != null) {
+            FileItem file = null;
+            if (dimension[0] != 0 && dimension[1] != 0) {
+              file = imageThumbnailService.getOrCreateThumbnail(FileThumbnailPlugin.FILE_TYPE,
+                                                                Long.toString(fileInfo.getId()),
+                                                                fileInfo.getUpdater(),
+                                                                dimension[0],
+                                                                dimension[1]);
+            }
+            if (file == null) {
+              // the original size is asked, or there is no small picture
+              file = identityManager.getAvatarFile(identity);
+            }
+            avatarContent = file == null ? null : file.getAsByte();
           }
           if (avatarContent != null) {
             builder = Response.ok(avatarContent, "image/png");

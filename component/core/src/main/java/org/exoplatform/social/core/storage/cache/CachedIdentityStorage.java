@@ -24,7 +24,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.commons.lang3.StringUtils;
+
 import org.exoplatform.commons.cache.future.FutureExoCache;
+import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.file.services.FileService;
 import org.exoplatform.commons.file.services.FileStorageException;
@@ -377,6 +380,20 @@ public class CachedIdentityStorage implements IdentityStorage {
       LOG.error("Error reading file with id " + avatarId, e);
       return null;
     }
+  }
+
+  /**
+   * Answers from the cached id of the avatar file, whose content isn't read.
+   */
+  @Override
+  public FileInfo getAvatarFileInfo(Identity identity) {
+    Long avatarId = profileAvatarCache.get(() -> {
+      FileInfo avatarFileInfo = storage.getAvatarFileInfo(identity);
+      return avatarFileInfo == null ? null : avatarFileInfo.getId();
+    }, new IdentityKey(identity.getId()));
+    FileInfo fileInfo = avatarId == null ? null : fileService.getFileInfo(avatarId);
+    // no description where getFile gives no file: none without a checksum
+    return fileInfo == null || StringUtils.isEmpty(fileInfo.getChecksum()) ? null : fileInfo;
   }
 
   @Override

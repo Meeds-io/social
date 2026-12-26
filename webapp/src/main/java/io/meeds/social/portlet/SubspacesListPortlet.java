@@ -375,16 +375,16 @@ public class SubspacesListPortlet extends GenericDispatchedViewPortlet {
       }
       IdentityManager identityManager = CommonsUtils.getService(IdentityManager.class);
       Identity spaceIdentity = identityManager.getOrCreateIdentity(SpaceIdentityProvider.NAME, subspace.getPrettyName());
-      FileItem avatarFile = spaceIdentity == null ? null : identityManager.getAvatarFile(spaceIdentity);
-      if (avatarFile == null) {
+      // the description only: the original is read when no small picture can be sent
+      FileInfo fileInfo = spaceIdentity == null ? null : identityManager.getAvatarFileInfo(spaceIdentity);
+      FileItem picture = fileInfo == null ? null : getThumbnailOrOriginal(identityManager, spaceIdentity, fileInfo);
+      if (picture == null) {
         sendError(response, STATUS_NOT_FOUND, null);
         return;
       }
-      FileInfo fileInfo = avatarFile.getFileInfo();
-      response.setContentType(StringUtils.defaultIfBlank(fileInfo == null ? null : fileInfo.getMimetype(),
-                                                         DEFAULT_AVATAR_MIME_TYPE));
+      response.setContentType(StringUtils.defaultIfBlank(fileInfo.getMimetype(), DEFAULT_AVATAR_MIME_TYPE));
       response.setProperty("Cache-Control", AVATAR_CACHE_CONTROL);
-      response.getPortletOutputStream().write(getThumbnailOrOriginal(avatarFile));
+      response.getPortletOutputStream().write(picture.getAsByte());
     } catch (ObjectNotFoundException e) {
       LOG.debug("Parent space {} not found while serving a subspace avatar", parentSpace.getSpaceId(), e);
       sendError(response, STATUS_NOT_FOUND, PARENT_SPACE_NOT_FOUND_MESSAGE);
@@ -396,15 +396,14 @@ public class SubspacesListPortlet extends GenericDispatchedViewPortlet {
 
   /**
    * The {@value #AVATAR_THUMBNAIL_SIZE}px thumbnail of an avatar, as the space
-   * avatar REST endpoint serves by default; the original bytes when the file
-   * carries no id or the thumbnail cannot be produced (same fall-back as the
-   * endpoint), so an uploaded logo is not streamed whole for a 37px avatar.
+   * avatar REST endpoint serves by default, so an uploaded logo is not streamed
+   * whole for a 37px avatar. The original is read and answered only when the
+   * thumbnail cannot be produced (same fall-back as the endpoint).
+   *
+   * @return the picture to send, null when the original is needed and there is
+   *         none
    */
-  private byte[] getThumbnailOrOriginal(FileItem avatarFile) {
-    FileInfo fileInfo = avatarFile.getFileInfo();
-    if (fileInfo == null) {
-      return avatarFile.getAsByte();
-    }
+  private FileItem getThumbnailOrOriginal(IdentityManager identityManager, Identity spaceIdentity, FileInfo fileInfo) {
     try {
       FileItem thumbnail = CommonsUtils.getService(ImageThumbnailService.class)
                                        .getOrCreateThumbnail(FileThumbnailPlugin.FILE_TYPE,
@@ -412,11 +411,13 @@ public class SubspacesListPortlet extends GenericDispatchedViewPortlet {
                                                              fileInfo.getUpdater(),
                                                              AVATAR_THUMBNAIL_SIZE,
                                                              AVATAR_THUMBNAIL_SIZE);
-      return thumbnail == null ? avatarFile.getAsByte() : thumbnail.getAsByte();
+      if (thumbnail != null) {
+        return thumbnail;
+      }
     } catch (Exception e) {
       LOG.warn("Error while resizing avatar file {}, original image will be returned", fileInfo.getId(), e);
-      return avatarFile.getAsByte();
     }
+    return identityManager.getAvatarFile(spaceIdentity);
   }
 
   /**

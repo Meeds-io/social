@@ -77,6 +77,9 @@ import ch.qos.logback.core.read.ListAppender;
 import org.mortbay.cometd.continuation.EXoContinuationBayeux;
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.ObjectAlreadyExistsException;
+import org.exoplatform.commons.file.model.FileItem;
+import org.exoplatform.commons.file.services.FileService;
+import org.exoplatform.commons.file.services.FileStorageException;
 import org.exoplatform.commons.utils.IOUtil;
 import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.container.component.ComponentRequestLifecycle;
@@ -94,6 +97,7 @@ import org.exoplatform.services.organization.UserStatus;
 import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.services.rest.impl.ContainerResponse;
 import org.exoplatform.services.rest.impl.MultivaluedMapImpl;
+import org.exoplatform.services.thumbnail.ImageResizeService;
 import org.exoplatform.services.thumbnail.ImageThumbnailService;
 import org.exoplatform.services.user.UserStateService;
 import org.exoplatform.social.core.identity.model.Identity;
@@ -126,6 +130,7 @@ import org.exoplatform.social.core.identity.ProfileFilterListAccess;
 import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
+import org.exoplatform.social.core.storage.cache.SocialStorageCacheService;
 import org.exoplatform.social.rest.api.ErrorResource;
 import org.exoplatform.social.rest.entity.CollectionEntity;
 import org.exoplatform.social.rest.entity.DataEntity;
@@ -178,6 +183,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import static org.junit.Assert.assertNotEquals;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -807,6 +813,164 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       ContainerResponse response = service("GET", avatarUrl + "&size=" + size, "", null, null);
       assertNotNull(response);
       assertEquals(size, 400, response.getStatus());
+    }
+  }
+
+  public void testGetUserAvatarReadsTheOriginalOnlyWhenItIsSent() throws Exception {
+    String user = "john";
+
+    uploadUserAvatar(user, "user.png");
+
+    startSessionAs("mary");
+
+    Identity identity = identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, user);
+    String avatarUrl = identity.getProfile().getAvatarUrl().replace("/portal/rest", "");
+    long originalId = identityManager.getAvatarFileInfo(identity).getId();
+
+    // creates the small picture, whose creation reads the original
+    ContainerResponse response = service("GET", avatarUrl + "&size=35x35", "", null, null);
+    assertEquals(200, response.getStatus());
+    byte[] smallPicture = (byte[]) response.getEntity();
+
+    FileService fileService = getContainer().getComponentInstanceOfType(FileService.class);
+    FileService readingFileService = mock(FileService.class, delegatesTo(fileService));
+    Object[] fileReaders = { getContainer().getComponentInstanceOfType(IdentityStorage.class),
+        getContainer().getComponentInstanceOfType(RDBMSIdentityStorageImpl.class), imageThumbnailService };
+    for (Object fileReader : fileReaders) {
+      ReflectionTestUtils.setField(fileReader, "fileService", readingFileService);
+    }
+    try {
+      // neither the profile nor the id of the avatar file are cached anymore
+      SocialStorageCacheService cacheService = getContainer().getComponentInstanceOfType(SocialStorageCacheService.class);
+      cacheService.getProfileCache().clearCache();
+      cacheService.getProfileAvatarCache().clearCache();
+
+      response = service("GET", avatarUrl + "&size=35x35", "", null, null);
+      assertEquals(200, response.getStatus());
+      assertTrue(Arrays.equals(smallPicture, (byte[]) response.getEntity()));
+      verify(readingFileService, never()).getFile(originalId);
+
+      response = service("GET", avatarUrl + "&size=0x0", "", null, null);
+      assertEquals(200, response.getStatus());
+      assertEquals(512, ImageIO.read(new ByteArrayInputStream((byte[]) response.getEntity())).getWidth());
+      verify(readingFileService, times(1)).getFile(originalId);
+    } finally {
+      for (Object fileReader : fileReaders) {
+        ReflectionTestUtils.setField(fileReader, "fileService", fileService);
+      }
+    }
+  }
+
+  public void testGetUserAvatarWithoutItsFile() throws Exception {
+    String user = "john";
+
+    uploadUserAvatar(user, "user.png");
+
+    startSessionAs("mary");
+
+    Identity identity = identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, user);
+    String avatarUrl = identity.getProfile().getAvatarUrl().replace("/portal/rest", "");
+    long originalId = identityManager.getAvatarFileInfo(identity).getId();
+
+    getContainer().getComponentInstanceOfType(FileService.class).deleteFile(originalId);
+    restartTransaction();
+    assertNull(identityManager.getAvatarFileInfo(identity));
+
+    byte[] defaultAvatar = "default avatar".getBytes(StandardCharsets.UTF_8);
+    byte[] loadedDefaultAvatar = setDefaultUserAvatar(defaultAvatar);
+    try {
+      ContainerResponse response = service("GET", avatarUrl + "&size=35x35", "", null, null);
+      assertNotNull(response);
+      assertEquals(200, response.getStatus());
+      // nothing to read: the default avatar is answered
+      assertTrue(Arrays.equals(defaultAvatar, ((InputStream) response.getEntity()).readAllBytes()));
+    } finally {
+      setDefaultUserAvatar(loadedDefaultAvatar);
+    }
+  }
+
+  public void testGetUserAvatarWhoseContentIsLost() throws Exception {
+    String user = "john";
+
+    uploadUserAvatar(user, "user.png");
+
+    startSessionAs("mary");
+
+    Identity identity = identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, user);
+    String avatarUrl = identity.getProfile().getAvatarUrl().replace("/portal/rest", "");
+    long originalId = identityManager.getAvatarFileInfo(identity).getId();
+    byte[] defaultAvatar = "default avatar".getBytes(StandardCharsets.UTF_8);
+
+    FileService fileService = getContainer().getComponentInstanceOfType(FileService.class);
+    FileService losingFileService = mock(FileService.class, delegatesTo(fileService));
+    Object[] fileReaders = { getContainer().getComponentInstanceOfType(IdentityStorage.class),
+        getContainer().getComponentInstanceOfType(RDBMSIdentityStorageImpl.class), imageThumbnailService };
+    for (Object fileReader : fileReaders) {
+      ReflectionTestUtils.setField(fileReader, "fileService", losingFileService);
+    }
+    byte[] loadedDefaultAvatar = setDefaultUserAvatar(defaultAvatar);
+    try {
+      // a store which fails to read a lost content, as the database one does,
+      // then one which gives the file without it, as the file system one does
+      for (boolean failing : new boolean[] { true, false }) {
+        if (failing) {
+          doThrow(new FileStorageException("Lost content")).when(losingFileService).getFile(originalId);
+        } else {
+          doReturn(new FileItem(fileService.getFileInfo(originalId), null)).when(losingFileService).getFile(originalId);
+        }
+        SocialStorageCacheService cacheService = getContainer().getComponentInstanceOfType(SocialStorageCacheService.class);
+        cacheService.getProfileCache().clearCache();
+        cacheService.getProfileAvatarCache().clearCache();
+        // with empty caches, then with the ones the first answer filled
+        for (int i = 0; i < 2; i++) {
+          ContainerResponse response = service("GET", avatarUrl + "&size=0x0", "", null, null);
+          assertNotNull(response);
+          assertEquals(200, response.getStatus());
+          assertTrue(Arrays.equals(defaultAvatar, ((InputStream) response.getEntity()).readAllBytes()));
+        }
+      }
+    } finally {
+      for (Object fileReader : fileReaders) {
+        ReflectionTestUtils.setField(fileReader, "fileService", fileService);
+      }
+      setDefaultUserAvatar(loadedDefaultAvatar);
+    }
+  }
+
+  /**
+   * The default picture isn't part of the test resources: the service under test
+   * is given known bytes to send as its default one.
+   *
+   * @return the bytes the service held before
+   */
+  private byte[] setDefaultUserAvatar(byte[] content) {
+    byte[] previous = (byte[]) ReflectionTestUtils.getField(userRest, "defaultUserAvatar");
+    ReflectionTestUtils.setField(userRest, "defaultUserAvatar", content);
+    return previous;
+  }
+
+  public void testGetUserAvatarWhenNoSmallPictureCanBeMade() throws Exception {
+    String user = "john";
+
+    uploadUserAvatar(user, "user.png");
+
+    startSessionAs("mary");
+
+    Identity identity = identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, user);
+    String avatarUrl = identity.getProfile().getAvatarUrl().replace("/portal/rest", "");
+
+    ImageResizeService failingResizeService = mock(ImageResizeService.class);
+    when(failingResizeService.scaleImage(any(), anyInt(), anyInt(), anyBoolean(), anyBoolean()))
+                                                                                                .thenThrow(new IllegalStateException("Resize failure"));
+    Object resizeService = ReflectionTestUtils.getField(imageThumbnailService, "imageResizeService");
+    ReflectionTestUtils.setField(imageThumbnailService, "imageResizeService", failingResizeService);
+    try {
+      ContainerResponse response = service("GET", avatarUrl + "&size=192x192", "", null, null);
+      assertNotNull(response);
+      assertEquals(200, response.getStatus());
+      assertEquals(512, ImageIO.read((InputStream) response.getEntity()).getWidth());
+    } finally {
+      ReflectionTestUtils.setField(imageThumbnailService, "imageResizeService", resizeService);
     }
   }
 
