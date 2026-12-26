@@ -314,6 +314,14 @@ public class ActivityManagerImpl implements ActivityManager {
     return activityStorage.getActivity(activityId);
   }
 
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public Set<String> getMentionedUsernames(String activityId) {
+    return activityStorage.getMentionedUsernames(activityId);
+  }
+
   @Override
   public String getActivityTitle(ExoSocialActivity activity) {
     if (activity == null) {

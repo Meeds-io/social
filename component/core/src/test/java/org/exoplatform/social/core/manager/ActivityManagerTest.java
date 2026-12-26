@@ -94,6 +94,7 @@ import org.exoplatform.social.core.storage.cache.CachedActivityStorage;
 import org.exoplatform.social.core.storage.cache.CachedIdentityStorage;
 import org.exoplatform.social.core.storage.cache.SocialStorageCacheService;
 import org.exoplatform.social.core.test.AbstractCoreTest;
+import org.exoplatform.social.core.utils.MentionUtils;
 import org.exoplatform.social.metadata.favorite.FavoriteService;
 import org.exoplatform.social.metadata.favorite.model.Favorite;
 
@@ -146,6 +147,8 @@ public class ActivityManagerTest extends AbstractCoreTest {
     super.setUp();
 
     identityManager = getContainer().getComponentInstanceOfType(IdentityManager.class);
+    // MentionUtils keeps the first container's manager, and the suite boots several
+    FieldUtils.writeStaticField(MentionUtils.class, "identityManager", identityManager, true);
     activityManager = getContainer().getComponentInstanceOfType(ActivityManager.class);
     relationshipManager = getContainer().getComponentInstanceOfType(RelationshipManager.class);
     activityStorage = getContainer().getComponentInstanceOfType(ActivityStorage.class);
@@ -4319,6 +4322,92 @@ public class ActivityManagerTest extends AbstractCoreTest {
     } finally {
       identityManager.processEnabledIdentity("demo", true);
     }
+  }
+
+  /**
+   * The usernames of a post are its own, those of a comment too, without the
+   * roles, while the people a post mentions count those of its comments
+   */
+  public void testMentionedUsernamesLeaveOutTheOnesOfTheComments() {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello @demo and @member:12");
+    ExoSocialActivity comment = saveComment(activity, null, "see @mary");
+    assertMentions("The post counts its comment", activity.getId(), "hello @demo and @member:12", demoIdentity, maryIdentity);
+
+    assertEquals(Set.of("demo"), activityManager.getMentionedUsernames(activity.getId()));
+    assertEquals(Set.of("mary"), activityManager.getMentionedUsernames(comment.getId()));
+    assertEquals("A comment is found by its number alone too",
+                 Set.of("mary"),
+                 activityManager.getMentionedUsernames(comment.getId().replace("comment", "")));
+  }
+
+  /**
+   * The text tells the mentions of a post whose mentioned people were lost
+   */
+  public void testMentionedUsernamesOfAPostWhoseMentionsWereLost() {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello @demo");
+    ActivityDAO activityDAO = getService(ActivityDAO.class);
+    ActivityEntity entity = activityDAO.find(Long.parseLong(activity.getId()));
+    entity.setMentionerIds(new HashSet<>());
+    activityDAO.update(entity);
+    restartTransaction();
+    getService(SocialStorageCacheService.class).getActivityCache().clearCache();
+    assertMentions("The mentions are lost", activity.getId(), "hello @demo");
+
+    assertEquals(Set.of("demo"), activityManager.getMentionedUsernames(activity.getId()));
+  }
+
+  /**
+   * A link to a profile isn't a mention, though it's read as one; an edit is
+   * seen at once
+   */
+  public void testMentionedUsernamesLeaveOutTheLinks() {
+    String maryLink = createMentioningActivity(johnIdentity, "@mary").getTitle();
+    assertTrue("The fixture is a link", maryLink.startsWith("<a "));
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello " + maryLink);
+    assertEquals(Set.of(), activityManager.getMentionedUsernames(activity.getId()));
+
+    activity.setTitle("hello @demo");
+    activityManager.updateActivity(activity);
+
+    assertEquals(Set.of("demo"), activityManager.getMentionedUsernames(activity.getId()));
+  }
+
+  /**
+   * The template params that can hold mentions count, the others don't
+   */
+  public void testMentionedUsernamesOfTheTemplateParams() {
+    ExoSocialActivity activity = new ExoSocialActivityImpl();
+    activity.setTitle("a link");
+    activity.setUserId(johnIdentity.getId());
+    activity.setTemplateParams(new HashMap<>(Map.of(BaseActivityProcessorPlugin.TEMPLATE_PARAM_TO_PROCESS,
+                                                    "message",
+                                                    "message",
+                                                    "look @demo",
+                                                    "other",
+                                                    "look @mary")));
+    activityManager.saveActivityNoReturn(johnIdentity, activity);
+
+    assertEquals(Set.of("demo"), activityManager.getMentionedUsernames(activity.getId()));
+  }
+
+  /**
+   * A name that is nobody's, or a disabled user's, mentions nobody
+   */
+  public void testMentionedUsernamesLeaveOutTheNamesOfNobody() {
+    ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello @demo @mary @nobodyhere");
+    identityManager.processEnabledIdentity("mary", false);
+    try {
+      restartTransaction();
+      assertEquals(Set.of("demo"), activityManager.getMentionedUsernames(activity.getId()));
+    } finally {
+      identityManager.processEnabledIdentity("mary", true);
+    }
+  }
+
+  public void testMentionedUsernamesOfNoActivity() {
+    assertEquals(Set.of(), activityManager.getMentionedUsernames(null));
+    assertEquals(Set.of(), activityManager.getMentionedUsernames(""));
+    assertEquals(Set.of(), activityManager.getMentionedUsernames("999999999"));
   }
 
   private ExoSocialActivity saveComment(ExoSocialActivity activity, String parentCommentId, String title) {
