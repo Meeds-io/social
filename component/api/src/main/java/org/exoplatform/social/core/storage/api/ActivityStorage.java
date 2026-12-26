@@ -1190,6 +1190,22 @@ public interface ActivityStorage {
   }
 
   /**
+   * Gives the users the stored text of an activity or a comment mentions by
+   * their name: its title and its template params to process, not its body,
+   * which mentions nobody. As for a text to save, only the names of enabled
+   * users are mentions, and neither is a role nor a link to a profile. The
+   * users the comments of an activity mention aren't its own.
+   *
+   * @param activityId {@link ExoSocialActivity} numeric technical identifier, of
+   *          an activity or a comment, whose "comment" prefix is optional
+   * @return the usernames as they are written, empty when there is none or when
+   *         the activity doesn't exist
+   */
+  default Set<String> getMentionedUsernames(String activityId) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
    * Pins a specific activity to space stream.
    *
    * @param activityId Activity Identifier to pin
