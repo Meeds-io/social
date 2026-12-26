@@ -147,6 +147,8 @@ public class ActivityManagerTest extends AbstractCoreTest {
     super.setUp();
 
     identityManager = getContainer().getComponentInstanceOfType(IdentityManager.class);
+    // MentionUtils keeps the first container's manager, and the suite boots several
+    FieldUtils.writeStaticField(MentionUtils.class, "identityManager", identityManager, true);
     activityManager = getContainer().getComponentInstanceOfType(ActivityManager.class);
     relationshipManager = getContainer().getComponentInstanceOfType(RelationshipManager.class);
     activityStorage = getContainer().getComponentInstanceOfType(ActivityStorage.class);
@@ -4391,9 +4393,7 @@ public class ActivityManagerTest extends AbstractCoreTest {
   /**
    * A name that is nobody's, or a disabled user's, mentions nobody
    */
-  public void testMentionedUsernamesLeaveOutTheNamesOfNobody() throws IllegalAccessException {
-    // MentionUtils keeps the first container's manager, and the suite boots several
-    FieldUtils.writeStaticField(MentionUtils.class, "identityManager", identityManager, true);
+  public void testMentionedUsernamesLeaveOutTheNamesOfNobody() {
     ExoSocialActivity activity = createMentioningActivity(johnIdentity, "hello @demo @mary @nobodyhere");
     identityManager.processEnabledIdentity("mary", false);
     try {
