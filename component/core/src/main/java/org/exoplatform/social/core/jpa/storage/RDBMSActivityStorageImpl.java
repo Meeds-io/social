@@ -213,25 +213,39 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
     //
     List<String> commentPosterIds = new ArrayList<>();
     List<String> replyToIds = new ArrayList<>();
-    fillCommentsIdsAndPosters(activityEntity, commentPosterIds, replyToIds, false);
+    int directCommentsCount = fillCommentsIdsAndPosters(activityEntity, commentPosterIds, replyToIds);
     activity.setCommentedIds(commentPosterIds.toArray(new String[commentPosterIds.size()]));
     activity.setReplyToId(replyToIds.toArray(new String[replyToIds.size()]));
+    if (!activityEntity.isComment()) {
+      // Numbers are kept with posts only: a comment's are counted at each read
+      activity.setDirectCommentsCount(directCommentsCount);
+    }
     activity.setMentionedIds(activityEntity.getMentionerIds().toArray(new String[activityEntity.getMentionerIds().size()]));
 
     return activity;
   }
 
-  private void fillCommentsIdsAndPosters(ActivityEntity activity,
-                                         List<String> commentPosterIds,
-                                         List<String> replyToIds,
-                                         boolean isSubComment) {
-
-    activityDAO.findCommentsAndSubCommentsPosters(activity.getId()).forEach((commentId, posterId) -> {
+  /**
+   * Fills the identifiers of the comments and replies of an activity and of
+   * their authors
+   *
+   * @return the number of comments of the activity itself, replies excluded
+   */
+  private int fillCommentsIdsAndPosters(ActivityEntity activity,
+                                        List<String> commentPosterIds,
+                                        List<String> replyToIds) {
+    int directCommentsCount = 0;
+    for (Tuple comment : activityDAO.findCommentAndSubCommentKeys(activity.getId())) {
+      String posterId = comment.get(1, String.class);
       if (!commentPosterIds.contains(posterId)) {
         commentPosterIds.add(posterId);
       }
-      replyToIds.add(getExoCommentID(commentId));
-    });
+      replyToIds.add(getExoCommentID(comment.get(0, Long.class)));
+      if (Objects.equals(comment.get(2, Long.class), activity.getId())) {
+        directCommentsCount++;
+      }
+    }
+    return directCommentsCount;
   }
 
   private ExoSocialActivity convertActivityEntityToActivity(ActivityEntity activityEntity) {
@@ -1619,12 +1633,12 @@ public class RDBMSActivityStorageImpl implements ActivityStorage {
 
   @Override
   public int getNumberOfComments(ExoSocialActivity existingActivity) {
-    return (int) activityDAO.getNumberOfComments(Long.valueOf(existingActivity.getId()));
+    return (int) activityDAO.getNumberOfComments(getCommentID(existingActivity.getId()));
   }
 
   @Override
   public int getNumberOfAllComments(String activityId) {
-    return activityDAO.getNumberOfAllComments(Long.parseLong(activityId));
+    return activityDAO.getNumberOfAllComments(getCommentID(activityId));
   }
 
   @Override

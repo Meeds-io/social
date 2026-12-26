@@ -614,7 +614,7 @@ public class ActivityStorageTest extends AbstractCoreTest {
     String comment1TechnicalId = comment1.getId().replace("comment", "");
     assertEquals(2, activityStorage.getNumberOfAllComments(comment1TechnicalId));
     assertEquals(2,
-                 getService(ActivityDAO.class).findCommentsAndSubCommentsPosters(Long.valueOf(comment1TechnicalId)).size());
+                 getService(ActivityDAO.class).findCommentAndSubCommentKeys(Long.valueOf(comment1TechnicalId)).size());
 
     got = activityStorage.getActivity(emptyActivity.getId());
     assertEquals(0, got.getReplyToId().length);

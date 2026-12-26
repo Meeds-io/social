@@ -23,6 +23,7 @@ import static org.exoplatform.social.core.storage.ActivityStorageException.Type.
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,6 +32,8 @@ import java.util.SortedSet;
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.cache.future.FutureExoCache;
+import org.exoplatform.commons.persistence.impl.EntityManagerService;
+import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
@@ -54,6 +57,9 @@ import org.exoplatform.social.core.storage.cache.selector.ActivityAttachmentCach
 import org.exoplatform.social.core.storage.cache.selector.ActivityMetadataCacheSelector;
 import org.exoplatform.social.core.storage.cache.selector.ActivityOwnerCacheSelector;
 import org.exoplatform.social.core.storage.cache.selector.ActivityStreamOwnerCacheSelector;
+
+import io.meeds.common.TransactionCallbacks;
+import jakarta.persistence.EntityManager;
 
 public class CachedActivityStorage implements ActivityStorage {
 
@@ -126,7 +132,7 @@ public class CachedActivityStorage implements ActivityStorage {
    */
   public void clearActivityCached(String activityId) {
     ActivityKey key = new ActivityKey(activityId);
-    exoActivityCache.remove(key);
+    evictActivity(key);
   }
 
   /**
@@ -160,7 +166,9 @@ public class CachedActivityStorage implements ActivityStorage {
         continue;
       }
       ActivityKey k = new ActivityKey(a.getId());
-      if (exoActivityCache.get(k) == null) {
+      // Comments only: a post is kept by a load of it alone, as a write made
+      // since the list read it is not in what the list holds
+      if (a.isComment() && exoActivityCache.get(k) == null) {
         exoActivityCache.putLocal(k, new ActivityData(a));
       }
       ids.add(a.getId());
@@ -199,8 +207,12 @@ public class CachedActivityStorage implements ActivityStorage {
                                               new ServiceContext<ActivityData>() {
                                                 public ActivityData execute() {
                                                   try {
+                                                    boolean inTransaction = isInTransaction();
                                                     ExoSocialActivity got = storage.getActivity(activityId);
                                                     if (got != null) {
+                                                      if (inTransaction) {
+                                                        got.setDirectCommentsCount(null);
+                                                      }
                                                       return new ActivityData(got);
                                                     } else {
                                                       return ActivityData.NULL;
@@ -258,14 +270,23 @@ public class CachedActivityStorage implements ActivityStorage {
    */
   public void saveComment(final ExoSocialActivity activity, final ExoSocialActivity comment) throws ActivityStorageException {
 
+    // An update can move a comment: what it was under before
+    ExoSocialActivity previousComment = comment.getId() == null ? null : getActivity(comment.getId());
+
     //
     storage.saveComment(activity, comment);
 
     //
-    exoActivityCache.remove(new ActivityKey(comment.getId()));
-    exoActivityCache.put(new ActivityKey(comment.getId()), new ActivityData(getActivity(comment.getId())));
-    ActivityKey activityKey = new ActivityKey(activity.getId());
-    exoActivityCache.remove(activityKey);
+    evictActivity(new ActivityKey(comment.getId()));
+    ExoSocialActivity savedComment = getActivity(comment.getId());
+    exoActivityCache.put(new ActivityKey(comment.getId()), new ActivityData(savedComment));
+    Set<ActivityKey> changed = new LinkedHashSet<>();
+    changed.add(new ActivityKey(activity.getId()));
+    // The post it is under may not be the given one, when it replies to a comment
+    // of another post
+    addPostKey(changed, previousComment);
+    addPostKey(changed, savedComment);
+    changed.forEach(this::evictActivity);
   }
 
   /**
@@ -278,7 +299,7 @@ public class CachedActivityStorage implements ActivityStorage {
 
     //
     ActivityKey key = new ActivityKey(a.getId());
-    exoActivityCache.remove(key);
+    evictActivity(key);
 
     //
     return getActivity(a.getId());
@@ -289,7 +310,7 @@ public class CachedActivityStorage implements ActivityStorage {
   public ExoSocialActivity hideActivity(String activityId) {
     ExoSocialActivity a = storage.hideActivity(activityId);
     ActivityKey key = new ActivityKey(a.getId());
-    exoActivityCache.remove(key);
+    evictActivity(key);
     return a;
   }
 
@@ -298,7 +319,7 @@ public class CachedActivityStorage implements ActivityStorage {
     ExoSocialActivity a = storage.publishScheduledActivity(activityId);
     if (a != null) {
       ActivityKey key = new ActivityKey(a.getId());
-      exoActivityCache.remove(key);
+      evictActivity(key);
     }
     return a;
   }
@@ -312,7 +333,7 @@ public class CachedActivityStorage implements ActivityStorage {
   public ExoSocialActivity pinActivity(String activityId, String userIdentityId) {
     ExoSocialActivity a = storage.pinActivity(activityId, userIdentityId);
     ActivityKey key = new ActivityKey(a.getId());
-    exoActivityCache.remove(key);
+    evictActivity(key);
     return a;
   }
 
@@ -320,7 +341,7 @@ public class CachedActivityStorage implements ActivityStorage {
   public ExoSocialActivity unpinActivity(String activityId) {
     ExoSocialActivity a = storage.unpinActivity(activityId);
     ActivityKey key = new ActivityKey(a.getId());
-    exoActivityCache.remove(key);
+    evictActivity(key);
     return a;
   }
 
@@ -341,7 +362,7 @@ public class CachedActivityStorage implements ActivityStorage {
     } else {
       storage.deleteActivity(activityId);
       ActivityKey key = new ActivityKey(activityId);
-      exoActivityCache.remove(key);
+      evictActivity(key);
     }
   }
 
@@ -350,12 +371,18 @@ public class CachedActivityStorage implements ActivityStorage {
    */
   public void deleteComment(final String activityId, final String commentId) throws ActivityStorageException {
 
+    // Read before the deletion: what it is under, not necessarily the given one
+    ExoSocialActivity comment = getActivity(commentId);
+
     //
     storage.deleteComment(activityId, commentId);
 
     //
-    exoActivityCache.remove(new ActivityKey(activityId));
-    exoActivityCache.remove(new ActivityKey(commentId));
+    Set<ActivityKey> changed = new LinkedHashSet<>();
+    changed.add(new ActivityKey(activityId));
+    changed.add(new ActivityKey(commentId));
+    addPostKey(changed, comment);
+    changed.forEach(this::evictActivity);
   }
 
   /**
@@ -609,12 +636,63 @@ public class CachedActivityStorage implements ActivityStorage {
    * {@inheritDoc}
    */
   public int getNumberOfComments(final ExoSocialActivity existingActivity) {
-    return storage.getNumberOfComments(existingActivity);
+    ActivityData cachedActivity = getCachedActivityData(existingActivity.getId());
+    Integer count = cachedActivity == null ? null : cachedActivity.getDirectCommentsCount();
+    return count == null ? storage.getNumberOfComments(existingActivity) : count;
   }
 
   @Override
   public int getNumberOfAllComments(String activityId) {
-    return storage.getNumberOfAllComments(activityId);
+    ActivityData cachedActivity = getCachedActivityData(activityId);
+    Integer count = cachedActivity == null ? null : cachedActivity.getAllCommentsCount();
+    return count == null ? storage.getNumberOfAllComments(activityId) : count;
+  }
+
+  /**
+   * Looks the activity up in the cache without loading it: activity processors
+   * count the comments of the activity being loaded, and the cache refuses to
+   * load it again from there
+   */
+  private ActivityData getCachedActivityData(String activityId) {
+    return StringUtils.isBlank(activityId) ? null : exoActivityCache.get(new ActivityKey(activityId));
+  }
+
+  /**
+   * Adds the post a comment is under, whose numbers of comments a write on the
+   * comment changes
+   */
+  private void addPostKey(Set<ActivityKey> keys, ExoSocialActivity comment) {
+    if (comment != null && StringUtils.isNotBlank(comment.getParentId())) {
+      keys.add(new ActivityKey(comment.getParentId()));
+    }
+  }
+
+  /**
+   * Evicts an entry now, and again once the caller's transaction completes: a
+   * load made before its commit reads what was there before
+   */
+  private void evictActivity(ActivityKey key) {
+    forgetAndRemove(key);
+    TransactionCallbacks.afterCompletion(() -> forgetAndRemove(key));
+  }
+
+  /**
+   * Forgets a load in progress before removing the entry: in the other order,
+   * that load could still keep what it read before the write
+   */
+  private void forgetAndRemove(ActivityKey key) {
+    activityCache.removeFuture(key);
+    exoActivityCache.remove(key);
+  }
+
+  /**
+   * @return true when a JPA transaction is active on the thread: what is read
+   *         then may be what the database showed when that transaction started
+   */
+  private boolean isInTransaction() {
+    EntityManagerService entityManagerService = ExoContainerContext.getService(EntityManagerService.class);
+    EntityManager entityManager = entityManagerService == null ? null : entityManagerService.getEntityManager();
+    return entityManager != null && entityManager.getTransaction().isActive();
   }
 
   /**
@@ -665,9 +743,9 @@ public class CachedActivityStorage implements ActivityStorage {
     storage.updateActivity(existingActivity);
 
     //
-    exoActivityCache.remove(new ActivityKey(existingActivity.getId()));
+    evictActivity(new ActivityKey(existingActivity.getId()));
     if (existingActivity.getParentId() != null) {
-      exoActivityCache.remove(new ActivityKey(existingActivity.getParentId()));
+      evictActivity(new ActivityKey(existingActivity.getParentId()));
     }
   }
 
@@ -991,9 +1069,12 @@ public class CachedActivityStorage implements ActivityStorage {
     if (activitiesGotFromStore != null && !activitiesGotFromStore.isEmpty()) {
       for (ExoSocialActivity exoSocialActivity : activitiesGotFromStore) {
         ActivityKey key = new ActivityKey(exoSocialActivity.getId());
-        // Update local cache by found value, unless cached since the storage read
+        // Update local cache by found value, unless cached since the storage read,
+        // without its number of comments: unlike a load of one post, this read is
+        // not forgotten when a comment is written meanwhile
         ActivityData activityData = exoActivityCache.get(key);
         if (activityData == null) {
+          exoSocialActivity.setDirectCommentsCount(null);
           activityData = new ActivityData(exoSocialActivity);
           activityCache.putOnly(key, activityData);
         }
@@ -1026,7 +1107,7 @@ public class CachedActivityStorage implements ActivityStorage {
     activityShareAction = storage.createShareActivityAction(activityShareAction);
 
     ActivityKey key = new ActivityKey(String.valueOf(activityShareAction.getActivityId()));
-    exoActivityCache.remove(key);
+    evictActivity(key);
 
     return activityShareAction;
   }

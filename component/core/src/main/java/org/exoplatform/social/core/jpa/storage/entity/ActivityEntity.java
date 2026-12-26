@@ -86,15 +86,16 @@ import lombok.Setter;
         @NamedQuery(name = "SocActivity.findCommentsOfActivities", query = "SELECT a FROM SocActivity a "
             + " WHERE a.parent.id IN (:ids) "
             + " ORDER BY a.posted ASC"),
-        // Both conditions are on the row of the parent, for the comments to be read through the index of PARENT_ID
-        @NamedQuery(name = "SocActivity.findCommentsAndSubCommentsPosters", query = "SELECT a.id, a.posterId FROM SocActivity a "
-            + " JOIN a.parent p WHERE p.id = :activityId OR p.parent.id = :activityId ORDER BY a.posted ASC, a.id ASC"),
         @NamedQuery(name = "SocActivity.findSubCommentKeysOfComment", query = "SELECT a.parent.id, a.id, a.posterId FROM SocActivity a "
             + " WHERE a.parent.id = :commentId "
             + " ORDER BY a.posted ASC, a.id ASC"),
         @NamedQuery(name = "SocActivity.findSubCommentKeysOfComments", query = "SELECT a.parent.id, a.id, a.posterId FROM SocActivity a "
             + " WHERE a.parent.id IN (:ids) "
             + " ORDER BY a.posted ASC, a.id ASC"),
+        // Both conditions are on the row of the parent, for the comments to be read through the index of PARENT_ID
+        @NamedQuery(name = "SocActivity.findCommentAndSubCommentKeysOfActivity",
+            query = "SELECT a.id, a.posterId, p.id FROM SocActivity a "
+                + " JOIN a.parent p WHERE p.id = :activityId OR p.parent.id = :activityId ORDER BY a.posted ASC, a.id ASC"),
         @NamedQuery(name = "SocActivity.numberCommentsOfActivity", query = "SELECT count(distinct a.id) FROM SocActivity a WHERE a.parent.id = :activityId"),
         @NamedQuery(name = "SocActivity.numberCommentsAndSubCommentsOfActivity", query = "SELECT count(distinct a.id) FROM SocActivity a "
             + " JOIN a.parent p WHERE p.id = :activityId OR p.parent.id = :activityId"),
