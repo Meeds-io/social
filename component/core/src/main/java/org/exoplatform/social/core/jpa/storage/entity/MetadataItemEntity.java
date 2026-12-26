@@ -54,16 +54,31 @@ import jakarta.persistence.Table;
         + " mi.metadata.type <> :metadataType"
         + " ORDER BY mi.createdDate DESC, mi.id DESC"
 )
-// Properties and metadata are fetched by the query itself: the eager properties
-// collection would otherwise cost one more statement per returned item
+// The metadata and the properties of both are fetched by the query itself: the
+// eager properties would otherwise cost one more statement per returned item,
+// and one for the metadata
 @NamedQuery(
     name = "SocMetadataItemEntity.getMetadataItemsByMetadataAndObjects",
     query = "SELECT mi FROM SocMetadataItemEntity mi"
-        + " JOIN FETCH mi.metadata"
+        + " JOIN FETCH mi.metadata m"
+        + " LEFT JOIN FETCH m.properties"
         + " LEFT JOIN FETCH mi.properties"
         + " WHERE mi.metadata.id = :metadataId AND"
         + " mi.objectType IN (:objectTypes) AND"
         + " mi.objectId IN (:objectIds)"
+        + " ORDER BY mi.createdDate DESC, mi.id DESC"
+)
+// The same read for one object: Hibernate translates a query with a list
+// parameter again at each execution, this one keeps its plan
+@NamedQuery(
+    name = "SocMetadataItemEntity.getMetadataItemsByMetadataAndSingleObject",
+    query = "SELECT mi FROM SocMetadataItemEntity mi"
+        + " JOIN FETCH mi.metadata m"
+        + " LEFT JOIN FETCH m.properties"
+        + " LEFT JOIN FETCH mi.properties"
+        + " WHERE mi.metadata.id = :metadataId AND"
+        + " mi.objectType = :objectType AND"
+        + " mi.objectId = :objectId"
         + " ORDER BY mi.createdDate DESC, mi.id DESC"
 )
 @NamedQuery(

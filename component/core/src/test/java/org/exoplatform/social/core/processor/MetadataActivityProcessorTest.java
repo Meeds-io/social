@@ -18,13 +18,24 @@
  */
 package org.exoplatform.social.core.processor;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.apache.commons.collections.MapUtils;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 
+import org.exoplatform.commons.persistence.impl.EntityManagerService;
 import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.container.xml.ObjectParameter;
 import org.exoplatform.services.log.ExoLogger;
@@ -33,8 +44,11 @@ import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivityImpl;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.jpa.storage.dao.jpa.MetadataDAO;
+import org.exoplatform.social.core.jpa.storage.dao.jpa.MetadataItemDAO;
+import org.exoplatform.social.core.jpa.storage.entity.MetadataItemEntity;
 import org.exoplatform.social.core.manager.ActivityManager;
 import org.exoplatform.social.core.manager.IdentityManager;
+import org.exoplatform.social.core.metadata.storage.MetadataStorage;
 import org.exoplatform.social.core.test.AbstractCoreTest;
 import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.MetadataTypePlugin;
@@ -65,6 +79,8 @@ public class MetadataActivityProcessorTest extends AbstractCoreTest {
 
   private MetadataDAO             metadataDAO;
 
+  private MetadataItemDAO         metadataItemDAO;
+
   private List<ExoSocialActivity> tearDownActivityList;
 
   @Override
@@ -78,6 +94,9 @@ public class MetadataActivityProcessorTest extends AbstractCoreTest {
     activityManager = getContainer().getComponentInstanceOfType(ActivityManager.class);
     metadataService = getContainer().getComponentInstanceOfType(MetadataService.class);
     metadataDAO = getContainer().getComponentInstanceOfType(MetadataDAO.class);
+    metadataItemDAO = getContainer().getComponentInstanceOfType(MetadataItemDAO.class);
+    // The clean-up of a test deletes the metadatas by the DAO, that the cache ignores
+    getContainer().getComponentInstanceOfType(MetadataStorage.class).clearCaches();
     if (metadataService.getMetadataTypeByName(METADATA_TYPE_NAME) == null) {
       MetadataTypePlugin userMetadataTypePlugin = new MetadataTypePlugin(newParam(58466, METADATA_TYPE_NAME)) {
         @Override
@@ -243,7 +262,7 @@ public class MetadataActivityProcessorTest extends AbstractCoreTest {
     MetadataObject otherPair = new MetadataObject("news", activity.getId());
     MetadataItem activityItem = markUnread(johnIdentity, activityObject);
     MetadataItem newsItem = markUnread(johnIdentity, newsObject);
-    markUnread(johnIdentity, otherPair);
+    MetadataItem otherPairItem = markUnread(johnIdentity, otherPair);
     markUnread(maryIdentity, activityObject);
     restartTransaction();
 
@@ -256,9 +275,111 @@ public class MetadataActivityProcessorTest extends AbstractCoreTest {
     assertEquals("5", items.get(1).getProperties().get("activityId"));
     assertTrue(metadataService.getMetadataItemsByMetadataAndObjects(johnKey, new ArrayList<>()).isEmpty());
 
+    // Two objects of the same id aren't one object
+    items = metadataService.getMetadataItemsByMetadataAndObjects(johnKey, List.of(activityObject, otherPair));
+    assertEquals(List.of(otherPairItem.getId(), activityItem.getId()), items.stream().map(MetadataItem::getId).toList());
+
+    // The read of one object gives the same items as the read of several
+    items = metadataService.getMetadataItemsByMetadataAndObjects(johnKey, List.of(activityObject));
+    assertEquals(List.of(activityItem.getId()), items.stream().map(MetadataItem::getId).toList());
+    assertEquals("5", items.get(0).getProperties().get("activityId"));
+
     long rootId = Long.parseLong(rootIdentity.getId());
     MetadataKey rootKey = new MetadataKey(UNREAD_TYPE_NAME, rootIdentity.getId(), rootId);
     assertTrue(metadataService.getMetadataItemsByMetadataAndObjects(rootKey, List.of(activityObject)).isEmpty());
+  }
+
+  /**
+   * The query of one object reads the rows of this object only, the newest
+   * first: read on the DAO, since the storage drops the rows of the other
+   * objects
+   */
+  public void testQueryOfOneObjectReadsItsRowsOnly() throws Exception {
+    registerUnreadType();
+    MetadataObject readObject = new MetadataObject(ExoSocialActivityImpl.DEFAULT_ACTIVITY_METADATA_OBJECT_TYPE, "1003");
+    MetadataItem olderItem = markUnread(johnIdentity, readObject);
+    MetadataItem newerItem = markUnread(johnIdentity, readObject);
+    markUnread(johnIdentity, new MetadataObject(readObject.getType(), "1004"));
+    markUnread(johnIdentity, new MetadataObject("news", readObject.getId()));
+    markUnread(maryIdentity, readObject);
+    restartTransaction();
+
+    List<Long> itemIds = metadataItemDAO.getMetadataItemsByMetadataAndObjects(olderItem.getMetadata().getId(),
+                                                                              List.of(readObject.getType()),
+                                                                              List.of(readObject.getId()))
+                                        .stream()
+                                        .map(MetadataItemEntity::getId)
+                                        .toList();
+    assertEquals(List.of(newerItem.getId(), olderItem.getId()), itemIds);
+  }
+
+  /**
+   * The items come with their metadata and the properties of both: one
+   * statement, for one object as for several
+   */
+  public void testMarkersAreReadInOneStatement() throws Exception {
+    registerUnreadType();
+    MetadataObject readObject = new MetadataObject(ExoSocialActivityImpl.DEFAULT_ACTIVITY_METADATA_OBJECT_TYPE, "1005");
+    MetadataItem item = markUnread(johnIdentity, readObject);
+    markUnread(johnIdentity, new MetadataObject(readObject.getType(), "1006"));
+
+    assertReadInOneStatement(item, List.of("1005"), 1);
+    assertReadInOneStatement(item, List.of("1005", "1006"), 2);
+  }
+
+  /**
+   * The own items of a comment are read by the query that excludes nothing, the
+   * ones of an object it is bound to as the ones of a post
+   */
+  public void testCommentItemsAreReadWithoutExclusion() {
+    MetadataService mockedService = mock(MetadataService.class);
+    MetadataActivityProcessor processor = new MetadataActivityProcessor(mockedService, new InitParams());
+    ExoSocialActivity comment = new ExoSocialActivityImpl();
+    comment.setId("comment12");
+    comment.isComment(true);
+    MetadataItem item = mock(MetadataItem.class, RETURNS_DEEP_STUBS);
+    when(item.getMetadata().getType().getName()).thenReturn(METADATA_TYPE_NAME);
+    when(mockedService.getMetadataItemsByObject(comment.getMetadataObject())).thenReturn(List.of(item));
+    processor.processActivity(comment);
+    assertEquals(Map.of(METADATA_TYPE_NAME, List.of(item)), comment.getMetadatas());
+    verify(mockedService, never()).getMetadataItemsByObjectExcludingType(any(), any());
+
+    ExoSocialActivity commentOfNews = new ExoSocialActivityImpl();
+    commentOfNews.setId("comment13");
+    commentOfNews.isComment(true);
+    commentOfNews.setMetadataObjectType("news");
+    commentOfNews.setMetadataObjectId("1002");
+    processor.processActivity(commentOfNews);
+    verify(mockedService).getMetadataItemsByObjectExcludingType(commentOfNews.getMetadataObject(), UNREAD_TYPE_NAME);
+
+    ExoSocialActivity post = new ExoSocialActivityImpl();
+    post.setId("12");
+    processor.processActivity(post);
+    verify(mockedService).getMetadataItemsByObjectExcludingType(post.getMetadataObject(), UNREAD_TYPE_NAME);
+    verify(mockedService, times(1)).getMetadataItemsByObject(any());
+  }
+
+  private void assertReadInOneStatement(MetadataItem item, List<String> objectIds, int expectedItems) {
+    // No entity of a former read is kept
+    restartTransaction();
+    Statistics statistics = getContainer().getComponentInstanceOfType(EntityManagerService.class)
+                                          .getEntityManager()
+                                          .getEntityManagerFactory()
+                                          .unwrap(SessionFactory.class)
+                                          .getStatistics();
+    boolean enabled = statistics.isStatisticsEnabled();
+    statistics.setStatisticsEnabled(true);
+    try {
+      long before = statistics.getPrepareStatementCount();
+      List<MetadataItemEntity> items = metadataItemDAO.getMetadataItemsByMetadataAndObjects(item.getMetadata().getId(),
+                                                                                            List.of(item.getObjectType()),
+                                                                                            objectIds);
+      assertEquals(expectedItems, items.size());
+      assertEquals("5", items.get(0).getProperties().get("activityId"));
+      assertEquals(1, statistics.getPrepareStatementCount() - before);
+    } finally {
+      statistics.setStatisticsEnabled(enabled);
+    }
   }
 
   private void registerUnreadType() {

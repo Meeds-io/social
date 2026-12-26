@@ -49,10 +49,14 @@ public class MetadataActivityProcessor extends BaseActivityProcessorPlugin {
     if (activity != null) {
       MetadataObject metadataObject = activity.getMetadataObject();
       // The unread markers belong to one reader each: they are left out of the
-      // cached activity and read for the authenticated user at rendering
+      // cached activity and read for the authenticated user at rendering. A
+      // comment never holds one itself, thus its own items are read without the
+      // exclusion, which joins one more table
+      boolean ownItemsOfComment = activity.isComment() && !activity.hasSpecificMetadataObject();
       List<MetadataItem> metadataItems =
-                                       metadataService.getMetadataItemsByObjectExcludingType(metadataObject,
-                                                                                             SpaceWebNotificationService.UNREAD_METADATA_TYPE_NAME);
+                                       ownItemsOfComment ? metadataService.getMetadataItemsByObject(metadataObject) :
+                                                         metadataService.getMetadataItemsByObjectExcludingType(metadataObject,
+                                                                                                               SpaceWebNotificationService.UNREAD_METADATA_TYPE_NAME);
       Map<String, List<MetadataItem>> metadatas = new HashMap<>();
       metadataItems.forEach(metadataItem -> {
         String type = metadataItem.getMetadata().getType().getName();

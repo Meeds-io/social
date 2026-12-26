@@ -130,6 +130,15 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
     if (CollectionUtils.isEmpty(objectTypes) || CollectionUtils.isEmpty(objectIds)) {
       return Collections.emptyList();
     }
+    if (objectTypes.size() == 1 && objectIds.size() == 1) {
+      TypedQuery<MetadataItemEntity> singleObjectQuery =
+                                                       getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataItemsByMetadataAndSingleObject",
+                                                                                           MetadataItemEntity.class);
+      singleObjectQuery.setParameter(METADATA_ID, metadataId);
+      singleObjectQuery.setParameter(OBJECT_TYPE, objectTypes.get(0));
+      singleObjectQuery.setParameter(OBJECT_ID, objectIds.get(0));
+      return singleObjectQuery.getResultList();
+    }
     TypedQuery<MetadataItemEntity> query =
                                          getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataItemsByMetadataAndObjects",
                                                                              MetadataItemEntity.class);
