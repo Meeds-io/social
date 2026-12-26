@@ -20,8 +20,10 @@ package org.exoplatform.social.core.binding.impl;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.commons.lang3.ArrayUtils;
 
@@ -334,6 +336,12 @@ public class GroupSpaceBindingServiceImpl implements GroupSpaceBindingService {
     LOG.debug("Count member binding :" + userName + " space:" + spaceId);
     return groupSpaceBindingStorage.countUserBindings(spaceId, userName);
 
+  }
+
+  @Override
+  public Set<String> getBoundUsers(String spaceId, Collection<String> userNames) {
+    LOG.debug("Get the bound users among {} names for space: {}", userNames.size(), spaceId);
+    return groupSpaceBindingStorage.getBoundUsers(spaceId, userNames);
   }
 
   @Override

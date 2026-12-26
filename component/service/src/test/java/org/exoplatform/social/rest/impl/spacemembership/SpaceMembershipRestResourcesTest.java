@@ -34,6 +34,8 @@ import org.apache.commons.lang3.ArrayUtils;
 
 import org.exoplatform.commons.utils.CommonsUtils;
 import org.exoplatform.services.rest.impl.ContainerResponse;
+import org.exoplatform.social.core.binding.model.GroupSpaceBinding;
+import org.exoplatform.social.core.binding.model.UserSpaceBinding;
 import org.exoplatform.social.core.jpa.storage.SpaceStorage;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.space.SpaceUtils;
@@ -41,6 +43,7 @@ import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceLifeCycleEvent;
 import org.exoplatform.social.core.space.spi.SpaceLifeCycleListener;
 import org.exoplatform.social.core.space.spi.SpaceService;
+import org.exoplatform.social.core.storage.api.GroupSpaceBindingStorage;
 import org.exoplatform.social.rest.entity.CollectionEntity;
 import org.exoplatform.social.rest.entity.DataEntity;
 import org.exoplatform.social.service.test.AbstractResourceTest;
@@ -175,6 +178,52 @@ public class SpaceMembershipRestResourcesTest extends AbstractResourceTest {
     assertEquals(200, response.getStatus());
     collections = (CollectionEntity) response.getEntity();
     assertEquals(1, collections.getEntities().size());
+  }
+
+  public void testGetSpaceMembershipsTellWhichMembersAGroupBroughtIn() throws Exception {
+    Space space = spaceService.getSpaceById(getSpaceId(3));
+    spaceService.addMember(space, "mary");
+    spaceService.addMember(space, "demo");
+    GroupSpaceBindingStorage bindingStorage = getContainer().getComponentInstanceOfType(GroupSpaceBindingStorage.class);
+    GroupSpaceBinding binding = new GroupSpaceBinding();
+    binding.setSpaceId(space.getId());
+    binding.setGroup("/platform/users");
+    binding = bindingStorage.saveGroupSpaceBinding(binding);
+    UserSpaceBinding userBinding = new UserSpaceBinding();
+    userBinding.setUser("mary");
+    userBinding.setGroupBinding(binding);
+    userBinding = bindingStorage.saveUserBinding(userBinding);
+    try {
+      startSessionAs("john");
+      Map<String, Object> expected = new HashMap<>();
+      expected.put("john", false);
+      expected.put("mary", true);
+      expected.put("demo", false);
+      assertEquals(expected, getGroupBoundByUsername(space.getId(), "users,binding"));
+      assertEquals(expected, getGroupBoundByUsername(space.getId(), "users,all"));
+
+      expected.replaceAll((username, value) -> null);
+      assertEquals(expected, getGroupBoundByUsername(space.getId(), "users"));
+    } finally {
+      bindingStorage.deleteUserBinding(userBinding.getId());
+      bindingStorage.deleteGroupBinding(binding.getId());
+    }
+  }
+
+  private Map<String, Object> getGroupBoundByUsername(String spaceId, String expand) throws Exception {
+    ContainerResponse response = service(HttpMethod.GET,
+                                         getURLResource(SPACES_MEMBERSHIPS_SPACE_URL + spaceId + "&expand=" + expand),
+                                         "",
+                                         null,
+                                         null,
+                                         "john");
+    assertEquals(200, response.getStatus());
+    Map<String, Object> groupBoundByUsername = new HashMap<>();
+    for (DataEntity membership : ((CollectionEntity) response.getEntity()).getEntities()) {
+      DataEntity user = (DataEntity) membership.get("user");
+      groupBoundByUsername.put((String) membership.get("username"), user.get("isGroupBound"));
+    }
+    return groupBoundByUsername;
   }
 
   public void testGetSpaceMembershipsOfAnotherUserAsANonSpacesAdministrator() throws Exception {

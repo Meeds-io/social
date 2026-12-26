@@ -20,8 +20,11 @@ package org.exoplatform.social.core.jpa.storage;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.exoplatform.commons.api.persistence.ExoTransactional;
@@ -280,6 +283,26 @@ public class RDBMSGroupSpaceBindingStorageImpl implements GroupSpaceBindingStora
   @Override
   public long countUserBindings(String spaceId, String userName) throws GroupSpaceBindingStorageException {
     return userSpaceBindingDAO.countUserBindings(Long.parseLong(spaceId), userName);
+  }
+
+  @Override
+  public Set<String> getBoundUsers(String spaceId, Collection<String> userNames) throws GroupSpaceBindingStorageException {
+    Set<String> names = new LinkedHashSet<>(userNames);
+    if (names.size() < 2) {
+      // One name is compared with '=', none isn't asked at all
+      return GroupSpaceBindingStorage.super.getBoundUsers(spaceId, names);
+    }
+    List<String> storedNames = userSpaceBindingDAO.findBoundUserNames(Long.parseLong(spaceId), names);
+    Set<String> boundNames = storedNames.stream()
+                                        .filter(names::contains)
+                                        .collect(Collectors.toCollection(LinkedHashSet::new));
+    if (!names.containsAll(storedNames)) {
+      // The database matched a name written otherwise than any of the given
+      // ones, as a case-insensitive collation does: it answers for each other name
+      names.removeAll(boundNames);
+      boundNames.addAll(GroupSpaceBindingStorage.super.getBoundUsers(spaceId, names));
+    }
+    return boundNames;
   }
 
   @Override

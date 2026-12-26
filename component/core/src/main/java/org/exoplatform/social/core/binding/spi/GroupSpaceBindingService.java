@@ -18,7 +18,11 @@
  */
 package org.exoplatform.social.core.binding.spi;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.exoplatform.social.core.binding.model.*;
 import org.exoplatform.social.core.space.model.Space;
@@ -203,6 +207,19 @@ public interface GroupSpaceBindingService {
    * @return a List of UserSpaceBinding.
    */
   long countUserBindings(String spaceId, String userName);
+
+  /**
+   * Get, among the given users, those having at least one binding with the space.
+   *
+   * @param spaceId The space Id.
+   * @param userNames The user names to look for.
+   * @return the given user names that have a binding with the space
+   */
+  default Set<String> getBoundUsers(String spaceId, Collection<String> userNames) {
+    return userNames.stream()
+                    .filter(userName -> countUserBindings(spaceId, userName) > 0)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+  }
 
   /**
    * Count number of bound users for the space.

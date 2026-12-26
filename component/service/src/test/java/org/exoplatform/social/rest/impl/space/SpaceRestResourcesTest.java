@@ -21,8 +21,11 @@ package org.exoplatform.social.rest.impl.space;
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,6 +44,7 @@ import javax.ws.rs.core.Response;
 import javax.ws.rs.core.SecurityContext;
 
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import io.meeds.portal.security.constant.UserRegistrationType;
 import org.exoplatform.container.ExoContainerContext;
@@ -1098,6 +1102,29 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
     assertEquals(200, response.getStatus());
     collections = (CollectionEntity) response.getEntity();
     assertEquals(1, collections.getEntities().size());
+  }
+
+  public void testSpaceUsersAreBuiltAsOneList() throws Exception {
+    Space space = getSpaceInstance(256, "root");
+    spaceService.addMember(space, "john");
+    spaceService.addMember(space, "mary");
+
+    startSessionAs("root");
+    try (MockedStatic<EntityBuilder> entityBuilder = mockStatic(EntityBuilder.class, CALLS_REAL_METHODS)) {
+      ContainerResponse response = service("GET",
+                                           getURLResource("spaces/" + space.getId() + "/users?expand=binding"),
+                                           "",
+                                           null,
+                                           null);
+      assertEquals(200, response.getStatus());
+      CollectionEntity users = (CollectionEntity) response.getEntity();
+      assertEquals(3, users.getEntities().size());
+      users.getEntities().forEach(user -> assertEquals(Boolean.FALSE, user.get("isGroupBound")));
+      entityBuilder.verify(() -> EntityBuilder.buildEntityProfiles(any(Space.class),
+                                                                   any(Identity[].class),
+                                                                   anyString(),
+                                                                   eq("binding")));
+    }
   }
 
   public void testGetSpaceByIdWithDeletedDisableUsers() throws Exception {

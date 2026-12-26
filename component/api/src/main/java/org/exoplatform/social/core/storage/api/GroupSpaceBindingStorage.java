@@ -18,7 +18,11 @@
  */
 package org.exoplatform.social.core.storage.api;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.exoplatform.social.core.binding.model.*;
 import org.exoplatform.social.core.storage.GroupSpaceBindingStorageException;
@@ -212,6 +216,20 @@ public interface GroupSpaceBindingStorage {
    * @return number of UserSpaceBinding
    */
   long countUserBindings(String spaceId, String userName) throws GroupSpaceBindingStorageException;
+
+  /**
+   * Get, among the given users, those having at least one binding with the space.
+   *
+   * @param spaceId The space Id.
+   * @param userNames The user names to look for.
+   * @throws GroupSpaceBindingStorageException when the bindings can't be read
+   * @return the given user names that have a binding with the space
+   */
+  default Set<String> getBoundUsers(String spaceId, Collection<String> userNames) throws GroupSpaceBindingStorageException {
+    return userNames.stream()
+                    .filter(userName -> countUserBindings(spaceId, userName) > 0)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+  }
 
   /**
    * Get a list containing UserSpaceBinding of a binding.
