@@ -18,6 +18,11 @@
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
+import { forgetAround, USER_READS } from './SharedReads.js';
+
+// a label is part of what the profiles show
+const write = (url, options) => forgetAround(() => fetch(url, options), USER_READS);
+
 export function getLabel(objectType,objectId,language) {
   return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/profile/label/${objectType}/${objectId}/${language}`, {
     method: 'GET',
@@ -45,7 +50,7 @@ export function getLabels(objectType,objectId) {
 }
 
 export function addLabels(labels) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/profile/label/bulk`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/profile/label/bulk`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -64,7 +69,7 @@ export function addLabels(labels) {
 }
 
 export function updateLabels(labels) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/profile/label/bulk`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/profile/label/bulk`, {
     method: 'PUT',
     credentials: 'include',
     headers: {
@@ -83,7 +88,7 @@ export function updateLabels(labels) {
 }
 
 export function deleteLabels(labels) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/profile/label/bulk`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/profile/label/bulk`, {
     method: 'DELETE',
     credentials: 'include',
     headers: {

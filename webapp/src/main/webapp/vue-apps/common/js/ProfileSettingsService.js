@@ -18,6 +18,10 @@
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
+import { forgetAround, USER_READS } from './SharedReads.js';
+
+// a property setting changes what the profiles show
+const write = (url, options) => forgetAround(() => fetch(url, options), USER_READS);
 
 export function getSettings() {
   return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/profile/settings`, {
@@ -33,7 +37,7 @@ export function getSettings() {
 }
 
 export function addSetting(setting) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/profile/settings`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/profile/settings`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -56,7 +60,7 @@ export function addSetting(setting) {
 }
 
 export function updateSetting(setting) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/profile/settings`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/profile/settings`, {
     method: 'PUT',
     credentials: 'include',
     headers: {

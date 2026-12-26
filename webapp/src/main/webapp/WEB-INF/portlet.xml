@@ -835,7 +835,7 @@
       <value>/html/peopleOverview.html</value>
     </init-param>
     <init-param>
-      <name>prefetch.resource.rest</name>
+      <name>preload.resource.rest</name>
       <value><![CDATA[/portal/rest/v1/social/users/connections/pending?offset=0&limit=0&expand=&returnSize=true|/portal/rest/v1/social/users/connections/invitations?offset=0&limit=0&expand=&returnSize=true]]></value>
     </init-param>
     <expiration-cache>-1</expiration-cache>
