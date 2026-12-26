@@ -23,6 +23,7 @@ import static org.junit.Assert.assertThrows;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -33,7 +34,6 @@ import static org.mockito.Mockito.withSettings;
 
 import java.lang.reflect.Field;
 import java.sql.Connection;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -42,9 +42,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import jakarta.persistence.EntityManager;
 
@@ -1190,6 +1192,138 @@ public class MetadataServiceTest extends AbstractCoreTest {
     assertEquals(1, metadataItems.size());
   }
 
+  public void testGetMetadataItemsByObjects() {
+    long creatorId = Long.parseLong(johnIdentity.getId());
+    String userType = userMetadataType.getName();
+    String spaceType = spaceMetadataType.getName();
+    String objectType = "groupedReadObject";
+    MetadataObject first = new MetadataObject(objectType, "grouped1");
+    // Dates out of creation order, so that an order by id would show. The two
+    // items of the same date come the highest id first
+    createMetadataItemAt(first, new MetadataKey(userType, "grouped-a", creatorId), creatorId, 3000);
+    createMetadataItemAt(first, new MetadataKey(spaceType, "grouped-b", creatorId), creatorId, 1000);
+    createMetadataItemAt(first, new MetadataKey(userType, "grouped-c", creatorId), creatorId, 2000);
+    createMetadataItemAt(first, new MetadataKey(userType, "grouped-d", creatorId), creatorId, 2000);
+    createMetadataItemAt(new MetadataObject(objectType, "grouped2"),
+                         new MetadataKey(spaceType, "grouped-b", creatorId),
+                         creatorId,
+                         1000);
+    // The same id under another object type isn't read
+    createMetadataItemAt(new MetadataObject("groupedReadOther", "grouped1"),
+                         new MetadataKey(userType, "grouped-e", creatorId),
+                         creatorId,
+                         4000);
+    restartTransaction();
+
+    Map<String, List<MetadataItem>> metadataItems =
+                                                  metadataService.getMetadataItemsByObjects(objectType,
+                                                                                            Arrays.asList("grouped1",
+                                                                                                          "grouped2",
+                                                                                                          "grouped1",
+                                                                                                          "groupedNone"));
+
+    assertEquals(Set.of("grouped1", "grouped2"), metadataItems.keySet());
+    assertEquals(List.of("grouped-a", "grouped-d", "grouped-c", "grouped-b"),
+                 metadataItems.get("grouped1").stream().map(item -> item.getMetadata().getName()).collect(Collectors.toList()));
+    restartTransaction();
+    for (String objectId : metadataItems.keySet()) {
+      assertEquals(metadataService.getMetadataItemsByObject(new MetadataObject(objectType, objectId)),
+                   metadataItems.get(objectId));
+    }
+  }
+
+  public void testGetMetadataItemsByObjectsWithoutId() {
+    restartTransaction();
+    long before = countPreparedStatements();
+
+    assertTrue(metadataService.getMetadataItemsByObjects("groupedReadObject", Collections.emptyList()).isEmpty());
+    assertTrue(metadataService.getMetadataItemsByObjects("groupedReadObject", null).isEmpty());
+
+    assertEquals(0, countPreparedStatements() - before);
+  }
+
+  public void testGetMetadataItemsByObjectsBySlicesOfOneThousand() throws ObjectAlreadyExistsException {
+    long creatorId = Long.parseLong(johnIdentity.getId());
+    String objectType = "slicedReadObject";
+    // Items on the first and last object of the slices
+    for (String objectId : List.of("sliced0", "sliced999", "sliced1000", "sliced2499")) {
+      createNewMetadataItem(userMetadataType.getName(), "sliced", objectType, objectId, null, creatorId, creatorId);
+    }
+    List<String> objectIds = IntStream.range(0, 2500).mapToObj(i -> "sliced" + i).collect(Collectors.toList());
+    // Asked again, past the first slice
+    objectIds.add("sliced0");
+    restartTransaction();
+    long before = countPreparedStatements();
+
+    Map<String, List<MetadataItem>> metadataItems = metadataService.getMetadataItemsByObjects(objectType, objectIds);
+
+    assertEquals(3, countPreparedStatements() - before);
+    assertEquals(Set.of("sliced0", "sliced999", "sliced1000", "sliced2499"), metadataItems.keySet());
+    metadataItems.values().forEach(items -> assertEquals(1, items.size()));
+  }
+
+  public void testGetMetadataItemsByObjectsRunsOneStatementForAPage() throws ObjectAlreadyExistsException {
+    long creatorId = Long.parseLong(johnIdentity.getId());
+    String userType = userMetadataType.getName();
+    String spaceType = spaceMetadataType.getName();
+    String objectType = "countedReadFile";
+    // A page of 20 files with items of several metadata, of two types, the items
+    // and the metadata holding properties
+    metadataService.createMetadata(newMetadataInstance(creatorId,
+                                                       creatorId,
+                                                       "counted-a",
+                                                       new HashMap<>(Map.of("color", "red", "icon", "star")),
+                                                       userMetadataType));
+    List<String> objectIds = new ArrayList<>();
+    for (int i = 0; i < 20; i++) {
+      MetadataObject file = new MetadataObject(objectType, "counted" + i);
+      objectIds.add(file.getId());
+      metadataService.createMetadataItem(file,
+                                         new MetadataKey(userType, "counted-a", creatorId),
+                                         new HashMap<>(Map.of("rank", String.valueOf(i), "kind", "file")),
+                                         creatorId);
+      metadataService.createMetadataItem(file, new MetadataKey(userType, "counted-b" + i, creatorId), creatorId);
+      metadataService.createMetadataItem(file, new MetadataKey(spaceType, "counted-c" + (i % 3), creatorId), creatorId);
+    }
+    restartTransaction();
+    long before = countPreparedStatements();
+
+    Map<String, List<MetadataItem>> metadataItems = metadataService.getMetadataItemsByObjects(objectType, objectIds);
+
+    assertEquals(1, countPreparedStatements() - before);
+    restartTransaction();
+    before = countPreparedStatements();
+    for (String objectId : objectIds) {
+      List<MetadataItem> expected = metadataService.getMetadataItemsByObject(new MetadataObject(objectType, objectId));
+      assertEquals(3, expected.size());
+      assertEquals(expected, metadataItems.get(objectId));
+    }
+    // The page holds what makes the single reads cost more than one statement each
+    assertTrue(countPreparedStatements() - before > objectIds.size());
+    MetadataItem favorite = metadataItems.get("counted7")
+                                         .stream()
+                                         .filter(item -> "counted-a".equals(item.getMetadata().getName()))
+                                         .findFirst()
+                                         .orElseThrow();
+    assertEquals(Map.of("rank", "7", "kind", "file"), favorite.getProperties());
+    assertEquals(Map.of("color", "red", "icon", "star"), favorite.getMetadata().getProperties());
+  }
+
+  public void testDefaultGetMetadataItemsByObjectsReadsEachObjectOnce() {
+    MetadataService otherService = mock(MetadataService.class, CALLS_REAL_METHODS);
+    MetadataItem item = new MetadataItem();
+    item.setId(1L);
+    doReturn(List.of(item)).when(otherService).getMetadataItemsByObject(new MetadataObject("aType", "a"));
+    doReturn(Collections.emptyList()).when(otherService).getMetadataItemsByObject(new MetadataObject("aType", "b"));
+
+    Map<String, List<MetadataItem>> metadataItems = otherService.getMetadataItemsByObjects("aType",
+                                                                                          Arrays.asList("a", "b", "a"));
+
+    assertEquals(Map.of("a", List.of(item)), metadataItems);
+    verify(otherService, times(1)).getMetadataItemsByObject(new MetadataObject("aType", "a"));
+    assertTrue(otherService.getMetadataItemsByObjects("aType", null).isEmpty());
+  }
+
   public void testGetMetadataItemsByMetadataTypeAndCreator() throws Exception { // NOSONAR
 
     long creatorId = Long.parseLong(johnIdentity.getId());
@@ -1984,6 +2118,16 @@ public class MetadataServiceTest extends AbstractCoreTest {
                       .count();
   }
 
+  private long countPreparedStatements() {
+    Statistics statistics = getContainer().getComponentInstanceOfType(EntityManagerService.class)
+                                          .getEntityManager()
+                                          .unwrap(Session.class)
+                                          .getSessionFactory()
+                                          .getStatistics();
+    statistics.setStatisticsEnabled(true);
+    return statistics.getPrepareStatementCount();
+  }
+
   private List<MetadataItem> getMetadataItemsByObject(String objectType, String objectId) {
     return metadataService.getMetadataItemsByObject(new MetadataObject(objectType, objectId));
   }
@@ -2055,16 +2199,6 @@ public class MetadataServiceTest extends AbstractCoreTest {
                  items.stream().map(item -> item.getMetadata().getName()).toList());
     assertEquals(metadataProperties, items.get(0).getMetadata().getProperties());
     assertEquals(3, items.get(1).getProperties().size());
-  }
-
-  private long countPreparedStatements() {
-    Statistics statistics = getContainer().getComponentInstanceOfType(EntityManagerService.class)
-                                          .getEntityManager()
-                                          .unwrap(Session.class)
-                                          .getSessionFactory()
-                                          .getStatistics();
-    statistics.setStatisticsEnabled(true);
-    return statistics.getPrepareStatementCount();
   }
 
   @SneakyThrows

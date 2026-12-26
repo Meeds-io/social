@@ -18,6 +18,7 @@
  */
 package org.exoplatform.social.metadata;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -449,6 +450,31 @@ public interface MetadataService {
    *         objects, most recently created first
    */
   List<MetadataItem> getMetadataItemsByMetadataAndObjects(MetadataKey metadataKey, List<MetadataObject> objects);
+
+  /**
+   * Retrieves the Metadata items of several objects of one type, whatever their
+   * metadata type: for each object, what
+   * {@link #getMetadataItemsByObject(MetadataObject)} gives for it, in the same
+   * order.
+   *
+   * @param objectType the objects' type, like FILE, ACTIVITY or NOTE
+   * @param objectIds the ids of the objects to read; an id given twice is read
+   *          once
+   * @return the {@link MetadataItem}s of each object by its id; an object
+   *         without any item is absent from the map
+   */
+  default Map<String, List<MetadataItem>> getMetadataItemsByObjects(String objectType, List<String> objectIds) {
+    Map<String, List<MetadataItem>> metadataItemsByObject = new HashMap<>();
+    if (objectIds != null) {
+      for (String objectId : objectIds.stream().distinct().toList()) {
+        List<MetadataItem> metadataItems = getMetadataItemsByObject(new MetadataObject(objectType, objectId));
+        if (metadataItems != null && !metadataItems.isEmpty()) {
+          metadataItemsByObject.put(objectId, metadataItems);
+        }
+      }
+    }
+    return metadataItemsByObject;
+  }
 
   /**
    * Retrieves the list of Metadata items attached to a given {@link Metadata}

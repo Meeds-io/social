@@ -150,6 +150,32 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
     return query.getResultList();
   }
 
+  /**
+   * The items of several objects of one type, every metadata type, with their
+   * metadata, read by slices of {@value #MAX_ITEMS_PER_IN_CLAUSE} ids.
+   *
+   * @param objectType the object type
+   * @param objectIds the object ids to read
+   * @return the items of those objects; all the items of one object are
+   *         together, ordered as {@link #getMetadataItemsByObject} orders them
+   */
+  public List<MetadataItemEntity> getMetadataItemsByObjects(String objectType, List<String> objectIds) {
+    if (CollectionUtils.isEmpty(objectIds)) {
+      return Collections.emptyList();
+    }
+    // Distinct before slicing: an id repeated in two slices would give its items twice
+    List<String> distinctIds = objectIds.stream().distinct().toList();
+    TypedQuery<MetadataItemEntity> query = getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataItemsByObjects",
+                                                                               MetadataItemEntity.class);
+    query.setParameter(OBJECT_TYPE, objectType);
+    List<MetadataItemEntity> items = new ArrayList<>();
+    for (int start = 0; start < distinctIds.size(); start += MAX_ITEMS_PER_IN_CLAUSE) {
+      query.setParameter(OBJECT_IDS, distinctIds.subList(start, Math.min(start + MAX_ITEMS_PER_IN_CLAUSE, distinctIds.size())));
+      items.addAll(query.getResultList());
+    }
+    return items;
+  }
+
   public Set<String> getMetadataNamesByObject(String objectType, String objectId) {
     TypedQuery<String> query = getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataNamesByObject",
                                                                    String.class);
