@@ -25,6 +25,7 @@ import static org.exoplatform.social.notification.service.SpaceWebNotificationSe
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
@@ -35,25 +36,39 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.ConcurrentModificationException;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import java.util.ArrayList;
 import java.util.List;
 
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.PessimisticLockException;
+
+import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.LockAcquisitionException;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
+import org.slf4j.LoggerFactory;
 
+import org.exoplatform.commons.api.notification.NotificationContext;
 import org.exoplatform.commons.api.notification.model.NotificationInfo;
 import org.exoplatform.commons.api.notification.model.PluginKey;
 import org.exoplatform.commons.api.notification.plugin.BaseNotificationPlugin;
 import org.exoplatform.commons.api.notification.service.setting.PluginSettingService;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.commons.notification.impl.NotificationContextImpl;
 import org.exoplatform.services.listener.ListenerService;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivityImpl;
@@ -64,13 +79,20 @@ import org.exoplatform.social.metadata.model.MetadataKey;
 import org.exoplatform.social.metadata.model.MetadataObject;
 import org.exoplatform.social.metadata.model.MetadataType;
 import org.exoplatform.social.notification.AbstractCoreTest;
+import org.exoplatform.social.notification.channel.SpaceWebChannel;
 import org.exoplatform.social.notification.model.SpaceWebNotificationItem;
 import org.exoplatform.social.notification.plugin.SpaceWebNotificationPlugin;
+import org.exoplatform.social.notification.service.SpaceWebNotificationService;
 import org.exoplatform.social.core.manager.ActivityManager;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.space.spi.SpaceService;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.identity.model.Identity;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 @RunWith(MockitoJUnitRunner.class)
 public class SpaceWebNotificationServiceTest extends AbstractCoreTest {
@@ -202,6 +224,249 @@ public class SpaceWebNotificationServiceTest extends AbstractCoreTest {
 
     verify(metadataService, times(1)).createMetadataItem(any(), any(), any(), anyLong());
     verify(listenerService, times(1)).broadcast(NOTIFICATION_UNREAD_EVENT_NAME, spaceWebNotificationItem, userIdentityId);
+  }
+
+  @Test
+  public void testDispatchToSeveralUsersMarksEachObjectOnce() throws Exception {
+    Map<String, SpaceWebNotificationItem> items = new HashMap<>();
+    items.put("john", newItem(activityId, 1l));
+    items.put("mary", newItem(activityId, 2l));
+    items.put("demo", newItem("7777", 3l));
+    NotificationInfo notification = addPluginGiving(items);
+    Map<Long, Map<String, String>> properties = new HashMap<>();
+    when(metadataService.replaceUsersMetadataItems(eq(METADATA_TYPE_NAME), any(), any(), any())).thenAnswer(invocation -> {
+      List<Long> userIds = invocation.getArgument(2);
+      BiFunction<Long, List<MetadataItem>, Map<String, String>> provider = invocation.getArgument(3);
+      userIds.forEach(userId -> {
+        List<MetadataItem> replaced = userId == 1l ? Collections.singletonList(itemWithSubItem("previous"))
+                                                   : Collections.emptyList();
+        properties.put(userId, provider.apply(userId, replaced));
+      });
+      return Collections.emptyList();
+    });
+
+    spaceWebNotificationService.dispatch(notification, Arrays.asList("mary", "john", "demo", "guest"));
+
+    verify(metadataService).replaceUsersMetadataItems(eq(METADATA_TYPE_NAME),
+                                                      eq(newMetadataObject(activityId)),
+                                                      eq(Arrays.asList(1l, 2l)),
+                                                      any());
+    verify(metadataService).replaceUsersMetadataItems(eq(METADATA_TYPE_NAME),
+                                                      eq(newMetadataObject("7777")),
+                                                      eq(Collections.singletonList(3l)),
+                                                      any());
+    assertEquals(new HashSet<>(Arrays.asList("previous", "comment")),
+                 new HashSet<>(Arrays.asList(properties.get(1l).get(APPLICATION_SUB_ITEM_IDS).split(","))));
+    assertEquals("comment", properties.get(2l).get(APPLICATION_SUB_ITEM_IDS));
+    assertEquals(activityId, properties.get(1l).get(ACTIVITY_ID_PROP));
+    for (String username : items.keySet()) {
+      SpaceWebNotificationItem item = items.get(username);
+      verify(listenerService).broadcast(NOTIFICATION_UNREAD_EVENT_NAME, item, item.getUserId());
+    }
+    verify(metadataService, never()).createMetadataItem(any(), any(), any(), anyLong());
+  }
+
+  @Test
+  public void testDispatchToSeveralUsersMarksOneByOneWhenTheGroupFails() throws Exception {
+    Map<String, SpaceWebNotificationItem> items = new HashMap<>();
+    items.put("john", newItem(activityId, 1l));
+    items.put("mary", newItem(activityId, 2l));
+    NotificationInfo notification = addPluginGiving(items);
+    when(metadataService.replaceUsersMetadataItems(any(), any(), any(), any())).thenThrow(new IllegalStateException("A unique key"));
+
+    spaceWebNotificationService.dispatch(notification, Arrays.asList("john", "mary"));
+
+    verify(metadataService, times(2)).createMetadataItem(eq(newMetadataObject(activityId)), any(), any(), anyLong());
+    for (SpaceWebNotificationItem item : items.values()) {
+      verify(listenerService).broadcast(NOTIFICATION_UNREAD_EVENT_NAME, item, item.getUserId());
+    }
+  }
+
+  @Test
+  public void testDispatchToSeveralUsersTracesAReadMeanwhileForDebuggingOnly() throws Exception {
+    ILoggingEvent event = dispatchWithFailingGroup(new ConcurrentModificationException("Read meanwhile"));
+
+    assertEquals(Level.DEBUG, event.getLevel());
+    assertNull(event.getThrowableProxy());
+  }
+
+  @Test
+  public void testDispatchToSeveralUsersTracesADuplicateKeyForDebuggingOnly() throws Exception {
+    ConstraintViolationException duplicateKey = new ConstraintViolationException("Duplicate entry",
+                                                                                 new SQLException(),
+                                                                                 "UC_SOC_METADATA_01");
+
+    ILoggingEvent event = dispatchWithFailingGroup(new PersistenceException("Error while committing", duplicateKey));
+
+    assertEquals(Level.DEBUG, event.getLevel());
+    assertNull(event.getThrowableProxy());
+  }
+
+  @Test
+  public void testDispatchToSeveralUsersWarnsWithTheTraceOfAnotherFailure() throws Exception {
+    ILoggingEvent event = dispatchWithFailingGroup(new IllegalStateException("No connection"));
+
+    assertEquals(Level.WARN, event.getLevel());
+    assertNotNull(event.getThrowableProxy());
+  }
+
+  @Test
+  public void testDispatchMarksAUserAgainAfterALockFailure() throws Exception {
+    failTheGroup("john", "mary", "demo");
+    when(metadataService.createMetadataItem(any(), any(), any(), eq(1l)))
+        .thenThrow(new PessimisticLockException("Deadlock found"))
+        .thenReturn(null);
+    when(metadataService.createMetadataItem(any(), any(), any(), eq(2l)))
+        .thenThrow(new LockTimeoutException("Lock wait timeout exceeded"))
+        .thenReturn(null);
+    when(metadataService.createMetadataItem(any(), any(), any(), eq(3l)))
+        .thenThrow(new PersistenceException("Error while committing", new LockAcquisitionException("Deadlock", new SQLException())))
+        .thenReturn(null);
+
+    List<ILoggingEvent> events = dispatchCapturingLogs("john", "mary", "demo");
+
+    assertTrue(events.stream().noneMatch(event -> event.getLevel() == Level.WARN));
+    for (long userId = 1; userId <= 3; userId++) {
+      verify(metadataService, times(2)).createMetadataItem(any(), any(), any(), eq(userId));
+      verify(listenerService).broadcast(eq(NOTIFICATION_UNREAD_EVENT_NAME), any(), eq(userId));
+    }
+  }
+
+  @Test
+  public void testDispatchWarnsOnceWhenTheSecondTryFailsOnALockToo() throws Exception {
+    failTheGroup("john");
+    PessimisticLockException deadlock = new PessimisticLockException("Deadlock found");
+    when(metadataService.createMetadataItem(any(), any(), any(), eq(1l))).thenThrow(deadlock)
+                                                                          .thenThrow(deadlock)
+                                                                          .thenReturn(null);
+
+    List<ILoggingEvent> events = dispatchCapturingLogs("john");
+
+    assertEquals(1, events.stream().filter(event -> event.getLevel() == Level.WARN).count());
+    verify(metadataService, times(2)).createMetadataItem(any(), any(), any(), eq(1l));
+    verifyNoInteractions(listenerService);
+  }
+
+  @Test
+  public void testDispatchDoesNotTryAgainAfterAnotherFailure() throws Exception {
+    failTheGroup("john");
+    when(metadataService.createMetadataItem(any(), any(), any(), eq(1l))).thenThrow(new IllegalStateException("No connection"))
+                                                                          .thenReturn(null);
+
+    List<ILoggingEvent> events = dispatchCapturingLogs("john");
+
+    assertEquals(1, events.stream().filter(event -> event.getLevel() == Level.WARN).count());
+    verify(metadataService).createMetadataItem(any(), any(), any(), eq(1l));
+    verifyNoInteractions(listenerService);
+  }
+
+  /**
+   * Makes the write of a group fail, for users whose identity ids follow their
+   * order in the list, from 1
+   */
+  private void failTheGroup(String... usernames) throws Exception {
+    Map<String, SpaceWebNotificationItem> items = new HashMap<>();
+    for (int i = 0; i < usernames.length; i++) {
+      items.put(usernames[i], newItem(activityId, i + 1l));
+    }
+    addPluginGiving(items);
+    when(metadataService.replaceUsersMetadataItems(any(), any(), any(), any()))
+        .thenThrow(new ConcurrentModificationException("Read meanwhile"));
+  }
+
+  private List<ILoggingEvent> dispatchCapturingLogs(String... usernames) {
+    Logger logger = (Logger) LoggerFactory.getLogger(SpaceWebNotificationServiceImpl.class);
+    Level level = logger.getLevel();
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    logger.setLevel(Level.DEBUG);
+    try {
+      spaceWebNotificationService.dispatch(NotificationInfo.instance().key("notificationPlugin"), Arrays.asList(usernames));
+    } finally {
+      logger.setLevel(level);
+      logger.detachAppender(appender);
+    }
+    return appender.list;
+  }
+
+  /** The only line logged when the group of two users fails that way */
+  private ILoggingEvent dispatchWithFailingGroup(RuntimeException failure) throws Exception {
+    Map<String, SpaceWebNotificationItem> items = new HashMap<>();
+    items.put("john", newItem(activityId, 1l));
+    items.put("mary", newItem(activityId, 2l));
+    addPluginGiving(items);
+    when(metadataService.replaceUsersMetadataItems(any(), any(), any(), any())).thenThrow(failure);
+
+    List<ILoggingEvent> events = dispatchCapturingLogs("john", "mary");
+
+    verify(metadataService, times(2)).createMetadataItem(eq(newMetadataObject(activityId)), any(), any(), anyLong());
+    assertEquals(1, events.size());
+    return events.get(0);
+  }
+
+  @Test
+  public void testDispatchToSeveralUsersServesTheOthersWhenOneItemFails() throws Exception {
+    SpaceWebNotificationPlugin plugin = mock(SpaceWebNotificationPlugin.class);
+    when(plugin.isManagedPlugin(any())).thenReturn(true);
+    when(plugin.getSpaceApplicationItem(any(NotificationInfo.class), eq("john"))).thenReturn(newItem(activityId, 1l));
+    when(plugin.getSpaceApplicationItem(any(NotificationInfo.class), eq("mary")))
+        .thenThrow(new IllegalStateException("No item for mary"));
+    when(plugin.getSpaceApplicationItem(any(NotificationInfo.class), eq("demo"))).thenReturn(newItem(activityId, 3l));
+    spaceWebNotificationService.addPlugin(plugin);
+
+    spaceWebNotificationService.dispatch(NotificationInfo.instance().key("notificationPlugin"),
+                                         Arrays.asList("john", "mary", "demo"));
+
+    verify(metadataService).replaceUsersMetadataItems(eq(METADATA_TYPE_NAME),
+                                                      eq(newMetadataObject(activityId)),
+                                                      eq(Arrays.asList(1l, 3l)),
+                                                      any());
+  }
+
+  @Test
+  public void testChannelDispatchesTheUsersAtOnce() throws Exception {
+    SpaceWebNotificationService service = mock(SpaceWebNotificationService.class);
+    NotificationInfo notification = NotificationInfo.instance().key("notificationPlugin");
+    NotificationContext context = NotificationContextImpl.cloneInstance().setNotificationInfo(notification);
+
+    new SpaceWebChannel(service).dispatch(context, Arrays.asList("john", "mary"));
+
+    verify(service).dispatch(notification, Arrays.asList("john", "mary"));
+  }
+
+  private NotificationInfo addPluginGiving(Map<String, SpaceWebNotificationItem> items) {
+    SpaceWebNotificationPlugin plugin = mock(SpaceWebNotificationPlugin.class);
+    when(plugin.isManagedPlugin(any())).thenReturn(true);
+    when(plugin.getSpaceApplicationItem(any(NotificationInfo.class), anyString())).thenAnswer(invocation -> {
+      NotificationInfo notification = invocation.getArgument(0);
+      String username = invocation.getArgument(1);
+      assertEquals(username, notification.getTo());
+      SpaceWebNotificationItem item = items.get(username);
+      return item == null ? null : item.clone();
+    });
+    spaceWebNotificationService.addPlugin(plugin);
+    return NotificationInfo.instance().key("notificationPlugin");
+  }
+
+  private SpaceWebNotificationItem newItem(String itemId, long userId) {
+    SpaceWebNotificationItem item = new SpaceWebNotificationItem(METADATA_OBJECT_TYPE, itemId, userId, spaceId);
+    item.setActivityId(itemId);
+    item.addApplicationSubItem("comment");
+    return item;
+  }
+
+  private MetadataObject newMetadataObject(String itemId) {
+    return new MetadataObject(METADATA_OBJECT_TYPE, itemId, null, spaceId);
+  }
+
+  private MetadataItem itemWithSubItem(String subItemId) {
+    return new MetadataItem(1l,
+                            newMetadata(),
+                            newMetadataObject(activityId),
+                            userIdentityId,
+                            System.currentTimeMillis(),
+                            Collections.singletonMap(APPLICATION_SUB_ITEM_IDS, subItemId));
   }
 
   @Test

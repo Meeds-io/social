@@ -21,6 +21,7 @@ package org.exoplatform.social.metadata;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.container.component.ComponentPlugin;
@@ -215,6 +216,37 @@ public interface MetadataService {
   MetadataItem createMetadataItem(MetadataObject metadataObject,
                                   MetadataKey metadataKey,
                                   Map<String, String> properties) throws ObjectAlreadyExistsException;
+
+  /**
+   * Replaces, in one transaction, the items that an object has for several
+   * users, each under the user's own metadata of a type: the metadata whose
+   * name and audience are the user identity id. The items of each user are
+   * replaced by a new one that the user creates, and a missing metadata is
+   * created. The number of reads doesn't depend on the number of users. The
+   * events of the created metadatas and items are broadcast once the
+   * transaction is committed. On a thread that is already in a transaction,
+   * they are broadcast before its commit, and a failure marks that transaction
+   * rollback-only.
+   * <p>
+   * Nothing is written when one user's write fails, or when one of the
+   * replaced items is deleted meanwhile. An item that another thread writes for
+   * one of the users and the object after the reads of this call isn't seen:
+   * the object then has two items for that user, until they are deleted or
+   * replaced.
+   *
+   * @param metadataTypeName name of a registered metadata type
+   * @param object {@link MetadataObject} of the items
+   * @param userIdentityIds distinct identity ids of the users
+   * @param propertiesProvider gives the properties of a user's new item, from
+   *          the user identity id and the items it replaces
+   * @return the created items, in the order of the users
+   * @throws java.util.ConcurrentModificationException when one of the replaced
+   *           items is deleted meanwhile
+   */
+  List<MetadataItem> replaceUsersMetadataItems(String metadataTypeName,
+                                               MetadataObject object,
+                                               List<Long> userIdentityIds,
+                                               BiFunction<Long, List<MetadataItem>, Map<String, String>> propertiesProvider);
 
   /**
    * @param metadataItem {@link MetadataItem}

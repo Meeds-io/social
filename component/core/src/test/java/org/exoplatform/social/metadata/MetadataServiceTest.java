@@ -20,28 +20,42 @@ package org.exoplatform.social.metadata;
 
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
+
+import java.lang.reflect.Field;
+import java.sql.Connection;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+import org.hibernate.TransactionException;
 import org.hibernate.stat.Statistics;
 import org.junit.Test;
 import org.picocontainer.Startable;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.commons.persistence.impl.EntityManagerHolder;
 import org.exoplatform.commons.persistence.impl.EntityManagerService;
 import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.container.xml.ObjectParameter;
 import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.services.listener.Event;
+import org.exoplatform.services.listener.Listener;
 import org.exoplatform.services.listener.ListenerService;
 import org.exoplatform.social.common.ObjectAlreadyExistsException;
 import org.exoplatform.social.core.identity.model.Identity;
@@ -65,6 +79,11 @@ public class MetadataServiceTest extends AbstractCoreTest {
   private static boolean  allowMultipleItemsPerObject;
 
   private static boolean  shareable;
+
+  /** The created items announced, shared by the single listener */
+  private static final List<String> ITEM_ANNOUNCEMENTS = new ArrayList<>();
+
+  private static boolean            itemListenerRegistered;
 
   private Identity        rootIdentity;
 
@@ -2090,6 +2109,254 @@ public class MetadataServiceTest extends AbstractCoreTest {
 
   private MetadataObject newMetadataObjectInstance(String objectType, String objectId, String parentObjectId) {
     return new MetadataObject(objectType, objectId, parentObjectId);
+  }
+
+  public void testReplaceUsersMetadataItemsCreatesThenReplaces() throws Exception {
+    MetadataObject object = replacedObject("replaced");
+    List<Long> users = userIds(rootIdentity, johnIdentity, maryIdentity);
+
+    metadataService.replaceUsersMetadataItems(userMetadataType.getName(), object, users, appendingStep());
+    restartTransaction();
+    List<MetadataItem> items = metadataService.replaceUsersMetadataItems(userMetadataType.getName(),
+                                                                         object,
+                                                                         users,
+                                                                         appendingStep());
+    restartTransaction();
+
+    assertEquals(users, items.stream().map(MetadataItem::getCreatorId).toList());
+    for (Long userId : users) {
+      MetadataKey key = userKey(userId);
+      assertEquals(userId.longValue(), metadataService.getMetadataByKey(key).getCreatorId());
+      List<MetadataItem> storedItems = metadataService.getMetadataItemsByMetadataAndObject(key, object);
+      assertEquals(1, storedItems.size());
+      assertEquals("xx", storedItems.get(0).getProperties().get("step"));
+      assertEquals(userId.longValue(), storedItems.get(0).getCreatorId());
+      assertEquals(object.getSpaceId(), storedItems.get(0).getSpaceId());
+    }
+  }
+
+  public void testReplaceUsersMetadataItemsGivesANewItemToAUserWhoHasNoneAnymore() throws Exception {
+    MetadataObject object = replacedObject("read");
+    List<Long> users = userIds(rootIdentity, johnIdentity);
+    metadataService.replaceUsersMetadataItems(userMetadataType.getName(), object, users, appendingStep());
+    restartTransaction();
+    metadataService.deleteMetadataItem(metadataService.getMetadataItemsByMetadataAndObject(userKey(users.get(1)), object)
+                                                      .get(0)
+                                                      .getId(),
+                                       false);
+    restartTransaction();
+
+    metadataService.replaceUsersMetadataItems(userMetadataType.getName(), object, users, appendingStep());
+    restartTransaction();
+
+    assertEquals("xx",
+                 metadataService.getMetadataItemsByMetadataAndObject(userKey(users.get(0)), object)
+                                .get(0)
+                                .getProperties()
+                                .get("step"));
+    assertEquals("x",
+                 metadataService.getMetadataItemsByMetadataAndObject(userKey(users.get(1)), object)
+                                .get(0)
+                                .getProperties()
+                                .get("step"));
+  }
+
+  public void testReplaceUsersMetadataItemsInOneTransactionWithAsManyReadsAsForOneUser() throws Exception {
+    List<Long> users = userIds(rootIdentity, johnIdentity, maryIdentity);
+    MetadataObject object = replacedObject("counted");
+    metadataService.replaceUsersMetadataItems(userMetadataType.getName(), object, users, appendingStep());
+    restartTransaction();
+    Statistics statistics = getService(EntityManagerService.class).getEntityManagerFactory()
+                                                                  .unwrap(SessionFactory.class)
+                                                                  .getStatistics();
+    statistics.setStatisticsEnabled(true);
+    try {
+      List<Long> oneUserReads = countReads(statistics, object, users.subList(0, 1));
+      restartTransaction();
+      List<Long> threeUsersReads = countReads(statistics, object, users);
+
+      assertEquals(oneUserReads, threeUsersReads);
+      assertEquals(1, statistics.getTransactionCount());
+    } finally {
+      statistics.setStatisticsEnabled(false);
+    }
+  }
+
+  public void testReplaceUsersMetadataItemsBroadcastsOnceCommitted() throws Exception {
+    List<Long> users = userIds(rootIdentity, johnIdentity);
+    MetadataObject object = replacedObject("announced");
+    List<String> announcements = listenToCreatedItems();
+
+    List<MetadataItem> items = metadataService.replaceUsersMetadataItems(userMetadataType.getName(),
+                                                                         object,
+                                                                         users,
+                                                                         appendingStep());
+
+    assertEquals(items.stream().map(item -> item.getId() + " " + item.getCreatorId() + " false").toList(), announcements);
+  }
+
+  public void testReplaceUsersMetadataItemsWritesNothingWhenOneUserFails() throws Exception {
+    List<Long> users = userIds(rootIdentity, johnIdentity);
+    MetadataObject object = replacedObject("failing");
+    metadataService.replaceUsersMetadataItems(userMetadataType.getName(), object, users, appendingStep());
+    restartTransaction();
+    List<String> announcements = listenToCreatedItems();
+
+    assertThrows(IllegalStateException.class,
+                 () -> metadataService.replaceUsersMetadataItems(userMetadataType.getName(),
+                                                                 object,
+                                                                 users,
+                                                                 (userId, replaced) -> {
+                                                                   if (userId.equals(users.get(1))) {
+                                                                     throw new IllegalStateException("Fails for " + userId);
+                                                                   }
+                                                                   return Collections.singletonMap("step", "lost");
+                                                                 }));
+
+    assertTrue(announcements.isEmpty());
+    metadataService.replaceUsersMetadataItems(userMetadataType.getName(), object, users, appendingStep());
+    restartTransaction();
+    for (Long userId : users) {
+      assertEquals("xx",
+                   metadataService.getMetadataItemsByMetadataAndObject(userKey(userId), object)
+                                  .get(0)
+                                  .getProperties()
+                                  .get("step"));
+    }
+  }
+
+  public void testReplaceUsersMetadataItemsFailsWhenAReplacedItemIsDeletedMeanwhile() throws Exception {
+    List<Long> users = userIds(rootIdentity, johnIdentity);
+    MetadataObject object = replacedObject("concurrent");
+    metadataService.replaceUsersMetadataItems(userMetadataType.getName(), object, users, appendingStep());
+    restartTransaction();
+    MetadataStorage storage = getService(MetadataStorage.class);
+    MetadataStorage concurrentlyRead = spy(storage);
+    doReturn(1).when(concurrentlyRead).deleteMetadataItemsByIds(anyList());
+    Field storageField = MetadataServiceImpl.class.getDeclaredField("metadataStorage");
+    storageField.setAccessible(true);
+    storageField.set(metadataService, concurrentlyRead);
+    try {
+      assertThrows(ConcurrentModificationException.class,
+                   () -> metadataService.replaceUsersMetadataItems(userMetadataType.getName(),
+                                                                   object,
+                                                                   users,
+                                                                   appendingStep()));
+    } finally {
+      storageField.set(metadataService, storage);
+    }
+    restartTransaction();
+
+    for (Long userId : users) {
+      List<MetadataItem> items = metadataService.getMetadataItemsByMetadataAndObject(userKey(userId), object);
+      assertEquals(1, items.size());
+      assertEquals("x", items.get(0).getProperties().get("step"));
+    }
+  }
+
+  /**
+   * A rollback that fails, the connection being lost, leaves the rows of the
+   * group to write in the persistence context of the thread: the next write of
+   * the thread must not send them
+   */
+  public void testReplaceUsersMetadataItemsLeavesNothingToSendWhenItsRollbackFails() throws Exception {
+    List<Long> users = userIds(rootIdentity, johnIdentity);
+    MetadataObject object = replacedObject("lost");
+    metadataService.replaceUsersMetadataItems(userMetadataType.getName(), object, users, appendingStep());
+    restartTransaction();
+
+    assertThrows(TransactionException.class,
+                 () -> metadataService.replaceUsersMetadataItems(userMetadataType.getName(),
+                                                                 object,
+                                                                 users,
+                                                                 (userId, replaced) -> {
+                                                                   if (userId.equals(users.get(1))) {
+                                                                     loseConnection();
+                                                                   }
+                                                                   return Collections.singletonMap("step", "lost");
+                                                                 }));
+    // The first read after the loss fails, which releases the lost connection
+    assertThrows(RuntimeException.class,
+                 () -> EntityManagerHolder.get()
+                                          .createQuery("SELECT COUNT(m.id) FROM SocMetadataEntity m", Long.class)
+                                          .getSingleResult());
+    metadataService.createMetadataItem(replacedObject("written"),
+                                       userKey(users.get(1)),
+                                       Collections.singletonMap("step", "written"),
+                                       users.get(1));
+    restartTransaction();
+
+    List<MetadataItem> items = metadataService.getMetadataItemsByMetadataAndObject(userKey(users.get(0)), object);
+    assertEquals(1, items.size());
+    assertEquals("x", items.get(0).getProperties().get("step"));
+  }
+
+  /** Closes the connection of the thread, as when the database goes away */
+  private void loseConnection() {
+    EntityManagerHolder.get().unwrap(Session.class).doWork(Connection::close);
+    throw new IllegalStateException("The connection is lost");
+  }
+
+  /** No space, so that the listener of the created items reads nothing */
+  private MetadataObject replacedObject(String objectId) {
+    return new MetadataObject("replacedType", objectId, null, -1);
+  }
+
+  private List<Long> userIds(Identity... identities) {
+    return Arrays.stream(identities).map(identity -> Long.parseLong(identity.getId())).toList();
+  }
+
+  private MetadataKey userKey(long userId) {
+    return new MetadataKey(userMetadataType.getName(), String.valueOf(userId), userId);
+  }
+
+  private BiFunction<Long, List<MetadataItem>, Map<String, String>> appendingStep() {
+    return (userId, replaced) -> Collections.singletonMap("step",
+                                                          replaced.stream()
+                                                                  .map(item -> item.getProperties().get("step"))
+                                                                  .collect(Collectors.joining()) + "x");
+  }
+
+  /**
+   * The queries, entity fetches and collection fetches of a replacement: those
+   * done before the first item is created, then those of the whole call
+   */
+  private List<Long> countReads(Statistics statistics, MetadataObject object, List<Long> users) {
+    List<Long> reads = new ArrayList<>();
+    statistics.clear();
+    metadataService.replaceUsersMetadataItems(userMetadataType.getName(), object, users, (userId, replaced) -> {
+      if (reads.isEmpty()) {
+        reads.addAll(readCounts(statistics));
+      }
+      return Collections.singletonMap("step", "y");
+    });
+    reads.addAll(readCounts(statistics));
+    return reads;
+  }
+
+  private List<Long> readCounts(Statistics statistics) {
+    return List.of(statistics.getQueryExecutionCount(),
+                   statistics.getEntityFetchCount(),
+                   statistics.getCollectionFetchCount());
+  }
+
+  /**
+   * Collects the created items announced, each with whether a transaction was
+   * active then
+   */
+  private List<String> listenToCreatedItems() {
+    if (!itemListenerRegistered) {
+      getService(ListenerService.class).addListener("social.metadataItem.created", new Listener<Long, MetadataItem>() {
+        @Override
+        public void onEvent(Event<Long, MetadataItem> event) throws Exception {
+          ITEM_ANNOUNCEMENTS.add(event.getData().getId() + " " + event.getSource() + " "
+              + EntityManagerHolder.get().getTransaction().isActive());
+        }
+      });
+      itemListenerRegistered = true;
+    }
+    ITEM_ANNOUNCEMENTS.clear();
+    return ITEM_ANNOUNCEMENTS;
   }
 
   private Metadata newMetadataInstance(long audienceId,

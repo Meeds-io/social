@@ -18,6 +18,8 @@
  */
 package org.exoplatform.social.notification.channel;
 
+import java.util.List;
+
 import org.exoplatform.commons.api.notification.NotificationContext;
 import org.exoplatform.commons.api.notification.channel.AbstractChannel;
 import org.exoplatform.commons.api.notification.channel.template.AbstractTemplateBuilder;
@@ -57,6 +59,16 @@ public class SpaceWebChannel extends AbstractChannel {
     NotificationInfo notification = ctx.getNotificationInfo();
     try {
       spaceWebNotificationService.dispatch(notification, username);
+    } catch (Exception e) {
+      LOG.warn("Error processing notification {}", notification, e);
+    }
+  }
+
+  @Override
+  public void dispatch(NotificationContext ctx, List<String> usernames) {
+    NotificationInfo notification = ctx.getNotificationInfo();
+    try {
+      spaceWebNotificationService.dispatch(notification, usernames);
     } catch (Exception e) {
       LOG.warn("Error processing notification {}", notification, e);
     }

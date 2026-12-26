@@ -176,6 +176,14 @@ public class MetadataDAO extends GenericDAOJPAImpl<MetadataEntity, Long> {
     }
   }
 
+  public List<MetadataEntity> findByNames(long type, List<String> names) {
+    TypedQuery<MetadataEntity> query = getEntityManager().createNamedQuery("SocMetadataEntity.findByNames",
+                                                                           MetadataEntity.class);
+    query.setParameter(METADATA_TYPE, type);
+    query.setParameter("names", names);
+    return query.getResultList();
+  }
+
   public List<MetadataEntity> getMetadatas(long type, long limit) {
     TypedQuery<MetadataEntity> query = getEntityManager().createNamedQuery("SocMetadataEntity.getMetadatas",
                                                                            MetadataEntity.class);
