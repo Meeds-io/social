@@ -26,6 +26,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import org.exoplatform.commons.search.domain.Document;
@@ -49,6 +50,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 @RunWith(MockitoJUnitRunner.class)
@@ -238,6 +240,16 @@ public class ProfileIndexingServiceConnectorTest extends AbstractCoreTest {
     } finally {
       profilePropertyService.showPropertySetting(identityId, emailSettingId);
     }
+  }
+
+  @Test
+  public void testDocumentHoldsTheMembershipsOfTheUser() {
+    Mockito.when(userPermissionService.getPermissionTokens("root"))
+           .thenReturn(List.of("member:/platform/users", "inherited:member:/platform/administrators"));
+
+    Document document = profileIndexingServiceConnector.update(userIdentity.getId());
+
+    assertEquals(Set.of("member:/platform/users", "inherited:member:/platform/administrators"), document.getPermissions());
   }
 
   @Test

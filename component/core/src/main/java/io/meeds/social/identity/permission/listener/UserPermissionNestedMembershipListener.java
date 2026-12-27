@@ -116,7 +116,6 @@ public class UserPermissionNestedMembershipListener extends Listener<NestedMembe
                                                           userName,
                                                           organizationService.getMembershipHandler()
                                                                              .findMembershipsByUser(userName, true));
-      indexingService.reindex(UserPermissionService.INDEX_CONNECTOR_NAME, userName);
       indexingService.reindex(ProfileIndexingServiceConnector.TYPE, String.valueOf(identityId));
     } catch (Exception e) {
       LOG.warn("Error recomputing inherited user permissions for user {}", userName, e);

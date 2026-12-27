@@ -24,6 +24,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -92,8 +93,8 @@ public class UserPermissionMembershipListenerTest {
     verify(userPermissionService).saveDirectMembership(101L, "alice", GROUP_ID, "member");
     verify(userPermissionService, never()).removeDirectMembership(any(), any(), any());
     verify(userPermissionService).recomputeInheritedMemberships(101L, "alice", List.of());
-    verify(indexingService).reindex(UserPermissionService.INDEX_CONNECTOR_NAME, "alice");
     verify(indexingService).reindex(ProfileIndexingServiceConnector.TYPE, "101");
+    verifyNoMoreInteractions(indexingService);
     verify(identityStorage).updateIdentityMembership("alice");
   }
 
@@ -109,6 +110,8 @@ public class UserPermissionMembershipListenerTest {
     verify(userPermissionService).removeDirectMembership("alice", GROUP_ID, "member");
     verify(userPermissionService, never()).saveDirectMembership(anyLong(), any(), any(), any());
     verify(userPermissionService).recomputeInheritedMemberships(101L, "alice", List.of());
+    verify(indexingService).reindex(ProfileIndexingServiceConnector.TYPE, "101");
+    verifyNoMoreInteractions(indexingService);
     verify(identityStorage).updateIdentityMembership("alice");
   }
 

@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -119,8 +120,8 @@ public class UserPermissionBackfillUpgradePluginTest {
     verify(userPermissionService, times(1)).saveDirectMembership(101L, "alice", GROUP_ID, "member");
     verify(userPermissionService, never()).saveDirectMembership(101L, "alice", "/platform/admin", "member");
     verify(userPermissionService, times(1)).recomputeInheritedMemberships(101L, "alice", aliceResolvedMemberships);
-    verify(indexingService, times(1)).reindex(UserPermissionService.INDEX_CONNECTOR_NAME, "alice");
     verify(indexingService, times(1)).reindex(ProfileIndexingServiceConnector.TYPE, "101");
+    verifyNoMoreInteractions(indexingService);
   }
 
   @Test
