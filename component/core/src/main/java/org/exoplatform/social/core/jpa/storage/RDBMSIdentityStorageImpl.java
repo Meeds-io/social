@@ -31,11 +31,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.stream.Collectors;
 
-import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -84,6 +84,8 @@ import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.storage.IdentityStorageException;
 import org.exoplatform.social.core.storage.api.ActivityStorage;
 import org.exoplatform.social.core.storage.api.IdentityStorage;
+import org.exoplatform.social.core.storage.cache.SocialStorageCacheService;
+import org.exoplatform.social.core.storage.cache.model.key.IdentityKey;
 
 import io.meeds.social.space.constant.SpaceMembershipStatus;
 
@@ -789,17 +791,15 @@ public class RDBMSIdentityStorageImpl implements IdentityStorage {
       throw new IllegalArgumentException("Space shouldn't be null");
     }
 
-    Sorting sorting = profileFilter.getSorting();
-    String sortFieldName = sorting == null || sorting.sortBy == null ? null : sorting.sortBy.getFieldName();
-    String sortDirection = sorting == null || sorting.sortBy == null ? null : sorting.orderBy.name();
     List<String> excludedMembers = new ArrayList<>();
     if (profileFilter.getExcludedIdentityList() != null) {
       for (Identity identity : profileFilter.getExcludedIdentityList()) {
-        excludedMembers.add(identity.getRemoteId());
+        if (identity.getRemoteId() != null) {
+          excludedMembers.add(identity.getRemoteId());
+        }
       }
     }
     SpaceMembershipStatus status = null;
-    List<String> spaceMembers;
     if (!SpaceMemberFilterListAccess.Type.DISABLED.equals(type)) {
       switch (type) {
         case MANAGER:
@@ -820,46 +820,29 @@ public class RDBMSIdentityStorageImpl implements IdentityStorage {
         default:
           status = SpaceMembershipStatus.MEMBER;
       }
-      spaceMembers = getSpaceMembers(space.getId(), status);
-    } else {
-      spaceMembers = getDisabledSpaceMembers(Long.parseLong(space.getId()));
     }
 
-    List<String> remoteIds = profileFilter.getRemoteIds();
-    spaceMembers = spaceMembers.stream()
-                               .filter(username -> !excludedMembers.contains(username)
-                                                   && (CollectionUtils.isEmpty(remoteIds) || remoteIds.contains(username)))
-                               .distinct()
-                               .toList();
-
-    if (profileFilter.getExcludedIdentityList() != null) {
-      for (Identity identity : profileFilter.getExcludedIdentityList()) {
-        spaceMembers.remove(identity.getRemoteId());
-      }
-    }
-
-    if(spaceMembers.isEmpty()) {
-      return Collections.emptyList();
-    } else if (profileFilter.isEmpty() || SpaceMemberFilterListAccess.Type.DISABLED.equals(type)) {
+    List<String> remoteIds = profileFilter.getRemoteIds() == null ? Collections.emptyList() : profileFilter.getRemoteIds();
+    if (profileFilter.isEmpty() || SpaceMemberFilterListAccess.Type.DISABLED.equals(type)) {
       // Retrieve space members from DB
-
-      List<Identity> identities = new ArrayList<>();
-      if (spaceMembers.size() > 1) {
-        spaceMembers = sortIdentities(spaceMembers, sortFieldName, sortDirection, false);
-      }
-
-      int i = (int) offset;
-      long indexLimit = offset + limit;
-      while (i < spaceMembers.size() && i < indexLimit) {
-        String spaceMemberUserName = spaceMembers.get(i++);
-        Identity identity = getOrCreateUserIdentityUsingCache(OrganizationIdentityProvider.NAME, spaceMemberUserName);
-        if (identity != null) {
-          identities.add(identity);
-        }
-      }
-      return identities;
+      return findIdentitiesByIds(getSpaceMemberPageIds(Long.parseLong(space.getId()),
+                                                       status,
+                                                       excludedMembers,
+                                                       remoteIds,
+                                                       profileFilter.getSorting(),
+                                                       offset,
+                                                       limit));
     } else {
       // Retrieve space members from ES
+      List<String> spaceMembers = getSpaceMembers(space.getId(), status).stream()
+                                                                       .filter(username -> !excludedMembers.contains(username)
+                                                                           && (remoteIds.isEmpty()
+                                                                               || remoteIds.contains(username)))
+                                                                       .distinct()
+                                                                       .toList();
+      if (spaceMembers.isEmpty()) {
+        return Collections.emptyList();
+      }
 
       try {
         profileFilter = profileFilter.clone();
@@ -867,11 +850,74 @@ public class RDBMSIdentityStorageImpl implements IdentityStorage {
         LOG.warn("Error while cloning profile filter", e);
       }
       profileFilter.setRemoteIds(spaceMembers);
-      return getProfileSearchConnector().search(null, profileFilter, null, offset, limit)
-          .stream()
-          .map(getRDBMSCachedIdentityStorage()::findIdentityById)
-          .toList();
+      return findIdentitiesByIds(getProfileSearchConnector().search(null, profileFilter, null, offset, limit));
     }
+  }
+
+  private List<String> getSpaceMemberPageIds(Long spaceId,
+                                             SpaceMembershipStatus status,
+                                             List<String> excludedUsernames,
+                                             List<String> usernames,
+                                             Sorting sorting,
+                                             long offset,
+                                             long limit) {
+    if (limit <= 0) {
+      return Collections.emptyList();
+    }
+    int first = (int) Math.min(offset, Integer.MAX_VALUE);
+    int max = (int) Math.min(limit, Integer.MAX_VALUE);
+    // A list of one user is answered unsorted: this user is listed even without
+    // a value for the sort property. Two users are enough to tell such a list
+    List<Long> ids;
+    if (status == null) {
+      // No membership status tells the disabled users: two of them are looked
+      // for first, which also answers a list of nobody or of one user
+      List<Long> two = spaceMemberDAO.getSpaceMemberIdentityIds(spaceId, null, excludedUsernames, usernames, null, 0, 2);
+      if (two.size() < 2) {
+        ids = first == 0 ? two : Collections.emptyList();
+      } else {
+        ids = spaceMemberDAO.getSpaceMemberIdentityIds(spaceId, null, excludedUsernames, usernames, sorting, first, max);
+      }
+    } else if (!spaceMemberDAO.hasSpaceMembership(spaceId, status, excludedUsernames, usernames)) {
+      // Nobody holds the status: no identity is looked for
+      ids = Collections.emptyList();
+    } else {
+      ids = spaceMemberDAO.getSpaceMemberIdentityIds(spaceId, status, excludedUsernames, usernames, sorting, first, max);
+      if (ids.isEmpty() && first == 0) {
+        List<Long> two = spaceMemberDAO.getSpaceMemberIdentityIds(spaceId, status, excludedUsernames, usernames, null, 0, 2);
+        if (two.size() == 1) {
+          ids = two;
+        }
+      }
+    }
+    return ids.stream().map(String::valueOf).toList();
+  }
+
+  /**
+   * @param identityIds identity identifiers
+   * @return the identities, those no longer found being left out. Those the
+   *         cache misses are read together first, into the persistence context
+   *         the reads by identifier look into
+   */
+  private List<Identity> findIdentitiesByIds(List<String> identityIds) {
+    if (!identityIds.isEmpty()) {
+      SocialStorageCacheService cacheService = CommonsUtils.getService(SocialStorageCacheService.class);
+      List<Long> missingIds = identityIds.stream()
+                                         .filter(id -> {
+                                           IdentityKey key = new IdentityKey(id);
+                                           return cacheService.getIdentityCache().get(key) == null
+                                               || cacheService.getProfileCache().get(key) == null;
+                                         })
+                                         .map(Long::valueOf)
+                                         .toList();
+      if (!missingIds.isEmpty()) {
+        identityDAO.findIdentitiesWithProfileByIDs(missingIds);
+      }
+    }
+    return identityIds.stream()
+                      .map(getRDBMSCachedIdentityStorage()::findIdentityById)
+                      .filter(Objects::nonNull)
+                      .toList();
   }
 
   @Override

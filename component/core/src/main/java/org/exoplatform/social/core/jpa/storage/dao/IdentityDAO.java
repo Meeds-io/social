@@ -44,6 +44,16 @@ public interface IdentityDAO extends GenericDAO<IdentityEntity, Long> {
    */
   List<String> findEnabledRemoteIds(String providerId, List<String> remoteIds);
 
+  /**
+   * Reads identities with their properties and experiences, by two queries per
+   * 1,000 identifiers, so that the reads by identifier made after them in the
+   * same persistence context send none
+   *
+   * @param ids identity identifiers
+   * @return the identities found, in no particular order
+   */
+  List<IdentityEntity> findIdentitiesWithProfileByIDs(List<Long> ids);
+
   ListAccess<IdentityEntity> findIdentities(ExtendProfileFilter filter);
 
   List<Long> getAllIds(int offset, int limit);  

@@ -20,20 +20,29 @@ package org.exoplatform.social.core.jpa.storage;
 
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.file.services.FileService;
 import org.exoplatform.commons.persistence.impl.EntityManagerService;
+import org.exoplatform.services.cache.CacheService;
 import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.services.organization.Group;
 import org.exoplatform.services.organization.GroupHandler;
@@ -49,6 +58,9 @@ import org.exoplatform.social.core.identity.model.IdentityWithRelationship;
 import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.identity.provider.SpaceIdentityProvider;
+import org.exoplatform.social.core.jpa.search.ProfileSearchConnector;
+import org.exoplatform.social.core.jpa.storage.dao.IdentityDAO;
+import org.exoplatform.social.core.jpa.storage.dao.SpaceMemberDAO;
 import org.exoplatform.social.core.jpa.test.AbstractCoreTest;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.model.AvatarAttachment;
@@ -64,8 +76,12 @@ import org.exoplatform.social.core.storage.api.IdentityStorage;
 import org.exoplatform.social.core.storage.cache.CachedSpaceStorage;
 import org.exoplatform.social.core.storage.cache.SocialStorageCacheService;
 import org.exoplatform.social.core.storage.cache.model.key.IdentityKey;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
+import org.mockito.ArgumentCaptor;
 
 import io.meeds.social.identity.permission.entity.UserPermissionEntity;
+import io.meeds.social.space.constant.SpaceMembershipStatus;
 import jakarta.persistence.EntityManager;
 import lombok.SneakyThrows;
 
@@ -1790,6 +1806,379 @@ public class IdentityStorageTest extends AbstractCoreTest {
     assertEquals("List '" + identitiesList + "' is not sorted", identitiesList, identitiesListBackup);
   }
 
+
+  /**
+   * The page of a space's members, compared with what the former rule answers:
+   * the usernames of the status read at once, then filtered, sorted and paged.
+   * Users of the same sort value are compared in their creation order. The
+   * usernames of the ties run the other way.
+   */
+  public void testSpaceMembersPageKeepsTheFormerMembersAndOrder() throws Exception {
+    createPageMember("page-zoe", "Ann", "Smith");
+    createPageMember("page-abe", "ann", "smith");
+    Identity bob = createPageMember("page-bob", "Bob", "Adams");
+    Identity carl = createPageMember("page-carl", "Carl", "Zimmer");
+    createPageMember("page-nolast", "Dan", null);
+    createPageMember("page-manager", "Eve", "Baker");
+    createPageMember("page-redactor", "Fay", "Cole");
+    createPageMember("page-publisher", "Guy", "Dunn");
+    createPageMember("page-invited1", "Hal", "Ford");
+    createPageMember("page-invited2", "Ida", "Egan");
+    createPageMember("page-pending1", "Jan", "Hunt");
+    createPageMember("page-pending2", "Kim", "Gray");
+    Identity disabled = createPageMember("page-disabled", "Lee", "Moss");
+    Identity disabledToo = createPageMember("page-disabled2", "Max", "Lane");
+    Identity deleted = createPageMember("page-deleted", "Ned", "Young");
+    identityStorage.deleteIdentity(deleted);
+    Identity gone = createPageMember("page-gone", "Oda", "North");
+    identityStorage.deleteIdentity(gone);
+
+    // A space named as a member's username, with the same names as this member
+    Identity spaceNamedAsMember = new Identity(SpaceIdentityProvider.NAME, "page-bob");
+    identityStorage.saveIdentity(spaceNamedAsMember);
+    saveNames(spaceNamedAsMember, "Bob", "Adams");
+
+    Space space = createPageSpace("pagespace",
+                                  new String[] { "page-zoe", "page-abe", "page-bob", "page-carl", "page-nolast", "page-disabled",
+                                      "page-deleted", "page-gone", "page-ghost" },
+                                  new String[] { "page-manager", "page-disabled" });
+    space.setRedactors(new String[] { "page-redactor" });
+    space.setPublishers(new String[] { "page-publisher", "page-disabled2" });
+    space.setInvitedUsers(new String[] { "page-invited1", "page-invited2" });
+    space.setPendingUsers(new String[] { "page-pending1", "page-pending2" });
+    spaceStorage.saveSpace(space, false);
+    Identity disabledNoLast = createPageMember("page-disabled-nolast", "Ora", null);
+    Space single = createPageSpace("singlespace", new String[] { "page-nolast", "page-disabled-nolast" }, new String[] {});
+    identityStorage.processEnabledIdentity(disabled, false);
+    identityStorage.processEnabledIdentity(disabledToo, false);
+    identityStorage.processEnabledIdentity(gone, false);
+    identityStorage.processEnabledIdentity(disabledNoLast, false);
+    restartTransaction();
+
+    try {
+      assertEquals(List.of("page-bob", "page-zoe", "page-abe", "page-deleted", "page-carl"),
+                   spaceMembersPage(space, sortedFilter(SortBy.LASTNAME, OrderBy.ASC), SpaceMemberFilterListAccess.Type.MEMBER, 0, 20));
+      assertEquals(List.of("page-carl", "page-deleted", "page-zoe", "page-abe", "page-bob"),
+                   spaceMembersPage(space, sortedFilter(SortBy.LASTNAME, OrderBy.DESC), SpaceMemberFilterListAccess.Type.MEMBER, 0, 20));
+      assertEquals(List.of("page-nolast"),
+                   spaceMembersPage(single, sortedFilter(SortBy.LASTNAME, OrderBy.ASC), SpaceMemberFilterListAccess.Type.MEMBER, 0, 20));
+
+      assertEquals(List.of("page-disabled-nolast"),
+                   spaceMembersPage(single,
+                                    sortedFilter(SortBy.LASTNAME, OrderBy.ASC),
+                                    SpaceMemberFilterListAccess.Type.DISABLED,
+                                    0,
+                                    20));
+
+      List<ProfileFilter> filters = new ArrayList<>();
+      filters.add(new ProfileFilter());
+      for (SortBy sortBy : List.of(SortBy.FIRSTNAME, SortBy.LASTNAME, SortBy.FULLNAME)) {
+        for (OrderBy orderBy : OrderBy.values()) {
+          filters.add(sortedFilter(sortBy, orderBy));
+        }
+      }
+      filters.add(sortedFilter(SortBy.DATE, OrderBy.ASC));
+      List<List<Identity>> excludedCases = List.of(List.of(), List.of(bob), List.of(bob, carl));
+      List<List<String>> requestedCases = List.of(List.of(),
+                                                  List.of("page-abe"),
+                                                  List.of("page-zoe", "page-bob", "page-disabled", "page-gone", "page-invited1"));
+      int[][] pages = { { 0, 20 }, { 1, 3 }, { 50, 20 } };
+      for (Space currentSpace : List.of(space, single)) {
+        for (SpaceMemberFilterListAccess.Type type : SpaceMemberFilterListAccess.Type.values()) {
+          for (ProfileFilter base : filters) {
+            for (List<Identity> excluded : excludedCases) {
+              for (List<String> requested : requestedCases) {
+                ProfileFilter filter = base.clone();
+                filter.setExcludedIdentityList(new ArrayList<>(excluded));
+                filter.setRemoteIds(requested.isEmpty() ? null : requested);
+                for (int[] page : pages) {
+                  String message = currentSpace.getPrettyName() + " " + type + " " + filter.getSorting().sortBy + " "
+                      + filter.getSorting().orderBy + " without " + excluded.stream().map(Identity::getRemoteId).toList()
+                      + " among " + requested + " at " + page[0] + "," + page[1];
+                  assertEquals(message,
+                               formerSpaceMembersPage(currentSpace, filter, type, page[0], page[1]),
+                               spaceMembersPage(currentSpace, filter, type, page[0], page[1]));
+                }
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      restartTransaction();
+      identityStorage.processEnabledIdentity(disabled, true);
+      identityStorage.processEnabledIdentity(disabledToo, true);
+      identityStorage.processEnabledIdentity(gone, true);
+      identityStorage.processEnabledIdentity(disabledNoLast, true);
+      identityStorage.deleteIdentity(spaceNamedAsMember);
+    }
+  }
+
+  public void testSpaceMembersPageStatementsDoNotGrowWithTheMembers() throws Exception {
+    String[] usernames = new String[50];
+    for (int i = 0; i < usernames.length; i++) {
+      usernames[i] = "statements" + (i + 10);
+      createPageMember(usernames[i], "First" + i, "Last" + i);
+    }
+    Space small = createPageSpace("smallspace", Arrays.copyOf(usernames, 5), new String[] {});
+    Space large = createPageSpace("largespace", usernames, new String[] {});
+
+    // One statement to tell the space has members, one for the page, one for
+    // its identities and properties, one for their experiences
+    assertEquals(4, countFirstPageStatements(small, 5));
+    assertEquals(4, countFirstPageStatements(large, 5));
+    assertEquals(4, countFirstPageStatements(large, 20));
+  }
+
+  public void testSpaceMembersPageOfNobodySendsOneStatement() throws Exception {
+    createPageMember("nobody-member", "Ann", "Smith");
+    createPageMember("nobody-invited", "Bob", "Adams");
+    createPageMember("nobody-other", "Carl", "Zimmer");
+    Identity disabled = createPageMember("nobody-disabled", "Dan", "Baker");
+    Space space = createPageSpace("nobodyspace", new String[] { "nobody-member" }, new String[] {});
+    Space other = createPageSpace("nobodyotherspace",
+                                  new String[] { "nobody-member", "nobody-disabled" },
+                                  new String[] {});
+    other.setInvitedUsers(new String[] { "nobody-invited" });
+    spaceStorage.saveSpace(other, false);
+    identityStorage.processEnabledIdentity(disabled, false);
+
+    try {
+      ProfileFilter excluding = new ProfileFilter();
+      excluding.setExcludedIdentityList(List.of(new Identity(OrganizationIdentityProvider.NAME, "nobody-invited")));
+      ProfileFilter requesting = new ProfileFilter();
+      requesting.setRemoteIds(List.of("nobody-other"));
+
+      assertEquals(1, countEmptyPageStatements(space, new ProfileFilter(), SpaceMemberFilterListAccess.Type.INVITED));
+      assertEquals(1, countEmptyPageStatements(other, excluding, SpaceMemberFilterListAccess.Type.INVITED));
+      assertEquals(1, countEmptyPageStatements(other, requesting, SpaceMemberFilterListAccess.Type.INVITED));
+      assertEquals(1, countEmptyPageStatements(space, new ProfileFilter(), SpaceMemberFilterListAccess.Type.DISABLED));
+      // A list of one disabled user: one statement for the user, two to read it
+      getService(CacheService.class).getAllCacheInstances().forEach(ExoCache::clearCache);
+      assertEquals(3,
+                   countPageStatements(identityStorage,
+                                       other,
+                                       new ProfileFilter(),
+                                       SpaceMemberFilterListAccess.Type.DISABLED,
+                                       20,
+                                       1));
+    } finally {
+      restartTransaction();
+      identityStorage.processEnabledIdentity(disabled, true);
+    }
+  }
+
+  public void testSpaceMembersPageLeavesOutAnIdentityNoLongerFound() throws Exception {
+    Identity member = createPageMember("removed-member", "Ann", "Smith");
+    Space space = createPageSpace("removedspace", new String[] { "removed-member" }, new String[] {});
+    // The second identifier stands for an identity removed after the page was
+    // looked for
+    IdentityStorage searchStorage = searchStorage(List.of(member.getId(), "999999999"));
+    ProfileFilter filter = new ProfileFilter();
+    filter.setName("removed");
+    getService(CacheService.class).getAllCacheInstances().forEach(ExoCache::clearCache);
+
+    List<Identity> page = searchStorage.getSpaceMemberIdentitiesByProfileFilter(space,
+                                                                                filter,
+                                                                                SpaceMemberFilterListAccess.Type.MEMBER,
+                                                                                0,
+                                                                                20);
+
+    assertEquals(List.of("removed-member"), page.stream().map(Identity::getRemoteId).toList());
+  }
+
+  public void testSpaceMembersPageDoesNotReadTheCachedIdentitiesAgain() throws Exception {
+    String[] usernames = new String[12];
+    for (int i = 0; i < usernames.length; i++) {
+      usernames[i] = "cached" + (i + 10);
+      createPageMember(usernames[i], "First" + i, "Last" + i);
+    }
+    Space space = createPageSpace("cachedspace", usernames, new String[] {});
+    countFirstPageStatements(space, 10);
+
+    // Another page of the same users: only the page is looked for
+    assertEquals(2,
+                 countPageStatements(identityStorage, space, new ProfileFilter(), SpaceMemberFilterListAccess.Type.MEMBER, 9, 9));
+
+    // The identities are cached, not their profiles: read together again
+    getService(SocialStorageCacheService.class).getProfileCache().clearCache();
+    assertEquals(4,
+                 countPageStatements(identityStorage, space, new ProfileFilter(), SpaceMemberFilterListAccess.Type.MEMBER, 8, 8));
+  }
+
+  public void testSpaceMembersSearchPageReadsTheIdentitiesTogether() throws Exception {
+    String[] usernames = new String[12];
+    List<String> identityIds = new ArrayList<>();
+    for (int i = 0; i < usernames.length; i++) {
+      usernames[i] = "search" + (i + 10);
+      identityIds.add(createPageMember(usernames[i], "First" + i, "Last" + i).getId());
+    }
+    Space space = createPageSpace("searchspace", usernames, new String[] {});
+    ProfileSearchConnector connector = mock(ProfileSearchConnector.class);
+    IdentityStorage searchStorage = searchStorage(connector, identityIds);
+    ProfileFilter filter = new ProfileFilter();
+    filter.setName("search");
+    filter.setExcludedIdentityList(List.of(new Identity(OrganizationIdentityProvider.NAME, usernames[0])));
+    getService(CacheService.class).getAllCacheInstances().forEach(ExoCache::clearCache);
+
+    // One statement for the member usernames, one for the identities and
+    // properties, one for their experiences
+    assertEquals(3,
+                 countPageStatements(searchStorage, space, filter, SpaceMemberFilterListAccess.Type.MEMBER, 12, 12));
+
+    ArgumentCaptor<ProfileFilter> searched = ArgumentCaptor.forClass(ProfileFilter.class);
+    verify(connector).search(any(), searched.capture(), any(), anyLong(), anyLong());
+    assertEquals(Arrays.stream(usernames).skip(1).toList(), searched.getValue().getRemoteIds().stream().sorted().toList());
+  }
+
+  private IdentityStorage searchStorage(List<String> identityIds) throws IllegalAccessException {
+    return searchStorage(mock(ProfileSearchConnector.class), identityIds);
+  }
+
+  private IdentityStorage searchStorage(ProfileSearchConnector connector,
+                                        List<String> identityIds) throws IllegalAccessException {
+    when(connector.search(any(), any(), any(), anyLong(), anyLong())).thenReturn(identityIds);
+    IdentityStorage searchStorage = new RDBMSIdentityStorageImpl(getService(IdentityDAO.class),
+                                                                 getService(SpaceMemberDAO.class),
+                                                                 getService(FileService.class),
+                                                                 getService(OrganizationService.class));
+    FieldUtils.writeField(searchStorage, "profileSearchConnector", connector, true);
+    return searchStorage;
+  }
+
+  private int countFirstPageStatements(Space space, int limit) throws Exception {
+    getService(CacheService.class).getAllCacheInstances().forEach(ExoCache::clearCache);
+    return countPageStatements(identityStorage,
+                               space,
+                               new ProfileFilter(),
+                               SpaceMemberFilterListAccess.Type.MEMBER,
+                               limit,
+                               limit);
+  }
+
+  private int countEmptyPageStatements(Space space,
+                                       ProfileFilter filter,
+                                       SpaceMemberFilterListAccess.Type type) throws Exception {
+    getService(CacheService.class).getAllCacheInstances().forEach(ExoCache::clearCache);
+    return countPageStatements(identityStorage, space, filter, type, 20, 0);
+  }
+
+  private int countPageStatements(IdentityStorage storage,
+                                  Space space,
+                                  ProfileFilter filter,
+                                  SpaceMemberFilterListAccess.Type type,
+                                  int limit,
+                                  int expectedSize) throws Exception {
+    restartTransaction();
+    Statistics statistics = getService(EntityManagerService.class).getEntityManager()
+                                                                  .getEntityManagerFactory()
+                                                                  .unwrap(SessionFactory.class)
+                                                                  .getStatistics();
+    statistics.setStatisticsEnabled(true);
+    statistics.clear();
+    List<Identity> page = storage.getSpaceMemberIdentitiesByProfileFilter(space, filter, type, 0, limit);
+    assertEquals(expectedSize, page.size());
+    page.forEach(identity -> assertNotNull(identity.getProfile().getFullName()));
+    return (int) statistics.getPrepareStatementCount();
+  }
+
+  private List<String> spaceMembersPage(Space space,
+                                        ProfileFilter filter,
+                                        SpaceMemberFilterListAccess.Type type,
+                                        int offset,
+                                        int limit) {
+    return identityStorage.getSpaceMemberIdentitiesByProfileFilter(space, filter, type, offset, limit)
+                          .stream()
+                          .map(Identity::getRemoteId)
+                          .toList();
+  }
+
+  private List<String> formerSpaceMembersPage(Space space,
+                                              ProfileFilter filter,
+                                              SpaceMemberFilterListAccess.Type type,
+                                              int offset,
+                                              int limit) {
+    SpaceMemberDAO spaceMemberDAO = getService(SpaceMemberDAO.class);
+    long spaceId = Long.parseLong(space.getId());
+    List<String> usernames = SpaceMemberFilterListAccess.Type.DISABLED.equals(type) ?
+        spaceMemberDAO.getDisabledSpaceMembers(spaceId, 0, Integer.MAX_VALUE) :
+        spaceMemberDAO.getSpaceMembers(spaceId, SpaceMembershipStatus.valueOf(type.name()), 0, Integer.MAX_VALUE);
+    List<String> excluded = filter.getExcludedIdentityList().stream().map(Identity::getRemoteId).toList();
+    List<String> requested = filter.getRemoteIds();
+    usernames = usernames.stream()
+                         .filter(username -> !excluded.contains(username)
+                                             && (requested == null || requested.isEmpty() || requested.contains(username)))
+                         .distinct()
+                         .toList();
+    if (usernames.size() > 1) {
+      String field = filter.getSorting().sortBy.getFieldName();
+      List<String> sorted = new ArrayList<>(spaceMemberDAO.sortSpaceMembers(usernames,
+                                                                            field,
+                                                                            filter.getSorting().orderBy.name(),
+                                                                            false)
+                                                          .stream()
+                                                          .distinct()
+                                                          .toList());
+      for (int start = 0, end = 0; start < sorted.size(); start = end) {
+        String value = sortValue(sorted.get(start), field);
+        for (end = start + 1; end < sorted.size() && value.equals(sortValue(sorted.get(end), field)); end++) {
+          // Same sort value
+        }
+        sorted.subList(start, end)
+              .sort(Comparator.comparingLong(username -> Long.parseLong(identityStorage.findIdentityId(OrganizationIdentityProvider.NAME,
+                                                                                                      username))));
+      }
+      usernames = sorted;
+    }
+    return usernames.stream().skip(offset).limit(limit).toList();
+  }
+
+  private String sortValue(String username, String field) {
+    Profile profile = identityStorage.findIdentity(OrganizationIdentityProvider.NAME, username).getProfile();
+    return String.valueOf(profile.getProperty(field)).toLowerCase();
+  }
+
+  private ProfileFilter sortedFilter(SortBy sortBy, OrderBy orderBy) {
+    ProfileFilter filter = new ProfileFilter();
+    filter.setSorting(new Sorting(sortBy, orderBy));
+    return filter;
+  }
+
+  private Identity createPageMember(String username, String firstName, String lastName) {
+    Identity identity = new Identity(OrganizationIdentityProvider.NAME, username);
+    identityStorage.saveIdentity(identity);
+    saveNames(identity, firstName, lastName);
+    tearDownIdentityList.add(identity);
+    return identity;
+  }
+
+  private void saveNames(Identity identity, String firstName, String lastName) {
+    Profile profile = new Profile(identity);
+    profile.setProperty(Profile.FIRST_NAME, firstName);
+    if (lastName != null) {
+      profile.setProperty(Profile.LAST_NAME, lastName);
+    }
+    profile.setProperty(Profile.FULL_NAME, lastName == null ? firstName : firstName + " " + lastName);
+    identityStorage.saveProfile(profile);
+  }
+
+  private Space createPageSpace(String name, String[] members, String[] managers) throws Exception {
+    Space space = new Space();
+    space.setDisplayName(name);
+    space.setPrettyName(name);
+    space.setRegistration(Space.OPEN);
+    space.setDescription(name);
+    space.setVisibility(Space.PUBLIC);
+    space.setGroupId(SpaceUtils.createGroup(name, "root"));
+    space.setUrl(name);
+    space.setManagers(managers);
+    space.setMembers(members);
+    space.setInvitedUsers(new String[] {});
+    space.setPendingUsers(new String[] {});
+    spaceStorage.saveSpace(space, true);
+    tearDownSpaceList.add(space);
+    return space;
+  }
 
   private Identity createUserIdentity(String username, boolean external) {
     Identity identity = new Identity(OrganizationIdentityProvider.NAME, username);
