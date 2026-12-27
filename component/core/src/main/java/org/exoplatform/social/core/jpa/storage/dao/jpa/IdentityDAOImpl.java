@@ -20,6 +20,7 @@ package org.exoplatform.social.core.jpa.storage.dao.jpa;
 
 import java.lang.reflect.Array;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -234,6 +235,29 @@ public class IdentityDAOImpl extends GenericDAOJPAImpl<IdentityEntity, Long> imp
     return ((Number) query.getSingleResult()).intValue();
   }
   
+
+  @Override
+  @SuppressWarnings("unchecked")
+  public Map<String, Long> countUsersByGroupIds(List<String> groupIds) {
+    if (CollectionUtils.isEmpty(groupIds)) {
+      return Collections.emptyMap();
+    }
+    // A user has one row by membership type, hence the DISTINCT count. A disabled or deleted
+    // user joins no identity: HAVING leaves out a group that has no other user. The outer
+    // join lets the database read the memberships first
+    Query query = getEntityManager().createNativeQuery("SELECT user_permission_1.GROUP_ID, COUNT(DISTINCT identity_1.identity_id) \n"
+        + " FROM SOC_USER_PERMISSION user_permission_1 \n"
+        + " LEFT JOIN SOC_IDENTITIES identity_1 ON identity_1.remote_id = user_permission_1.USER_NAME \n"
+        + " AND identity_1.provider_id = '" + OrganizationIdentityProvider.NAME + "' \n"
+        + " AND identity_1.deleted = FALSE \n"
+        + " AND identity_1.enabled = TRUE \n"
+        + " WHERE user_permission_1.GROUP_ID IN (:groupIds) \n"
+        + " GROUP BY user_permission_1.GROUP_ID \n"
+        + " HAVING COUNT(identity_1.identity_id) > 0");
+    query.setParameter("groupIds", groupIds);
+    List<Object[]> rows = query.getResultList();
+    return rows.stream().collect(Collectors.toMap(row -> (String) row[0], row -> ((Number) row[1]).longValue()));
+  }
 
   @Override
   @ExoTransactional

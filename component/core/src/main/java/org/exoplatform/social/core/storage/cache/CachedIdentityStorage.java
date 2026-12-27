@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import org.exoplatform.commons.cache.future.FutureExoCache;
 import org.exoplatform.commons.file.model.FileItem;
@@ -275,6 +276,11 @@ public class CachedIdentityStorage implements IdentityStorage {
     return identitiesCountCache.get(() -> new IntegerData(storage.getIdentitiesByProfileFilterCount(providerId, profileFilter)),
                                     new IdentityFilterKey(providerId, profileFilter))
                                .build();
+  }
+
+  @Override
+  public Map<String, Long> countUsersByGroupIds(List<String> groupIds) {
+    return storage.countUsersByGroupIds(groupIds);
   }
 
   public List<Identity> getSpaceMemberIdentitiesByProfileFilter(final Space space,

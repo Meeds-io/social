@@ -37,7 +37,12 @@ export default {
     group: {
       type: Object,
       default: null
-    }
+    },
+    // The number of members when the list of the groups already gives it
+    count: {
+      type: Number,
+      default: null
+    },
   },
   data: () => ({
     totalSize: 0,
@@ -53,6 +58,10 @@ export default {
   },
   methods: {
     async countGroupMembers() {
+      if (this.count !== null) {
+        this.totalSize = this.count;
+        return;
+      }
       try {
         this.loading = true;
         const data =

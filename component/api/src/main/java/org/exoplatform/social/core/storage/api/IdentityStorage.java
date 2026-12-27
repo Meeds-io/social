@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.social.core.identity.SpaceMemberFilterListAccess;
@@ -236,6 +237,18 @@ public interface IdentityStorage {
    */
   public int getIdentitiesByProfileFilterCount(final String providerId, final ProfileFilter profileFilter)
       throws IdentityStorageException;
+
+  /**
+   * Counts the enabled users of several groups at once, the members of their
+   * nested groups included
+   *
+   * @param groupIds ids of the groups
+   * @return the number of users of each group, a group without any user being
+   *         absent
+   */
+  default Map<String, Long> countUsersByGroupIds(List<String> groupIds) {
+    throw new UnsupportedOperationException();
+  }
 
   /**
    * Gets the type.

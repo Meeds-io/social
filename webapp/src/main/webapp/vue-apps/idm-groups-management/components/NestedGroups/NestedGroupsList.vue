@@ -40,7 +40,10 @@
         <td>{{ item.label }}</td>
         <td>{{ item.description }}</td>
         <td class="text-center">
-          <group-members-count :group="item" :key="item.id" />
+          <group-members-count
+            :group="item"
+            :count="item.membersCount"
+            :key="item.id" />
         </td>
       </tr>
     </template>
