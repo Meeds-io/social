@@ -313,6 +313,27 @@ public interface MetadataService {
   void deleteByMetadataTypeAndCreatorId(String metadataTypeName, long userIdentityId);
 
   /**
+   * Deletes with bulk statements the items that a user created in the
+   * {@link Metadata} of a key. Each deleted item is announced, without its
+   * properties
+   *
+   * @param metadataKey {@link MetadataKey} of the {@link Metadata}
+   * @param userIdentityId {@link Identity} id of the creator of the items
+   */
+  void deleteByMetadataKeyAndCreatorId(MetadataKey metadataKey, long userIdentityId);
+
+  /**
+   * Deletes with bulk statements the items of one space that a user created in
+   * the {@link Metadata} of a key. Each deleted item is announced, without its
+   * properties
+   *
+   * @param metadataKey {@link MetadataKey} of the {@link Metadata}
+   * @param spaceId {@link Space} technical identifier
+   * @param userIdentityId {@link Identity} id of the creator of the items
+   */
+  void deleteByMetadataKeyAndSpaceIdAndCreatorId(MetadataKey metadataKey, long spaceId, long userIdentityId);
+
+  /**
    * Deletes Metadata items for a given {@link Metadata} type, objectId and
    * objectType. This is generally called when the associated object has been
    * removed (activity removed, comment removed ...)

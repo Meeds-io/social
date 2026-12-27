@@ -21,6 +21,8 @@ package org.exoplatform.social.metadata;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 
@@ -60,6 +62,7 @@ import org.exoplatform.services.listener.ListenerService;
 import org.exoplatform.social.common.ObjectAlreadyExistsException;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.jpa.storage.dao.jpa.MetadataDAO;
+import org.exoplatform.social.core.jpa.storage.dao.jpa.MetadataItemDAO;
 import org.exoplatform.social.core.metadata.MetadataServiceImpl;
 import org.exoplatform.social.core.metadata.storage.MetadataStorage;
 import org.exoplatform.social.core.space.model.Space;
@@ -84,6 +87,11 @@ public class MetadataServiceTest extends AbstractCoreTest {
   private static final List<String> ITEM_ANNOUNCEMENTS = new ArrayList<>();
 
   private static boolean            itemListenerRegistered;
+
+  /** The deleted items announced, shared by the single listener */
+  private static final List<String> ITEM_DELETIONS = new ArrayList<>();
+
+  private static boolean            itemDeletionListenerRegistered;
 
   private Identity        rootIdentity;
 
@@ -2289,6 +2297,175 @@ public class MetadataServiceTest extends AbstractCoreTest {
     List<MetadataItem> items = metadataService.getMetadataItemsByMetadataAndObject(userKey(users.get(0)), object);
     assertEquals(1, items.size());
     assertEquals("x", items.get(0).getProperties().get("step"));
+  }
+
+  public void testDeleteByMetadataKeyRunsAsManyStatementsForFiveAndFiftyItems() throws Exception {
+    long userId = userIds(johnIdentity).get(0);
+    MetadataKey key = userKey(userId);
+    Statistics statistics = getService(EntityManagerService.class).getEntityManagerFactory()
+                                                                  .unwrap(SessionFactory.class)
+                                                                  .getStatistics();
+    statistics.setStatisticsEnabled(true);
+    try {
+      List<Long> allSpacesStatements = new ArrayList<>();
+      List<Long> oneSpaceStatements = new ArrayList<>();
+      for (int count : new int[] { 5, 50 }) {
+        createItems(key, userId, count, 1);
+        allSpacesStatements.add(countStatements(statistics,
+                                                () -> metadataService.deleteByMetadataKeyAndCreatorId(key, userId)));
+        createItems(key, userId, count, 1);
+        oneSpaceStatements.add(countStatements(statistics,
+                                               () -> metadataService.deleteByMetadataKeyAndSpaceIdAndCreatorId(key,
+                                                                                                               1,
+                                                                                                               userId)));
+      }
+      assertEquals(allSpacesStatements.get(0), allSpacesStatements.get(1));
+      assertEquals(oneSpaceStatements.get(0), oneSpaceStatements.get(1));
+    } finally {
+      statistics.setStatisticsEnabled(false);
+    }
+    restartTransaction();
+    assertEquals(0, countItems(userMetadataType, userId, 1));
+  }
+
+  public void testDeleteByMetadataKeyKeepsOtherSpacesUsersAndTypes() throws Exception {
+    long john = userIds(johnIdentity).get(0);
+    long mary = userIds(maryIdentity).get(0);
+    createItems(userKey(john), john, 2, 1);
+    createItems(userKey(john), john, 1, 2);
+    createItems(userKey(mary), mary, 1, 1);
+    createItems(new MetadataKey(spaceMetadataType.getName(), String.valueOf(john), john), john, 1, 1);
+    MetadataObject markedByMary = new MetadataObject("markedType", "marked by mary", null, 1);
+    metadataService.createMetadataItem(markedByMary, userKey(john), null, mary);
+
+    metadataService.deleteByMetadataKeyAndSpaceIdAndCreatorId(userKey(john), 1, john);
+    restartTransaction();
+
+    // Under john's metadata, only the item that mary created remains
+    assertEquals(1, countItems(userMetadataType, john, 1));
+    assertEquals(1, countItems(userMetadataType, john, 2));
+    assertEquals(1, countItems(userMetadataType, mary, 1));
+    assertEquals(1, countItems(spaceMetadataType, john, 1));
+
+    metadataService.deleteByMetadataKeyAndCreatorId(userKey(john), john);
+    // A user who has no metadata of that key has nothing to delete
+    long root = userIds(rootIdentity).get(0);
+    metadataService.deleteByMetadataKeyAndCreatorId(userKey(root), root);
+    restartTransaction();
+
+    assertEquals(1, countItems(userMetadataType, john, 1, 2));
+    assertEquals(1, metadataService.getMetadataItemsByMetadataAndObject(userKey(john), markedByMary).size());
+    assertEquals(1, countItems(userMetadataType, mary, 1));
+    assertEquals(1, countItems(spaceMetadataType, john, 1));
+  }
+
+  public void testDeleteByMetadataKeyAnnouncesEachItemWithoutPropertiesOnceCommitted() throws Exception {
+    long userId = userIds(johnIdentity).get(0);
+    List<MetadataItem> items = createItems(userKey(userId), userId, 2, 1);
+    List<String> announcements = listenToDeletedItems();
+
+    metadataService.deleteByMetadataKeyAndCreatorId(userKey(userId), userId);
+
+    assertEquals(items.stream()
+                      .map(item -> String.join(" ",
+                                               String.valueOf(item.getId()),
+                                               String.valueOf(userId),
+                                               userMetadataType.getName(),
+                                               item.getObjectType(),
+                                               item.getObjectId(),
+                                               "1",
+                                               String.valueOf(userId),
+                                               "null",
+                                               "false"))
+                      .sorted()
+                      .toList(),
+                 announcements.stream().sorted().toList());
+  }
+
+  public void testDeleteByMetadataKeyKeepsAnItemCreatedMeanwhile() throws Exception {
+    long userId = userIds(johnIdentity).get(0);
+    MetadataKey key = userKey(userId);
+    createItems(key, userId, 2, 1);
+    MetadataStorage storage = getService(MetadataStorage.class);
+    Field daoField = MetadataStorage.class.getDeclaredField("metadataItemDAO");
+    daoField.setAccessible(true);
+    MetadataItemDAO itemDAO = (MetadataItemDAO) daoField.get(storage);
+    MetadataItemDAO concurrentlyWritten = spy(itemDAO);
+    MetadataObject meanwhileObject = new MetadataObject("markedType", "meanwhile", null, 1);
+    doAnswer(invocation -> {
+      Object rows = invocation.callRealMethod();
+      metadataService.createMetadataItem(meanwhileObject, key, null, userId, false);
+      return rows;
+    }).when(concurrentlyWritten).getMetadataItemRows(anyLong(), anyLong(), anyLong());
+
+    daoField.set(storage, concurrentlyWritten);
+    try {
+      metadataService.deleteByMetadataKeyAndCreatorId(key, userId);
+    } finally {
+      daoField.set(storage, itemDAO);
+    }
+    restartTransaction();
+
+    assertEquals(1, countItems(userMetadataType, userId, 1));
+    assertEquals(1, metadataService.getMetadataItemsByMetadataAndObject(key, meanwhileObject).size());
+  }
+
+  /** Items on objects of one space, out of the stream of activities */
+  private List<MetadataItem> createItems(MetadataKey key, long userId, int count, long spaceId) throws Exception {
+    List<MetadataItem> items = new ArrayList<>();
+    for (int i = 0; i < count; i++) {
+      items.add(metadataService.createMetadataItem(new MetadataObject("markedType", "marked" + spaceId + "_" + i, null, spaceId),
+                                                   key,
+                                                   Collections.singletonMap("step", "x"),
+                                                   userId));
+    }
+    restartTransaction();
+    return items;
+  }
+
+  private long countItems(MetadataType metadataType, long userId, long... spaceIds) {
+    return metadataService.countMetadataItemsByMetadataTypeAndSpacesIdAndCreatorId(metadataType.getName(),
+                                                                                   userId,
+                                                                                   Arrays.stream(spaceIds).boxed().toList())
+                          .values()
+                          .stream()
+                          .mapToLong(Long::longValue)
+                          .sum();
+  }
+
+  private long countStatements(Statistics statistics, Runnable deletion) {
+    restartTransaction();
+    statistics.clear();
+    deletion.run();
+    return statistics.getPrepareStatementCount();
+  }
+
+  /**
+   * Collects the deleted items announced, each with whether a transaction was
+   * active then
+   */
+  private List<String> listenToDeletedItems() {
+    if (!itemDeletionListenerRegistered) {
+      getService(ListenerService.class).addListener("social.metadataItem.deleted", new Listener<Long, MetadataItem>() {
+        @Override
+        public void onEvent(Event<Long, MetadataItem> event) throws Exception {
+          MetadataItem item = event.getData();
+          ITEM_DELETIONS.add(String.join(" ",
+                                         String.valueOf(item.getId()),
+                                         String.valueOf(event.getSource()),
+                                         item.getMetadataTypeName(),
+                                         item.getObjectType(),
+                                         item.getObjectId(),
+                                         String.valueOf(item.getSpaceId()),
+                                         String.valueOf(item.getCreatorId()),
+                                         String.valueOf(item.getProperties()),
+                                         String.valueOf(EntityManagerHolder.get().getTransaction().isActive())));
+        }
+      });
+      itemDeletionListenerRegistered = true;
+    }
+    ITEM_DELETIONS.clear();
+    return ITEM_DELETIONS;
   }
 
   /** Closes the connection of the thread, as when the database goes away */

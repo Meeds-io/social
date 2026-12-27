@@ -171,6 +171,23 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
   }
 
   /**
+   * @return the items of a metadata created by a user, those of one space when
+   *         spaceId is positive, without their properties: id, object type,
+   *         object id, parent object id, space id, creation date, update date
+   */
+  public List<Tuple> getMetadataItemRows(long metadataId, long spaceId, long creatorId) {
+    String queryName = spaceId > 0 ? "SocMetadataItemEntity.getMetadataItemRowsByMetadataIdAndSpaceIdAndCreatorId" :
+                                   "SocMetadataItemEntity.getMetadataItemRowsByMetadataIdAndCreatorId";
+    TypedQuery<Tuple> query = getEntityManager().createNamedQuery(queryName, Tuple.class);
+    query.setParameter(METADATA_ID, metadataId);
+    query.setParameter(CREATOR_ID, creatorId);
+    if (spaceId > 0) {
+      query.setParameter(SPACE_ID, spaceId);
+    }
+    return query.getResultList();
+  }
+
+  /**
    * Deletes the items, inside the caller's transaction
    *
    * @return the number of deleted items

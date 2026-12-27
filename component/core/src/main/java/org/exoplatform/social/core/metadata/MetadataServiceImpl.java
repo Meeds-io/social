@@ -334,6 +334,17 @@ public class MetadataServiceImpl implements MetadataService, Startable {
   }
 
   @Override
+  public void deleteByMetadataKeyAndCreatorId(MetadataKey metadataKey, long userIdentityId) {
+    deleteByMetadataKey(metadataKey, 0, userIdentityId);
+  }
+
+  @Override
+  public void deleteByMetadataKeyAndSpaceIdAndCreatorId(MetadataKey metadataKey, long spaceId, long userIdentityId) {
+    validateSpaceId(spaceId);
+    deleteByMetadataKey(metadataKey, spaceId, userIdentityId);
+  }
+
+  @Override
   public void deleteMetadataItemsByMetadataTypeAndObject(String metadataType, MetadataObject object) {
     this.metadataStorage.deleteMetadataItemsByMetadataTypeAndObject(metadataType, object);
   }
@@ -975,6 +986,16 @@ public class MetadataServiceImpl implements MetadataService, Startable {
       throw new IllegalArgumentException("Metadata Type " + metadataTypeName + " is not registered as a plugin");
     }
     return type;
+  }
+
+  private void deleteByMetadataKey(MetadataKey metadataKey, long spaceId, long userIdentityId) {
+    if (metadataKey == null) {
+      throw new IllegalArgumentException("Metadata Key is mandatory");
+    }
+    validateAndGetMetadataType(metadataKey.getType());
+    validateUserIdentityId(userIdentityId);
+    metadataStorage.deleteByMetadataKeyAndCreatorId(metadataKey, spaceId, userIdentityId)
+                   .forEach(metadataItem -> broadcastDeleted(metadataItem, userIdentityId));
   }
 
   private void broadcastDeleted(MetadataItem metadataItem, long userIdentityId) {
