@@ -47,7 +47,7 @@
             :src="companyLogo"
             class="topbar-menu-mobile-logo me-2"
             alt="">
-          <div class="topbar-menu-mobile-company text-body text-truncate font-weight-bold flex-grow-1">{{ companyName }}</div>
+          <div class="topbar-menu-mobile-company text-body text-start text-truncate font-weight-bold flex-grow-1">{{ companyName }}</div>
           <v-btn
             id="topBarMenuMobileClose"
             :aria-label="$t('topBar.navigation.menu.closeMenu')"
