@@ -66,6 +66,7 @@
       <v-slide-x-transition>
         <v-list-item
           :href="selectMode ? null : url"
+          :target="urlTarget"
           :ripple="!selectMode"
           :input-value="unread && !hover"
           :class="absolute && 'position-absolute white' || 'position-static'"
@@ -163,6 +164,11 @@ export default {
       default: null,
     },
     url: {
+      type: String,
+      default: null,
+    },
+    // Where the notification's page opens, as a link's target: in place of the current page when none
+    urlTarget: {
       type: String,
       default: null,
     },
