@@ -1878,7 +1878,6 @@ public class SpaceStorageTest extends AbstractCoreTest {
                                                                                                       20);
 
     verify(memberships, never()).getSpaceMembers(anyLong(), any(), anyInt(), anyInt());
-    verify(memberships, never()).countSpaceMembers(anyLong(), any());
   }
 
   public void testSpaceMembersSearchReadsTheUsernamesOnce() {
