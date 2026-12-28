@@ -602,6 +602,7 @@ public class ActivityStorageTest extends AbstractCoreTest {
     ((CachedActivityStorage) activityStorage).clearCache();
 
     // The reply of a reply isn't listed
+    // HSQLDB checks neither the second sort key, on comment2 and comment3, nor the use of the index
     ExoSocialActivity got = activityStorage.getActivity(activity.getId());
     assertEquals(List.of(comment1.getId(), reply.getId(), comment2.getId(), comment3.getId()),
                  Arrays.asList(got.getReplyToId()));
