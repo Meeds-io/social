@@ -113,12 +113,12 @@
           icon-color="error"
           @click="cancelRequest" />
         <space-card-menu-item
-          v-else-if="space.subscription === 'open' && !space.isMember"
+          v-else-if="canJoin && space.subscription === 'open'"
           label="spacesList.button.join"
           icon="fa-sign-in-alt"
           @click="join" />
         <space-card-menu-item
-          v-else-if="space.subscription === 'validation' && !space.isMember && !space.isPending"
+          v-else-if="canJoin && space.subscription === 'validation'"
           label="spacesList.button.requestJoin"
           icon="fa-sign-in-alt"
           @click="requestJoin" />
@@ -180,7 +180,7 @@
       :space="space"
       class="mx-2" />
     <space-card-button
-      v-else-if="space.subscription === 'open' && !space.isMember"
+      v-else-if="canJoin && space.subscription === 'open'"
       :extension="{
         title: $t('spacesList.button.join'),
         loading: sendingAction,
@@ -189,7 +189,7 @@
       :space="space"
       class="mx-2" />
     <space-card-button
-      v-else-if="space.subscription === 'validation' && !space.isMember && !space.isPending"
+      v-else-if="canJoin && space.subscription === 'validation'"
       :extension="{
         title: $t('spacesList.button.requestJoin'),
         loading: sendingAction,
@@ -232,6 +232,11 @@ export default {
   computed: {
     url() {
       return `${eXo.env.portal.context}/s/${this.space.id}`;
+    },
+    canJoin() {
+      // isParentSpaceMember is absent when the space has no parent, the user is anonymous
+      // or the entity is built for another user than the signed-in one
+      return !this.space.isMember && this.space.isParentSpaceMember !== false;
     },
     publicSiteName() {
       return this.space?.publicSiteName;
