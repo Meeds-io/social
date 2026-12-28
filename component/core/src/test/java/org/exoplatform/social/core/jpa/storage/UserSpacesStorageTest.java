@@ -20,11 +20,17 @@ package org.exoplatform.social.core.jpa.storage;
 
 import static org.junit.Assert.assertThrows;
 
+import org.apache.commons.lang3.ArrayUtils;
+
+import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.social.core.storage.cache.model.data.ListSpacesData;
 import org.exoplatform.social.core.storage.cache.model.key.ListSpacesKey;
 
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.exoplatform.social.core.jpa.test.AbstractCoreTest;
 import org.exoplatform.social.core.search.Sorting;
@@ -33,7 +39,9 @@ import org.exoplatform.social.core.search.Sorting.SortBy;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.storage.cache.SocialStorageCacheService;
 
+import io.meeds.social.space.constant.SpaceMembershipStatus;
 import io.meeds.social.space.constant.UserSpacesScope;
+import io.meeds.social.space.model.MembershipChange;
 
 /**
  * The profile spaces listing at storage level, run against the real
@@ -310,7 +318,9 @@ public class UserSpacesStorageTest extends AbstractCoreTest {
   }
 
   /**
-   * Saves a full space definition over an existing one. A space reloaded from
+   * Saves a full space definition over an existing one, then brings its
+   * members to the given ones through the member writer: saving an existing
+   * space writes no member row from the arrays it carries. A space reloaded from
    * the cache can carry a simplified form with no membership array, so the
    * update is built from the same helper as the creation and only reuses the
    * stored identifier.
@@ -319,6 +329,20 @@ public class UserSpacesStorageTest extends AbstractCoreTest {
     Space update = getSpaceInstance(number, displayName, visibility, members);
     update.setId(stored.getId());
     spaceStorage.saveSpace(update, false);
+    Set<String> users = new HashSet<>(Arrays.asList(members));
+    users.addAll(Arrays.asList(OWNER, VIEWER_A, VIEWER_B));
+    for (String user : users) {
+      MembershipChange change = ArrayUtils.contains(members, user) ? MembershipChange.of(Set.of(SpaceMembershipStatus.MEMBER),
+                                                                                         Set.of())
+                                                                   : MembershipChange.of(Set.of(),
+                                                                                         Set.of(SpaceMembershipStatus.MEMBER,
+                                                                                                SpaceMembershipStatus.MANAGER));
+      try {
+        spaceStorage.changeMembership(stored.getSpaceId(), user, change);
+      } catch (ObjectNotFoundException e) {
+        throw new IllegalStateException(e);
+      }
+    }
     restartTransaction();
   }
 

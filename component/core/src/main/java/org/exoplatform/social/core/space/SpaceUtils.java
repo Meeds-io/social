@@ -348,7 +348,9 @@ public class SpaceUtils {
       MembershipType membershipType = organizationService.getMembershipTypeHandler().findMembershipType(membership);
       GroupHandler groupHandler = organizationService.getGroupHandler();
       Group existingGroup = groupHandler.findGroupById(groupId);
-      membershipHandler.linkMembership(user, existingGroup, membershipType, true);
+      if (user != null) {
+        membershipHandler.linkMembership(user, existingGroup, membershipType, true);
+      }
     } catch (Exception e) {
       throw new IllegalStateException("Unable to add user: " + remoteId + " to group: " + groupId + " with membership: " +
           membership, e);
@@ -448,9 +450,11 @@ public class SpaceUtils {
         User user = userHandler.findUserByName(remoteId);
         memberShipHandler.removeMembership(memberShip.getId(), true);
 
-        MembershipType mbShipTypeMember = organizationService.getMembershipTypeHandler().findMembershipType(MEMBER);
-        GroupHandler groupHandler = organizationService.getGroupHandler();
-        memberShipHandler.linkMembership(user, groupHandler.findGroupById(groupId), mbShipTypeMember, true);
+        if (user != null) {
+          MembershipType mbShipTypeMember = organizationService.getMembershipTypeHandler().findMembershipType(MEMBER);
+          GroupHandler groupHandler = organizationService.getGroupHandler();
+          memberShipHandler.linkMembership(user, groupHandler.findGroupById(groupId), mbShipTypeMember, true);
+        }
       }
       clearIdentityCaching(OrganizationIdentityProvider.NAME, remoteId);
       if (groupId.startsWith(SpaceUtils.SPACE_GROUP)) {

@@ -38,6 +38,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.api.persistence.ExoTransactional;
+import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
 import org.exoplatform.social.core.identity.model.Identity;
@@ -66,8 +67,11 @@ import org.exoplatform.web.security.Token;
 import org.exoplatform.web.security.security.CookieTokenService;
 import org.exoplatform.web.security.security.RemindPasswordTokenService;
 
+import io.meeds.common.ContainerTransactional;
 import io.meeds.social.space.constant.SpaceMembershipStatus;
 import io.meeds.social.space.constant.UserSpacesScope;
+import io.meeds.social.space.model.MembershipChange;
+import io.meeds.social.space.model.MembershipChangeResult;
 
 import jakarta.persistence.Tuple;
 
@@ -432,19 +436,113 @@ public class SpaceStorage {
     }
   }
 
+  /**
+   * Toggles the user's IGNORED row under the space's row lock, for a user who
+   * isn't a member, a manager counting as one, and removes their INVITED and
+   * PENDING rows.
+   *
+   * @param spaceId space technical identifier
+   * @param userId user name
+   */
+  @ContainerTransactional(atomic = true)
   public void ignoreSpace(String spaceId, String userId) {
-    SpaceMemberEntity entity = spaceMemberDAO.getSpaceMemberShip(userId, Long.parseLong(spaceId), null);
-    SpaceEntity spaceEntity = spaceDAO.find(Long.parseLong(spaceId));
-    if (entity == null) {
-      entity = new SpaceMemberEntity();
-      entity.setSpace(spaceEntity);
-      entity.setUserId(userId);
-      entity.setStatus(SpaceMembershipStatus.IGNORED);
-      entity.setCreatedDate(Instant.now());
-      spaceMemberDAO.create(entity);
-    } else {
-      spaceMemberDAO.delete(entity);
+    long id = Long.parseLong(spaceId);
+    // a manager counts as a member
+    if (!spaceDAO.lockForUpdate(id) || getStoredStatuses(id, userId).contains(SpaceMembershipStatus.MEMBER)) {
+      return;
     }
+    SpaceEntity entity = spaceDAO.findForUpdate(id);
+    removeMemberRow(entity, userId, SpaceMembershipStatus.INVITED);
+    removeMemberRow(entity, userId, SpaceMembershipStatus.PENDING);
+    if (!removeMemberRow(entity, userId, SpaceMembershipStatus.IGNORED)) {
+      entity.getMembers().add(new SpaceMemberEntity(entity, userId, SpaceMembershipStatus.IGNORED, Instant.now()));
+    }
+    addManagersMemberRows(entity);
+    spaceDAO.update(entity);
+  }
+
+  /**
+   * Changes one user's member rows, under the space's row lock, deciding the
+   * change's guard on the rows read under it. A change that adds and removes
+   * nothing writes nothing. No other user's row is written, but the MEMBER row
+   * a manager of the space lacks.
+   *
+   * @param spaceId space technical identifier
+   * @param userId user name
+   * @param change the change to apply
+   * @return the statuses held, added and removed
+   * @throws ObjectNotFoundException when the space has no row
+   */
+  @ContainerTransactional(atomic = true)
+  public MembershipChangeResult changeMembership(long spaceId,
+                                                 String userId,
+                                                 MembershipChange change) throws ObjectNotFoundException {
+    if (!spaceDAO.lockForUpdate(spaceId)) {
+      throw new ObjectNotFoundException("Space with id " + spaceId + " doesn't exist");
+    }
+    Set<SpaceMembershipStatus> held = getStoredStatuses(spaceId, userId);
+    MembershipChange appliedChange = change;
+    while (appliedChange != null && !appliedChange.accepts(held)) {
+      appliedChange = appliedChange.otherwise();
+    }
+    Set<SpaceMembershipStatus> added = EnumSet.noneOf(SpaceMembershipStatus.class);
+    Set<SpaceMembershipStatus> removed = EnumSet.noneOf(SpaceMembershipStatus.class);
+    if (appliedChange == null || appliedChange.changesNothing(held)) {
+      return new MembershipChangeResult(held, added, removed);
+    }
+    SpaceEntity entity = spaceDAO.findForUpdate(spaceId);
+    // a manager is a member: the rows say so before the change
+    addManagersMemberRows(entity);
+    for (SpaceMembershipStatus status : appliedChange.remove()) {
+      if (removeMemberRow(entity, userId, status)) {
+        removed.add(status);
+      }
+    }
+    for (SpaceMembershipStatus status : appliedChange.add()) {
+      if (!held.contains(status) || removed.contains(status)) {
+        entity.getMembers().add(new SpaceMemberEntity(entity, userId, status, Instant.now()));
+        added.add(status);
+      }
+    }
+    addManagersMemberRows(entity);
+    entity.setUpdatedDate(new Date());
+    spaceDAO.update(entity);
+    return new MembershipChangeResult(held, added, removed);
+  }
+
+  /**
+   * The statuses of the user's rows as stored, a manager counting as a member.
+   */
+  private Set<SpaceMembershipStatus> getStoredStatuses(long spaceId, String userId) {
+    Set<SpaceMembershipStatus> statuses = EnumSet.noneOf(SpaceMembershipStatus.class);
+    statuses.addAll(spaceMemberDAO.getMemberStatuses(spaceId, userId));
+    if (statuses.contains(SpaceMembershipStatus.MANAGER)) {
+      statuses.add(SpaceMembershipStatus.MEMBER);
+    }
+    return statuses;
+  }
+
+  private boolean removeMemberRow(SpaceEntity entity, String userId, SpaceMembershipStatus status) {
+    return entity.getMembers().removeIf(member -> member.getStatus() == status && StringUtils.equals(member.getUserId(), userId));
+  }
+
+  /**
+   * A manager is a member: adds the MEMBER row a user holding a MANAGER row
+   * lacks.
+   */
+  private void addManagersMemberRows(SpaceEntity entity) {
+    Set<String> members = new HashSet<>();
+    Set<String> managers = new HashSet<>();
+    entity.getMembers().forEach(member -> {
+      if (member.getStatus() == SpaceMembershipStatus.MEMBER) {
+        members.add(member.getUserId());
+      } else if (member.getStatus() == SpaceMembershipStatus.MANAGER) {
+        managers.add(member.getUserId());
+      }
+    });
+    managers.removeAll(members);
+    managers.forEach(userId -> entity.getMembers()
+                                     .add(new SpaceMemberEntity(entity, userId, SpaceMembershipStatus.MEMBER, Instant.now())));
   }
 
   public boolean isSpaceIgnored(String spaceId, String userId) {

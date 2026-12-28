@@ -147,6 +147,15 @@ public class SpaceMemberDAOImpl extends GenericDAOJPAImpl<SpaceMemberEntity, Lon
   }
 
   @Override
+  public List<SpaceMembershipStatus> getMemberStatuses(long spaceId, String username) {
+    TypedQuery<SpaceMembershipStatus> query = getEntityManager().createNamedQuery("SpaceMember.getStatuses",
+                                                                                  SpaceMembershipStatus.class);
+    query.setParameter("spaceId", spaceId);
+    query.setParameter("userId", username);
+    return query.getResultList();
+  }
+
+  @Override
   public SpaceMemberEntity getSpaceMemberShip(String remoteId, Long spaceId, SpaceMembershipStatus status) throws IllegalArgumentException {
     if (status == null) {
       TypedQuery<SpaceMemberEntity> query = getEntityManager().createNamedQuery("SpaceMember.getSpaceMemberShip", SpaceMemberEntity.class);

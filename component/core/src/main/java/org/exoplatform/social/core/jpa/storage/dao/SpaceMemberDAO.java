@@ -45,6 +45,15 @@ public interface SpaceMemberDAO extends GenericDAO<SpaceMemberEntity, Long> {
     SpaceMemberEntity getSpaceMemberShip(String remoteId, Long spaceId, SpaceMembershipStatus status);
 
     /**
+     * @param spaceId space technical identifier
+     * @param username user remote id
+     * @return the statuses of the user's rows of the space, as stored
+     */
+    default List<SpaceMembershipStatus> getMemberStatuses(long spaceId, String username) {
+      throw new UnsupportedOperationException();
+    }
+
+    /**
      * Get space identity ids switch user status
      *
      * @param remoteId user {@link Identity} remote Id
