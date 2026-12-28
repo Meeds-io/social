@@ -96,7 +96,7 @@ export async function importSkin(skinType, skinName) {
   }
 }
 
-const SECTION_ANCHOR_LINK = /^#[A-Za-z0-9-]+$/;
+const SECTION_ANCHOR_LINK = /^#[A-Za-z0-9-]{1,64}$/;
 
 // With the 'anchors' option, a link to a section of the page ('#anchor') is one too
 export function toLinkUrl(url, options) {
