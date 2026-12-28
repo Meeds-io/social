@@ -25,7 +25,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
@@ -407,19 +406,6 @@ public class ActivityStreamPageTest extends AbstractCoreTest {
     }
   }
 
-  public void testNumbersOfItemsKeptAreBounded() {
-    ShortStreams shortStreams = new ShortStreams(() -> 0);
-    for (long ownerId = 0; ownerId < 10000; ownerId++) {
-      shortStreams.keep(Set.of(ownerId), 1);
-    }
-    assertTrue(shortStreams.isShort(Set.of(0L), 2));
-
-    shortStreams.keep(Set.of(10000L), 1);
-
-    assertFalse(shortStreams.isShort(Set.of(0L), 2));
-    assertTrue(shortStreams.isShort(Set.of(10000L), 2));
-  }
-
   public void testHibernateKeepsTheQueriesOfOneSpace() {
     createSpacePost(SPACE, VIEWER, 2);
     createSpacePost(SPACE2, VIEWER, 1);
@@ -550,6 +536,28 @@ public class ActivityStreamPageTest extends AbstractCoreTest {
     savePosts();
     assertEquals(expected, activityDAO.getActivityIdsByFilter(filter, FOLLOWED, 0, 4));
     assertStatements(2);
+  }
+
+  public void testPageNotFilledByTheSecondReadReadsAllThePostsEachTime() {
+    ActivityEntity newest = createSpacePost(SPACE, VIEWER, 10);
+    ActivityEntity[] older = IntStream.range(0, 4)
+                                      .mapToObj(i -> createSpacePost(SPACE, VIEWER, 4 - i))
+                                      .toArray(ActivityEntity[]::new);
+    // More items than the newest ones first read, of a post of a space not asked
+    ActivityEntity elsewhere = createPost(SpaceIdentityProvider.NAME, OTHER_SPACE, CONNECTION);
+    IntStream.range(0, 1000).forEach(i -> addItem(elsewhere, StreamType.SPACE, CONNECTION, 5));
+    savePosts();
+
+    List<String> streams = ids(SPACE, CONNECTION);
+    List<String> expected = idsOf(newest, older[0], older[1], older[2], older[3]);
+    for (int i = 0; i < 2; i++) {
+      // The newest items, ten times more of them, then all the posts
+      assertEquals(expected, activityDAO.getActivityIdsByFilter(new ActivityFilter(), streams, 0, 20));
+      assertStatements(3);
+      // And the pinned posts
+      assertEquals(expected, activityDAO.getActivityIdsByFilter(showPinned(new ActivityFilter()), streams, 0, 20));
+      assertStatements(4);
+    }
   }
 
   public void testFiltersKeepingFewPostsAreReadAtOnce() {
