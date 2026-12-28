@@ -24,7 +24,7 @@
     ref="menu"
     v-model="showMenu"
     rounded
-    :content-class="`topBar-navigation-drop-menu${$root.settings.configured ? ' white topbar-menu-configured-drop' : ''}`"
+    :content-class="`topBar-navigation-drop-menu${$root.settings.configured ? ' white topbar-menu-configured-drop' : ''}${showsColumns ? ' topbar-menu-columns-drop' : ''}`"
     :left="$vuetify.rtl"
     :open-on-hover="isOpenedOnHover && opensOnHover"
     :max-height="menuMaxHeight"
@@ -83,14 +83,25 @@
     <div
       @keydown="onMenuKeydown"
       @click="onMenuClick">
+      <navigation-menu-columns
+        v-if="showsColumns"
+        :navigation="navigation"
+        :base-site-uri="baseSiteUri"
+        :parent-navigation-uri="navigation.uri"
+        :selected-path="selectedPath"
+        @update-navigation-state="updateNavigationState"
+        @select="updateNavigationState"
+        @leaving-page="leavingPage = true"
+        @close-menu="closeFromSubMenu" />
       <navigation-menu-sub-item
-        v-for="children in navigation.children"
+        v-for="children in listedChildren"
         class="transparent"
         :key="children.id"
         :navigation="children"
         :base-site-uri="baseSiteUri"
         :parent-navigation-uri="navigation.uri"
         :selected-path="selectedPath"
+        :top-bar-entry="isMoreEntry"
         @update-navigation-state="updateNavigationState"
         @select="updateNavigationState"
         @leaving-page="leavingPage = true"
@@ -130,6 +141,16 @@ export default {
     // the menus open when the pointer is over their entry, unless the display options open them on a click
     opensOnHover() {
       return this.$root.settings?.openSubmenusOn !== 'CLICK';
+    },
+    // the entry that holds the pages of the bar that do not fit in it lists them, each one opening its own submenu
+    isMoreEntry() {
+      return this.navigation?.id === 'topbar-navigation-more';
+    },
+    showsColumns() {
+      return this.$root.settings?.submenus === 'COLUMNS' && !this.isMoreEntry && !!this.hasChildren && this.childrenHasPage;
+    },
+    listedChildren() {
+      return this.showsColumns ? [] : this.navigation?.children;
     },
     isSelected() {
       return this.selectedPath === this.navigationNodeUri;

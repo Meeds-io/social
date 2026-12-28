@@ -54,7 +54,17 @@
           v-model="settings.submenus"
           :title="$t('topBar.navigation.settings.submenus')"
           :choices="choices.submenus"
-          class="mt-4" />
+          class="mt-4">
+          <v-btn
+            v-if="settings.submenus === 'COLUMNS'"
+            id="topBarMenuColumnsEdit"
+            :title="$t('topBar.navigation.settings.columns.edit')"
+            :aria-label="$t('topBar.navigation.settings.columns.edit')"
+            icon
+            @click="$refs.columnsDrawer.open(settings.submenuColumns)">
+            <v-icon size="18" class="icon-default-color">fa-edit</v-icon>
+          </v-btn>
+        </top-bar-navigation-menu-settings-choice>
         <top-bar-navigation-menu-settings-choice
           id="topBarMenuOpenSubmenusOn"
           v-model="settings.openSubmenusOn"
@@ -95,6 +105,9 @@
       </div>
     </template>
     <template #footer>
+      <top-bar-navigation-menu-columns-drawer
+        ref="columnsDrawer"
+        @apply="settings.submenuColumns = $event" />
       <div class="d-flex align-center">
         <v-btn
           id="topBarMenuSettingsCancel"
@@ -132,7 +145,7 @@ export default {
     choices() {
       return {
         selectedItemStyle: this.choicesOf('selectedItem', ['LINE', 'BACKGROUND', 'TEXT']),
-        submenus: this.choicesOf('submenus', ['LIST']),
+        submenus: this.choicesOf('submenus', ['LIST', 'COLUMNS']),
         openSubmenusOn: this.choicesOf('openSubmenusOn', ['HOVER', 'CLICK']),
         onScroll: this.choicesOf('onScroll', ['SCROLLS_AWAY', 'STAYS_AT_TOP', 'FLOATS']),
         atTop: this.choicesOf('atTop', ['SOLID', 'TRANSPARENT']),
