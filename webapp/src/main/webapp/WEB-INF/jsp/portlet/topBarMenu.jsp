@@ -39,6 +39,14 @@
       settings.append(settings.length() == 0 ? "" : ",").append(settingName).append(":'").append(value).append("'");
     }
   }
+  // The columns of the submenus' groups, a JSON text holding page names: encoded, the menu decodes and checks it
+  String submenuColumns = preferences.getValue("submenuColumns", null);
+  if (submenuColumns != null && !submenuColumns.isEmpty()) {
+    settings.append(settings.length() == 0 ? "" : ",")
+            .append("submenuColumns:decodeURIComponent('")
+            .append(URLEncoder.encode(submenuColumns, "UTF-8").replace("+", "%20"))
+            .append("')");
+  }
   String settingsObject = "{" + settings + "}";
   // The settings are edited in the site layout editor only, which renders the menu in the user's draft of the site:
   // a change reaches the site when the draft is published
@@ -47,6 +55,21 @@
     PortalConfig portalConfig = ExoContainerContext.getService(LayoutService.class).getPortalConfig(siteKey);
     canEdit = portalConfig != null
         && ExoContainerContext.getService(UserACL.class).hasEditPermission(portalConfig, ConversationState.getCurrent().getIdentity());
+  }
+  // The draft has no navigation of its own: the drawer lists the pages of the site it is a draft of
+  SiteKey editedSiteKey = null;
+  String editedParentNodeId = null;
+  if (canEdit) {
+    LayoutService layoutService = ExoContainerContext.getService(LayoutService.class);
+    String editedSiteId = layoutService.getPortalConfig(siteKey).getProperty("draftOf");
+    PortalConfig editedSite = editedSiteId != null && editedSiteId.matches("^[0-9]{1,18}$") ? layoutService.getPortalConfig(Long.parseLong(editedSiteId)) : null;
+    // the property alone names no site: the user may edit the one it names
+    if (editedSite != null
+        && ExoContainerContext.getService(UserACL.class).hasEditPermission(editedSite, ConversationState.getCurrent().getIdentity())) {
+      editedSiteKey = new SiteKey(editedSite.getType(), editedSite.getName());
+      UserNode editedRootNode = portalConfigService.getSiteRootNode(editedSiteKey.getTypeName(), editedSiteKey.getName(), request.getRemoteUser(), true);
+      editedParentNodeId = editedRootNode == null || editedRootNode.getChildrenCount() == 0 ? null : editedRootNode.getChild(0).getId();
+    }
   }
   String portletStorageId = (String) request.getAttribute("portletStorageId");
   // A menu with no display option set keeps the cache id it had before the options existed
@@ -88,6 +111,11 @@
           portletStorageId: '<%=canEdit && portletStorageId != null && portletStorageId.matches("^[0-9]+$") ? portletStorageId : ""%>',
           siteType: '<%=canEdit ? siteKey.getTypeName() : ""%>',
           siteName: decodeURIComponent('<%=canEdit ? URLEncoder.encode(siteKey.getName(), "UTF-8").replace("+", "%20") : ""%>'),
+          editedSite: {
+            type: '<%=editedSiteKey == null ? "" : editedSiteKey.getType().name()%>',
+            name: decodeURIComponent('<%=editedSiteKey == null ? "" : URLEncoder.encode(editedSiteKey.getName(), "UTF-8").replace("+", "%20")%>'),
+            parentNodeId: <%=editedParentNodeId%>,
+          },
         }));
       }
     </script>

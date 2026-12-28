@@ -55,6 +55,7 @@ export function init(cacheId, parentNodeId, pageLanguage, settings, editContext)
         portletStorageId: editContext?.portletStorageId || null,
         siteKeyType: editContext?.siteType || null,
         siteKeyName: editContext?.siteName || null,
+        editedSite: editContext?.editedSite || null,
       },
       template: `<top-bar-navigation-menu v-cacheable id="${appId}" />`,
       vuetify,

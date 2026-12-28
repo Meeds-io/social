@@ -17,6 +17,7 @@
 import TopBarNavigationMenu from './components/TopBarNavigationMenu.vue';
 import NavigationMenuItem from './components/NavigationMenuItem.vue';
 import NavigationMenuSubItem from './components/NavigationMenuSubItem.vue';
+import NavigationMenuColumns from './components/NavigationMenuColumns.vue';
 import NavigationMobileMenuItem from './components/mobile/NavigationMobileMenuItem.vue';
 import NavigationMobileMenuSubItem from './components/mobile/NavigationMobileMenuSubItem.vue';
 import NavigationMobileMenuButton from './components/mobile/NavigationMobileMenuButton.vue';
@@ -24,6 +25,7 @@ import NavigationMobileMenuButtonEntry from './components/mobile/NavigationMobil
 import TopBarNavigationEntryIcon from './components/TopBarNavigationEntryIcon.vue';
 import TopBarNavigationMenuSettingsDrawer from './components/TopBarNavigationMenuSettingsDrawer.vue';
 import TopBarNavigationMenuSettingsChoice from './components/TopBarNavigationMenuSettingsChoice.vue';
+import TopBarNavigationMenuColumnsDrawer from './components/TopBarNavigationMenuColumnsDrawer.vue';
 
 const components = {
   'top-bar-navigation-menu': TopBarNavigationMenu,
@@ -36,6 +38,8 @@ const components = {
   'top-bar-navigation-entry-icon': TopBarNavigationEntryIcon,
   'top-bar-navigation-menu-settings-drawer': TopBarNavigationMenuSettingsDrawer,
   'top-bar-navigation-menu-settings-choice': TopBarNavigationMenuSettingsChoice,
+  'navigation-menu-columns': NavigationMenuColumns,
+  'top-bar-navigation-menu-columns-drawer': TopBarNavigationMenuColumnsDrawer,
 };
 
 for (const key in components) {
