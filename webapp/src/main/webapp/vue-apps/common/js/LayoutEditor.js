@@ -18,6 +18,26 @@
  */
 
 /**
+ * The element the layout, section and site-layout editors install a portlet's
+ * content into: a '.layout-application' carrying the edited container's storage
+ * id (Meeds-io/layout -> vue-app/common-layout/components/content/container/Application.vue).
+ * Five elements in that repo carry the 'layout-application' class and it is the
+ * only one to carry the attribute too — the live-page renderer (page-layout),
+ * the portlet editor's preview, the portlet instance viewer and the editor's
+ * own 'Edit application' dialog (common-layout/components/dialog/EditPortletDialog.vue)
+ * set none. The dialog is the one deliberate exclusion: its whole content is
+ * the portlet rendered in EDIT mode, where a widget that hides itself leaves a
+ * legitimately empty dialog rather than an unreachable cell. It is unreachable
+ * today anyway — the dialog opens only for a portlet declaring an EDIT mode,
+ * which no self-hiding widget does.
+ *
+ * It is also where the editor hangs the application's own hover menu, so hiding
+ * it removes the portlet from the editor together with the menu that moves,
+ * configures and deletes it.
+ */
+export const LAYOUT_EDITOR_APPLICATION_SELECTOR = '.layout-application[data-storage-id]';
+
+/**
  * @param {object} component root component of a portlet, once mounted
  * @returns {boolean} whether the portlet is shown in the page or site layout
  *          editor, where it stays visible to be edited
@@ -25,5 +45,5 @@
 export function isInLayoutEditor(component) {
   // A component showing nothing has a comment for element
   const element = component.$el?.closest ? component.$el : component.$el?.parentElement;
-  return !!element?.closest?.('.layout-application[data-storage-id]');
+  return !!element?.closest?.(LAYOUT_EDITOR_APPLICATION_SELECTOR);
 }

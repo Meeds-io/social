@@ -28,11 +28,6 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.HashMap;
-import java.util.Map;
-
-import javax.portlet.PortletPreferences;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,17 +69,12 @@ class HideableCMSPortletWindowKindTest {
 
   private static final SiteKey              SITE        = SiteKey.portal("dw");
 
-  private final Map<String, String>         saved       = new HashMap<>();
-
   private final WelcomeMessagePortlet       portlet     = new WelcomeMessagePortlet() {
                                                           @Override
                                                           protected void savePreference(String name, String value) {
-                                                            saved.put(name, value);
+                                                            // a test never reaches the layout service that stores it
                                                           }
                                                         };
-
-  @Mock
-  private PortletPreferences                preferences;
 
   @Mock
   private CMSService                        cmsService;
