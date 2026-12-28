@@ -33,7 +33,7 @@
       :target="$navigationUtils.getNavigationNodeTarget(navigation)"
       :rel="$navigationUtils.getNavigationNodeRel(navigation)"
       :aria-current="navigationNodeUri === selectedPath && 'page' || null"
-      class="topbar-menu-mobile-link d-flex align-center text-color px-4 py-2">
+      class="topbar-menu-mobile-link d-flex align-center text-color ps-7 pe-4 py-2">
       <top-bar-navigation-entry-icon
         v-if="$root.settings.showIconsInSubmenus"
         :navigation="navigation"
@@ -42,7 +42,7 @@
     </a>
     <ul
       v-if="hasChildren"
-      class="ps-4">
+      :class="hasPage && 'ps-3' || 'ps-0'">
       <navigation-mobile-menu-button-entry
         v-for="child in navigation.children"
         :key="child.id"
