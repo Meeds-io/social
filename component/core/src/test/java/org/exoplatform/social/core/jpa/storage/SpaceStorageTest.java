@@ -1820,11 +1820,14 @@ public class SpaceStorageTest extends AbstractCoreTest {
 
     assertEquals(List.of("msmember"),
                  memberships.getSpaceMembers(space.getSpaceId(), SpaceMembershipStatus.MEMBER, 0, 10));
-    assertEquals(1, memberships.countSpaceMembers(space.getSpaceId(), SpaceMembershipStatus.MEMBER));
     Space readSpace = newUncachedSpaceStorage(getService(SpaceDAO.class),
                                               memberships,
                                               getService(IdentityDAO.class)).getSpaceById(space.getSpaceId());
     assertEquals(Set.of("msmanager", "msmember"), Set.of(readSpace.getMembers()));
+    assertEquals(2,
+                 identityStorage.countSpaceMemberIdentitiesByProfileFilter(readSpace,
+                                                                           new ProfileFilter(),
+                                                                           SpaceMemberFilterListAccess.Type.MEMBER));
 
     identityStorage.processEnabledIdentity(disabledUser, true);
   }
@@ -1860,7 +1863,6 @@ public class SpaceStorageTest extends AbstractCoreTest {
 
     verify(memberships).getSpaceMemberships(space.getSpaceId());
     verify(identities).findEnabledRemoteIds(eq(OrganizationIdentityProvider.NAME), anyList());
-    verify(memberships, never()).countSpaceMembers(anyLong(), any());
     verify(memberships, never()).getSpaceMembers(anyLong(), any(), anyInt(), anyInt());
   }
 
@@ -1877,7 +1879,6 @@ public class SpaceStorageTest extends AbstractCoreTest {
 
     verify(memberships).getSpaceMembers(42L, SpaceMembershipStatus.MEMBER, 0, Integer.MAX_VALUE);
     verify(memberships, times(1)).getSpaceMembers(anyLong(), any(), anyInt(), anyInt());
-    verify(memberships, never()).countSpaceMembers(anyLong(), any());
   }
 
   @SuppressWarnings("unchecked")

@@ -123,15 +123,6 @@ public interface SpaceMemberDAO extends GenericDAO<SpaceMemberEntity, Long> {
                                 boolean filterDisabled);
 
     /**
-     * Count space members switch status
-     * 
-     * @param spaceId
-     * @param status equals to MEMBER, MANAGER, PENDING, INVITED or IGNORED
-     * @return
-     */
-    int countSpaceMembers(Long spaceId, SpaceMembershipStatus status);
-
-    /**
      * Count disabled space members
      *
      * @param spaceId the spaceID
