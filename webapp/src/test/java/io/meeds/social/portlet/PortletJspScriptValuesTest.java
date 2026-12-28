@@ -222,6 +222,13 @@ class PortletJspScriptValuesTest {
     assertFalse(content.contains("=\"${suggestionsType"), "main.js writes the suggestions type into its template");
   }
 
+  @Test
+  void thePlatformNameAppBindsTheNameFromItsData() throws IOException {
+    String content = read(Path.of("src/main/webapp/vue-apps/platform-name/main.js"));
+    assertTrue(content.contains(":platform-name=\"params\""), "main.js does not bind the platform name");
+    assertFalse(content.contains("=\"${decodeName"), "main.js writes the platform name into its template");
+  }
+
   // topbarLogo.jsp writes through its own js() method, which TopbarLogoJspTest
   // ties to the shared one
   private static boolean isWritten(String name, String content, String value) {
