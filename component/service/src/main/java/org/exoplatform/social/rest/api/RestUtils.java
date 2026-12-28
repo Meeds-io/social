@@ -45,6 +45,7 @@ import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.IdentityConstants;
 import org.exoplatform.services.user.UserStateModel;
 import org.exoplatform.services.user.UserStateService;
+import org.exoplatform.social.common.Utils;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.manager.IdentityManager;
@@ -67,6 +68,8 @@ public class RestUtils {
   public static final String     SUPPORT_TYPE    = "json";
 
   public static final String     ADMIN_GROUP     = "/platform/administrators";
+
+  public static final String     SIZE_INVALID    = "size_invalid";
 
   public static final String     INVISIBLE       = "invisible";
 
@@ -290,6 +293,20 @@ public class RestUtils {
     sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
     Date date = sdf.parse(baseDateTime);
     return date.getTime();
+  }
+
+  /**
+   * @param size the size asked for an image, as {@code <width>x<height>}
+   * @return the width and the height asked, 0 for a side that isn't given, or
+   *         null when a side is negative or isn't a number
+   */
+  public static int[] parseImageSize(String size) {
+    try {
+      int[] dimension = Utils.parseDimension(size);
+      return dimension[0] < 0 || dimension[1] < 0 ? null : dimension;
+    } catch (NumberFormatException e) {
+      return null;
+    }
   }
 
   public static Identity getUserIdentity(String user) {

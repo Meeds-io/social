@@ -50,7 +50,6 @@ import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.services.rest.resource.ResourceContainer;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.thumbnail.ImageThumbnailService;
-import org.exoplatform.social.common.Utils;
 import org.exoplatform.social.core.identity.SpaceMemberFilterListAccess;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
@@ -618,7 +617,7 @@ public class SpaceRest implements ResourceContainer {
                                      @DefaultValue("false")
                                      @QueryParam("byId")
                                      boolean byId,
-                                     @Parameter(description = "Resized avatar size. Use 0x0 for original size.")
+                                     @Parameter(description = "Resized avatar size, as <width>x<height>. Use 0x0 for original size. Each side above 0 is rounded up to 50, 100, 192, 250, 400, 600, 800, 1200 or 1600, 1600 at most. A smaller image is answered as it is.")
                                      @DefaultValue("100x100")
                                      @QueryParam("size")
                                      String size,
@@ -661,14 +660,9 @@ public class SpaceRest implements ResourceContainer {
       //
       builder = (eTag == null ? null : request.evaluatePreconditions(eTag));
       if (builder == null) {
-        int[] dimension;
-        try {
-          dimension = Utils.parseDimension(size);
-        } catch (NumberFormatException e) {
-          return Response.status(Status.BAD_REQUEST).entity("size_invalid").build();
-        }
-        if (dimension[0] < 0 || dimension[1] < 0) {
-          return Response.status(Status.BAD_REQUEST).entity("size_invalid").build();
+        int[] dimension = RestUtils.parseImageSize(size);
+        if (dimension == null) {
+          return Response.status(Status.BAD_REQUEST).entity(RestUtils.SIZE_INVALID).build();
         }
         try {
           byte[] avatarContent = null;
