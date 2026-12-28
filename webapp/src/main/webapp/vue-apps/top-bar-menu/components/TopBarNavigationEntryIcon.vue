@@ -20,9 +20,15 @@
 
 -->
 <template>
-  <!-- the page's icon, in the page's own color when it has one; decorative, the entry's label names the page -->
+  <!-- the page's icon, or the default one of the site navigation, in the page's own color when it has one; decorative,
+       the entry's label names the page -->
+  <img
+    v-if="iconUrl"
+    :src="iconUrl"
+    class="topbar-menu-entry-icon topbar-menu-entry-image"
+    alt="">
   <v-icon
-    v-if="icon"
+    v-else-if="icon"
     :style="iconColor && `color: ${iconColor} !important;` || null"
     class="topbar-menu-entry-icon"
     size="18"
@@ -35,6 +41,8 @@ import { COLOR_PATTERN } from '../js/TopBarMenuSettings.js';
 
 const ICON_PATTERN = /^[a-z0-9 -]{1,64}$/;
 
+const DEFAULT_ICON = 'fa-globe';
+
 export default {
   props: {
     navigation: {
@@ -43,9 +51,18 @@ export default {
     },
   },
   computed: {
+    // an icon uploaded in the site navigation is an image's address or its content
+    iconUrl() {
+      const icon = this.navigation?.icon;
+      return (icon?.includes?.('base64') || icon?.includes?.('/')) && icon || null;
+    },
     icon() {
       const icon = this.navigation?.icon;
-      return ICON_PATTERN.test(icon || '') ? icon : null;
+      if (this.navigation?.withoutIcon) {
+        // the More entry is not a page
+        return null;
+      }
+      return ICON_PATTERN.test(icon || '') ? icon : DEFAULT_ICON;
     },
     iconColor() {
       const color = this.navigation?.iconColor;

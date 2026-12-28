@@ -134,7 +134,6 @@ export default {
       }
       return [
         'topbar-menu-configured',
-        `topbar-menu-align-${this.settings.alignment.toLowerCase()}`,
         `topbar-menu-selected-${this.settings.selectedItemStyle.toLowerCase()}`,
         this.settings.showIconsInTopBar && 'topbar-menu-with-icons' || '',
       ].join(' ');
@@ -251,6 +250,10 @@ export default {
     'settings.mobile': function() {
       this.computeSiteBodyMargin();
     },
+    // the icons change the width each entry takes
+    'settings.showIconsInTopBar': function() {
+      void this.measureNavigations();
+    },
     loadingFinished() {
       if (this.loadingFinished) {
         this.$root.$applicationLoaded();
@@ -345,6 +348,7 @@ export default {
         tabClass: 'topbar-navigation-more',
         name: 'more',
         label: this.$t('topBar.navigation.label.more'),
+        withoutIcon: true,
         children,
       };
     },

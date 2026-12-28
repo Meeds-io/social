@@ -29,7 +29,7 @@
   }
   // The display options set in the site layout editor: only names and values made of letters, digits, '_' and '#'
   // reach the page, the menu checking each value against its options list
-  String[] settingNames = { "selectedItemStyle", "selectedItemColor", "submenus", "openSubmenusOn", "alignment",
+  String[] settingNames = { "selectedItemStyle", "selectedItemColor", "submenus", "openSubmenusOn",
                             "showIconsInTopBar", "showIconsInSubmenus", "showDescriptionsInSubmenus", "onScroll", "atTop", "mobile" };
   PortletPreferences preferences = renderRequest.getPreferences();
   StringBuilder settings = new StringBuilder();
