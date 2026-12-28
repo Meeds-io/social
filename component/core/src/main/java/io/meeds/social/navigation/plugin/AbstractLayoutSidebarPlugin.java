@@ -19,12 +19,15 @@
 package io.meeds.social.navigation.plugin;
 
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.apache.commons.collections4.MapUtils;
@@ -172,20 +175,35 @@ public abstract class AbstractLayoutSidebarPlugin implements SidebarPlugin {
 
   protected String getNodeLabel(long nodeId, Locale locale) {
     NodeData nodeData = navigationService.getNodeById(nodeId);
+    // a language may store a page description and no name: only named ones are labels, in tag order so the
+    // last resort below is the first language, by tag, that stores a name
     Map<Locale, State> nodeLabels = descriptionService.getDescriptions(String.valueOf(nodeId));
+    if (nodeLabels != null) {
+      nodeLabels = nodeLabels.entrySet()
+                             .stream()
+                             .filter(entry -> entry.getValue() != null && entry.getValue().getName() != null)
+                             .sorted(Comparator.comparing(entry -> entry.getKey().toLanguageTag()))
+                             .collect(Collectors.toMap(Map.Entry::getKey,
+                                                       Map.Entry::getValue,
+                                                       (first, second) -> first,
+                                                       LinkedHashMap::new));
+    }
     if (MapUtils.isEmpty(nodeLabels)) {
       return getLabelOrDefault(nodeData.getSiteKey(),
                                nodeData.getState().getLabel(),
                                locale,
                                StringUtils.firstNonBlank(nodeData.getState().getLabel(), nodeData.getName()));
-    } else if (nodeLabels.containsKey(locale)) {
-      return nodeLabels.get(locale).getName();
-    } else if (nodeLabels.containsKey(localeConfigService.getDefaultLocaleConfig().getLocale())) {
-      return nodeLabels.get(localeConfigService.getDefaultLocaleConfig().getLocale()).getName();
-    } else if (nodeLabels.containsKey(ResourceBundleService.DEFAULT_CROWDIN_LOCALE)) {
-      return nodeLabels.get(ResourceBundleService.DEFAULT_CROWDIN_LOCALE).getName();
     } else {
-      return nodeLabels.values().iterator().next().getName();
+      // the user's language, the default one, then English, each then its base language (ar for ar_OM)
+      Map<Locale, State> namedLabels = nodeLabels;
+      return Stream.of(locale, localeConfigService.getDefaultLocaleConfig().getLocale(), ResourceBundleService.DEFAULT_CROWDIN_LOCALE)
+                   .filter(Objects::nonNull)
+                   .flatMap(language -> Stream.of(language, new Locale(language.getLanguage())))
+                   .map(namedLabels::get)
+                   .filter(Objects::nonNull)
+                   .map(State::getName)
+                   .findFirst()
+                   .orElseGet(() -> namedLabels.values().iterator().next().getName());
     }
   }
 
