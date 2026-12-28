@@ -657,6 +657,7 @@ public class SpaceServiceImpl implements SpaceService, SpaceExtendedPropertiesNo
     if (spaceTemplate == null || !spaceTemplate.isEnabled() || spaceTemplate.isDeleted()) {
       throw new SpaceException(Code.UNKNOWN_SPACE_TEMPLATE);
     }
+    spaceToCreate.setExtendedProperties(getTemplateSecurityProperties(spaceTemplate.getId()));
     copySpaceTemplateProperties(spaceToCreate, spaceTemplate, username, getUsersToInvite(identitiesToInvite));
 
     spaceLifeCycle.setCurrentEvent(Type.SPACE_CREATED);
@@ -1461,6 +1462,24 @@ public class SpaceServiceImpl implements SpaceService, SpaceExtendedPropertiesNo
       codecInitializer = CommonsUtils.getService(CodecInitializer.class);
     }
     return codecInitializer.getCodec();
+  }
+
+  /**
+   * The space security settings a new space takes from its template, read on
+   * the template's committed row before the space's group is created: a
+   * template that has no row refuses the creation with nothing left behind.
+   * No product path removes a template's row today, a deleted template being
+   * only flagged, so that refusal guards the storage's contract. The space
+   * being created carries no other extended property: its request's are
+   * never copied.
+   */
+  private Map<String, String> getTemplateSecurityProperties(long templateId) throws SpaceException {
+    try {
+      Map<String, String> securityProperties = getSpaceTemplateService().getSpaceTemplateSecurityProperties(templateId);
+      return securityProperties.isEmpty() ? null : new HashMap<>(securityProperties);
+    } catch (ObjectNotFoundException e) {
+      throw new SpaceException(Code.UNKNOWN_SPACE_TEMPLATE, e);
+    }
   }
 
   private void copySpaceTemplateProperties(Space space,
