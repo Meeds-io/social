@@ -34,6 +34,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.services.cache.CacheService;
+import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.model.MetadataKey;
@@ -195,8 +197,14 @@ public class ContentLinkServiceTest extends AbstractSpringConfigurationTest {
     ContentObject content = new ContentObject(CONTENT_TYPE, "contentWithoutLinks");
     MetadataKey metadataKey = new MetadataKey("contentLink", CONTENT_TYPE + ":contentWithoutLinks", 0);
 
+    ExoCache<MetadataKey, Long> metadataKeyCache = getContainer().getComponentInstanceOfType(CacheService.class)
+                                                                 .getCacheInstance("social.metadataKey");
+
     contentLinkService.saveLinks(content, Collections.emptyList());
+    assertNull(metadataKeyCache.get(metadataKey));
     assertNull(metadataService.getMetadataByKey(metadataKey));
+    // The read above cached the absence: the cache is the one that keys enter
+    assertNotNull(metadataKeyCache.get(metadataKey));
 
     contentLinkService.saveLinks(content, Collections.singletonList(new ContentObjectIdentifier(LINK_OBJECT_TYPE, LINK_OBJECT_ID)));
     assertNotNull(metadataService.getMetadataByKey(metadataKey));
@@ -204,6 +212,18 @@ public class ContentLinkServiceTest extends AbstractSpringConfigurationTest {
 
     contentLinkService.saveLinks(content, Collections.emptyList());
     assertTrue(contentLinkService.getLinkIdentifiers(content).isEmpty());
+  }
+
+  @Test
+  public void testASaveWithoutLinksRemovesTheOnesOfEveryLanguage() {
+    ContentObject english = new ContentObject(CONTENT_TYPE, "contentInLanguages", null, Locale.ENGLISH);
+    contentLinkService.saveLinks(english,
+                                 Collections.singletonList(new ContentObjectIdentifier(LINK_OBJECT_TYPE, LINK_OBJECT_ID)));
+    assertEquals(1, contentLinkService.getLinkIdentifiers(english).size());
+
+    contentLinkService.saveLinks(new ContentObject(CONTENT_TYPE, "contentInLanguages", null, Locale.FRENCH),
+                                 Collections.emptyList());
+    assertTrue(contentLinkService.getLinkIdentifiers(english).isEmpty());
   }
 
   @Test
