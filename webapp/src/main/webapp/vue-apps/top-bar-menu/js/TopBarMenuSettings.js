@@ -20,7 +20,7 @@
 // the options existed.
 const OPTIONS = {
   selectedItemStyle: ['LINE', 'BACKGROUND', 'TEXT'],
-  submenus: ['LIST'],
+  submenus: ['LIST', 'COLUMNS'],
   openSubmenusOn: ['HOVER', 'CLICK'],
   onScroll: ['SCROLLS_AWAY', 'STAYS_AT_TOP', 'FLOATS'],
   atTop: ['SOLID', 'TRANSPARENT'],
@@ -35,6 +35,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   selectedItemStyle: 'LINE',
   selectedItemColor: null,
   submenus: 'LIST',
+  // by the name of a page of the top bar, then of a group of its submenu: only the groups shown on 2 columns
+  submenuColumns: Object.freeze({}),
   openSubmenusOn: 'HOVER',
   showIconsInTopBar: false,
   showIconsInSubmenus: false,
@@ -44,6 +46,69 @@ export const DEFAULT_SETTINGS = Object.freeze({
   atTop: 'SOLID',
   mobile: 'SCROLLING_TABS',
 });
+
+function parseObject(value) {
+  let parsed = value;
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value);
+    } catch (e) {
+      return {};
+    }
+  }
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+}
+
+function ownValue(object, name) {
+  return Object.prototype.hasOwnProperty.call(object || {}, name) ? object[name] : null;
+}
+
+export function normalizeSubmenuColumns(stored) {
+  const pages = parseObject(stored);
+  return Object.fromEntries(Object.keys(pages)
+    .map(page => [page, Object.fromEntries(Object.entries(parseObject(pages[page])).filter(([, columns]) => columns === 2))])
+    .filter(([, groups]) => Object.keys(groups).length));
+}
+
+export function getGroupColumns(submenuColumns, pageName, groupName) {
+  return ownValue(ownValue(submenuColumns, pageName), groupName) === 2 ? 2 : 1;
+}
+
+export function setGroupColumns(submenuColumns, pageName, groupName, columns) {
+  return normalizeSubmenuColumns({
+    ...submenuColumns,
+    [pageName]: {...ownValue(submenuColumns, pageName), [groupName]: columns},
+  });
+}
+
+function leadsToPage(navigation) {
+  return !!navigation.pageKey || !!navigation.children?.some?.(child => leadsToPage(child));
+}
+
+export function getOpenableChildren(navigation) {
+  return (navigation?.children || []).filter(child => leadsToPage(child));
+}
+
+// The columns of a page's submenu: one per entry, titled by it when it holds pages, the entry itself otherwise
+export function getColumnGroups(navigation, submenuColumns) {
+  return getOpenableChildren(navigation).map(group => {
+    const children = getOpenableChildren(group);
+    return {
+      navigation: group,
+      children,
+      titled: !!children.length,
+      columns: children.length ? getGroupColumns(submenuColumns, navigation.name, group.name) : 1,
+    };
+  });
+}
+
+// The width these columns take when nothing limits it, known before they are displayed: the sizes of
+// .topbar-menu-columns in the application's stylesheet
+export function getColumnsWidth(navigation, submenuColumns) {
+  const groups = getColumnGroups(navigation, submenuColumns);
+  const columns = groups.reduce((count, group) => count + group.columns, 0);
+  return columns * 220 + Math.max(0, groups.length - 1) * 24 + 32;
+}
 
 export function normalizeSettings(stored) {
   const settings = {...DEFAULT_SETTINGS, configured: false};
@@ -66,13 +131,20 @@ export function normalizeSettings(stored) {
     settings.selectedItemColor = stored.selectedItemColor;
     settings.configured = true;
   }
+  settings.submenuColumns = normalizeSubmenuColumns(stored.submenuColumns);
   return settings;
 }
 
 // The preferences a save sends: every option, a null removing the stored value
 export function toPreferences(settings) {
-  return [...Object.keys(OPTIONS), ...SWITCHES, 'selectedItemColor'].map(name => ({
+  const submenuColumns = normalizeSubmenuColumns(settings.submenuColumns);
+  const preferences = [...Object.keys(OPTIONS), ...SWITCHES, 'selectedItemColor'].map(name => ({
     name,
     value: settings[name] === null || typeof settings[name] === 'undefined' ? null : String(settings[name]),
   }));
+  preferences.push({
+    name: 'submenuColumns',
+    value: Object.keys(submenuColumns).length ? JSON.stringify(submenuColumns) : null,
+  });
+  return preferences;
 }

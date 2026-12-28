@@ -20,13 +20,16 @@
 
 -->
 <template>
-  <div :id="id">
+  <!-- the group is named here: v-radio-group drops the attributes it is given -->
+  <div
+    :id="id"
+    :aria-labelledby="`${id}Title`"
+    role="group">
     <div :id="`${id}Title`" class="text-header mb-1">
       {{ title }}
     </div>
     <v-radio-group
       :value="value"
-      :aria-labelledby="`${id}Title`"
       class="ma-0 pa-0"
       hide-details
       row
@@ -41,6 +44,7 @@
           <span class="text-body">{{ choice.label }}</span>
         </template>
       </v-radio>
+      <slot></slot>
     </v-radio-group>
   </div>
 </template>

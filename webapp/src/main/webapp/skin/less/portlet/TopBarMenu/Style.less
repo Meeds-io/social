@@ -149,6 +149,76 @@
   }
 }
 
+.topbar-menu-columns-drop {
+  max-width: none;
+}
+
+// A submenu shown in columns: one per group, wrapping when the window is too narrow for them
+.topbar-menu-columns {
+  gap: 24px;
+  width: max-content;
+  max-width: 90vw;
+
+  .topbar-menu-column {
+    width: 220px;
+    min-width: 0;
+  }
+  .topbar-menu-column-wide {
+    width: 440px;
+
+    .topbar-menu-column-entries {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
+  }
+
+  .topbar-menu-column-entries {
+    border-top: 1px solid @borderColor;
+  }
+  div.topbar-menu-column-title {
+    color: ~"var(--topbarMenuSelectedColor, @{primaryColor})";
+    cursor: default;
+  }
+  .topbar-menu-column-title .v-list-item span {
+    color: ~"var(--topbarMenuSelectedColor, @{primaryColor})";
+  }
+  .topbar-menu-column-title .v-list-item__title {
+    padding-top: 0 !important;
+    padding-bottom: 8px !important;
+    white-space: normal;
+  }
+
+  .v-list-item {
+    border-radius: 6px;
+    min-height: 0 !important;
+
+    .width-full {
+      padding-left: 8px !important;
+      padding-right: 8px !important;
+    }
+  }
+  // the icon of a page on a light tile, filled with the selected color when its entry is hovered
+  .topbar-menu-entry-icon.v-icon {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    background-color: ~"color-mix(in srgb, var(--topbarMenuSelectedColor, @{primaryColor}) 10%, transparent)";
+    color: ~"var(--topbarMenuSelectedColor, @{primaryColor})" !important;
+  }
+  // a page with an icon color of its own keeps it, on the light tile
+  .v-list-item:hover .topbar-menu-entry-icon.v-icon:not([style*="color"]) {
+    background-color: ~"var(--topbarMenuSelectedColor, @{primaryColor})";
+    color: @white !important;
+  }
+  .topbar-menu-column-entries .v-list-item__title, > .topbar-menu-column > .v-list:not(.topbar-menu-column-title) .v-list-item__title {
+    padding-top: 10px !important;
+    padding-bottom: 10px !important;
+    white-space: normal;
+  }
+}
+
 .topbar-menu-entry-image {
   width: 18px;
   height: 18px;

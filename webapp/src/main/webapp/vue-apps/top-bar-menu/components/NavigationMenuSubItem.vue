@@ -65,7 +65,7 @@
         ref="menu"
         v-model="showMenu"
         rounded
-        :content-class="`topBar-navigation-drop-menu topBar-navigation-drop-sub-menu${$root.settings.configured ? ' white topbar-menu-configured-drop' : ''}`"
+        :content-class="`topBar-navigation-drop-menu topBar-navigation-drop-sub-menu${$root.settings.configured ? ' white topbar-menu-configured-drop' : ''}${showsColumns ? ' topbar-menu-columns-drop' : ''}`"
         :position-x="positionX"
         :position-y="positionY"
         transition="slide-x-reverse-transition"
@@ -84,7 +84,7 @@
             v-on="pointerListeners(on)"
             @mouseleave="showMenu = false">
             <top-bar-navigation-entry-icon
-              v-if="$root.settings.showIconsInSubmenus"
+              v-if="$root.settings.showIconsInSubmenus && !columnTitle"
               :navigation="navigation"
               class="me-3 my-auto" />
             <v-list-item-title
@@ -92,8 +92,7 @@
               :class="[hasPage && ' ' || ' not-clickable ', description && 'flex-column align-start' || '']">
               <!-- the current page is shown by more than a color: underlined, as its entry in the bar -->
               <span
-                :class="[isSelected && 'text-decoration-underline primary--text', $root.settings.configured && 'font-weight-bold']"
-                class="text-body">{{ navigation.label }}</span>
+                :class="[isSelected && 'text-decoration-underline primary--text', $root.settings.configured && 'font-weight-bold', columnTitle && 'text-font-small-size text-uppercase text-break' || 'text-body']">{{ navigation.label }}</span>
               <!-- the page's description, as text -->
               <span
                 v-if="description"
@@ -140,8 +139,19 @@
           </div>
         </template>
         <div @keydown="onSubMenuKeydown">
+          <navigation-menu-columns
+            v-if="showsColumns"
+            :navigation="navigation"
+            :max-width="columnsMaxWidth"
+            :base-site-uri="baseSiteUri"
+            :parent-navigation-uri="parentNavigationUri"
+            :selected-path="selectedPath"
+            @update-navigation-state="updateNavigationState"
+            @select="$emit('select')"
+            @leaving-page="$emit('leaving-page')"
+            @close-menu="closeMenu" />
           <navigation-menu-sub-item
-            v-for="children in navigation.children"
+            v-for="children in listedChildren"
             class="transparent"
             :key="children.id"
             :navigation="children"
@@ -159,6 +169,8 @@
 </template>
 
 <script>
+import { getColumnsWidth } from '../js/TopBarMenuSettings.js';
+
 export default {
   props: {
     navigation: {
@@ -177,6 +189,16 @@ export default {
       type: String,
       default: null
     },
+    // a page of the top bar, listed by its More entry
+    topBarEntry: {
+      type: Boolean,
+      default: false
+    },
+    // the title of a column that is a page: its link only, the pages it holds being shown under it
+    columnTitle: {
+      type: Boolean,
+      default: false
+    },
   },
   data() {
     return {
@@ -185,6 +207,7 @@ export default {
       positionX: 0,
       positionY: 0,
       openLeft: false,
+      columnsMaxWidth: null,
       subMenuOpener: null,
     };
   },
@@ -214,13 +237,19 @@ export default {
       return this.$root.settings?.openSubmenusOn !== 'CLICK';
     },
     showsAsGroup() {
-      return !!this.$root.settings?.configured && !this.hasPage && !!this.hasChildren && this.childrenHasPage;
+      return !!this.$root.settings?.configured && !this.showsColumns && !this.hasPage && !!this.hasChildren && this.childrenHasPage;
+    },
+    showsColumns() {
+      return this.topBarEntry && this.$root.settings?.submenus === 'COLUMNS' && !!this.hasChildren && this.childrenHasPage;
+    },
+    listedChildren() {
+      return this.showsColumns || this.columnTitle ? [] : this.navigation?.children;
     },
     description() {
-      return this.$root.settings?.showDescriptionsInSubmenus && typeof this.navigation?.description === 'string' && this.navigation.description.trim() || null;
+      return !this.columnTitle && this.$root.settings?.showDescriptionsInSubmenus && typeof this.navigation?.description === 'string' && this.navigation.description.trim() || null;
     },
     opensSubMenu() {
-      return !!this.hasChildren && this.childrenHasPage;
+      return !this.columnTitle && !!this.hasChildren && this.childrenHasPage;
     },
     entryOpensSubMenu() {
       return this.opensSubMenu && !this.hasPage;
@@ -441,7 +470,16 @@ export default {
     // the window, it would cover the entry and the list the pointer comes from (a zoomed page, a menu near the edge)
     updatePosition() {
       const rect = this.$el.getBoundingClientRect();
-      this.openLeft = !this.$vuetify.rtl && rect.right + rect.width > window.innerWidth;
+      if (this.showsColumns && !this.$vuetify.rtl) {
+        // on the side that has the most room when the right one is too narrow, wrapping in what that side has: 18px are
+        // the menu's margin to its entry and the one Vuetify keeps to the window's edge
+        const right = window.innerWidth - rect.right - 18;
+        const left = rect.left - 18;
+        this.openLeft = getColumnsWidth(this.navigation, this.$root.settings.submenuColumns) > right && left > right;
+        this.columnsMaxWidth = Math.max(this.openLeft ? left : right, 0);
+      } else {
+        this.openLeft = !this.$vuetify.rtl && rect.right + rect.width > window.innerWidth;
+      }
       this.positionX = this.openLeft ? rect.left : rect.right;
       this.positionY = rect.top;
     },
