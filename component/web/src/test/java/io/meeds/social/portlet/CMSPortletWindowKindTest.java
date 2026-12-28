@@ -23,26 +23,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Supplier;
-
-import javax.portlet.PortletPreferences;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -79,17 +68,12 @@ class CMSPortletWindowKindTest {
 
   private static final SiteKey              SITE       = SiteKey.portal("dw");
 
-  private final Map<String, String>         saved      = new HashMap<>();
-
   private final CMSPortlet                  portlet    = new CMSPortlet() {
                                                          @Override
                                                          protected void savePreference(String name, String value) {
-                                                           saved.put(name, value);
+                                                           // a test never reaches the layout service that stores it
                                                          }
                                                        };
-
-  @Mock
-  private PortletPreferences                preferences;
 
   @Mock
   private CMSService                        cmsService;
@@ -273,27 +257,6 @@ class CMSPortletWindowKindTest {
     CMSPortlet bare = new CMSPortlet();
 
     assertThrows(NullPointerException.class, bare::getWindowKindService);
-  }
-
-  private void preparePageWindow(String name, String pageId) {
-    when(preferences.getValue(CMSPortlet.NAME, null)).thenReturn(name);
-    portalUtil.when(Util::getUIPage).thenReturn(uiPage);
-    lenient().when(uiPortlet.getAncestorOfType(UIPage.class)).thenReturn(uiPage);
-    lenient().when(uiPage.getPageId()).thenReturn(pageId);
-  }
-
-  @SuppressWarnings("unchecked")
-  private void addWindows(Object container, UIPortlet... windows) {
-    doAnswer(invocation -> {
-      List<UIPortlet> list = invocation.getArgument(0);
-      list.addAll(List.of(windows));
-      return list;
-    }).when(container instanceof UIPage page ? page : (UIPortal) container).findComponentOfType(any(List.class), eq(UIPortlet.class));
-  }
-
-  @SuppressWarnings({ "unchecked", "rawtypes" })
-  private static ArgumentCaptor<Supplier<Collection<String>>> captor() {
-    return (ArgumentCaptor) ArgumentCaptor.forClass(Supplier.class);
   }
 
 }

@@ -92,9 +92,7 @@ public interface HiddenApplicationService {
    * that the window will carry, so that its users' choices follow it. It
    * checks nothing: the caller checks that the acting user may read the
    * source, and the target is a window whose settings the caller has just
-   * created under that name. The users are read page after page by offset, from a
-   * query with no order: a user who shows the source again while the copy
-   * runs can shift a later user out of it, whose choice is then not copied.
+   * created under that name.
    *
    * @param type application type
    * @param fromName name of the window the users hid
