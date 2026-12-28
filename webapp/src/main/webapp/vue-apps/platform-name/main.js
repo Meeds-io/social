@@ -34,7 +34,7 @@ export function init(appId, platformName) {
       data: {
         params: decodeName,
       },
-      template: `<platform-name id="${appId}" platform-name="${decodeName}" />`,
+      template: `<platform-name id="${appId}" :platform-name="params" />`,
       vuetify: Vue.prototype.vuetifyOptions,
       i18n
     }, `#${appId}`, 'Platform Name');

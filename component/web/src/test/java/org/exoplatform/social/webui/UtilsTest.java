@@ -80,6 +80,7 @@ class UtilsTest {
     assertScriptString("a\"b\\c'd");
     assertScriptString("x</script><!--y");
     assertScriptString("line\u2028separator\nnew line");
+    assertScriptString("l'\u00e9t\u00e9 \u00e0 l'\u00e9cole \\ displays as typed\r\nnext line");
     assertEquals("\"null\"", Utils.toScriptString(null));
     assertEquals("\"42\"", Utils.toScriptString(42L));
   }
@@ -99,6 +100,46 @@ class UtilsTest {
     assertEquals(values, ((JSONArray) tokener.nextValue()).toList(), literal);
     assertFalse(tokener.more(), literal);
     assertFalse(literal.contains("<"), literal);
+  }
+
+  @Test
+  void scriptNumberKeepsAPlainDecimalNumberAsTyped() {
+    for (String value : List.of("0", "175", "-3", "+3", "12.5", "0.5", "-0.5", "-0.25", "100")) {
+      assertEquals(value, Utils.toScriptNumber(value, "44"));
+    }
+    assertEquals("7", Utils.toScriptNumber(7L, "44"));
+  }
+
+  @Test
+  void scriptNumberGivesTheDefaultForAnyOtherValue() {
+    for (String value : List.of("",
+                                "007",
+                                "010",
+                                "007.5",
+                                "-010",
+                                "00",
+                                " ",
+                                " 5",
+                                "5 ",
+                                "abc",
+                                "12px",
+                                "1'000",
+                                "\u00e9",
+                                "1\\",
+                                "1\n2",
+                                "5, 6",
+                                "NaN",
+                                "Infinity",
+                                "1e3",
+                                "0x1F",
+                                "-",
+                                "1.",
+                                ".5",
+                                "1.2.3",
+                                "\u0664\u0662")) {
+      assertEquals("175", Utils.toScriptNumber(value, "175"), value);
+    }
+    assertEquals("5", Utils.toScriptNumber(null, 5));
   }
 
   private void assertScriptString(String value) {
