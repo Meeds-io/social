@@ -10,7 +10,7 @@
       transition="slide-x-transition"
       max-width="350"
       min-width="300"
-      content-class="no-box-shadow pa-1 mt-6"
+      content-class="no-box-shadow pa-1 mt-6 contain-revert overflow-revert"
       offset-y>
       <template #activator="{ on, attrs }">
         <v-card
