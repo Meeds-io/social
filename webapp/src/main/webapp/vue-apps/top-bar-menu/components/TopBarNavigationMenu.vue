@@ -100,6 +100,8 @@
   </v-app>
 </template>
 <script>
+import { followSectionStyle } from '../js/TopBarSectionStyle.js';
+
 export default {
   data: () => ({
     componentId: `top-bar-menu-${parseInt(Math.random() * 65536)}`,
@@ -269,6 +271,7 @@ export default {
     document.removeEventListener('space-settings-updated', this.init);
     document.fonts?.removeEventListener?.('loadingdone', this.measureNavigations);
     this.resizeObserver?.disconnect?.();
+    this.stopFollowingSections?.();
   },
   updated() {
     this.removeTablistRole();
@@ -410,6 +413,8 @@ export default {
       if (this.atTopClass) {
         section.classList.add(this.atTopClass);
       }
+      this.stopFollowingSections?.();
+      this.stopFollowingSections = this.settings.onScroll === 'FLOATS' ? followSectionStyle(section) : null;
       this.refreshSectionHeight();
     },
     // The menus open apart from the bar, at the end of the page: the color is set where both inherit it
