@@ -31,6 +31,9 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.ListResourceBundle;
+import java.util.Map;
+import java.util.ResourceBundle;
 
 import javax.ws.rs.core.MultivaluedMap;
 
@@ -52,6 +55,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.exoplatform.commons.api.notification.service.setting.PluginSettingService;
 import org.exoplatform.commons.api.notification.service.setting.UserSettingService;
 import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.services.resources.ResourceBundleService;
 import org.exoplatform.services.rest.impl.ContainerResponse;
 import org.exoplatform.services.rest.impl.EnvironmentContext;
 import org.exoplatform.services.rest.impl.MultivaluedMapImpl;
@@ -322,6 +326,71 @@ public class NotificationSettingsRestServiceTest extends BaseRestServicesTestCas
     assertNotNull(notificationSettings);
     assertEquals(2, notificationSettings.getGroups().size());
     assertTrue(notificationSettings.getGroups().stream().anyMatch(group -> ACCOUNT_GROUP_ID.equals(group.getGroupId())));
+  }
+
+  /**
+   * A notification is named by the key built from its id, even when it declares
+   * another key that has a text; by the key it declares when the built one has
+   * none; by its id when neither has (EXO-98504). Mutants: the declared key
+   * read first, which rewords the notifications of many add-ons; the declared
+   * key not read; the id not passed to the bundle lookup, which names every
+   * notification by its id.
+   */
+  public void testPluginLabelIsTheOneOfItsIdElseTheOneItDeclares() throws Exception {
+    // Given
+    ResourceBundleService resourceBundleService = mock(ResourceBundleService.class);
+    when(resourceBundleService.getSharedResourceBundleNames()).thenReturn(new String[0]);
+    when(resourceBundleService.getResourceBundle(eq("locale.test"), any())).thenReturn(newBundle(new Object[][] {
+      { "UINotification.title.both", "Named by its id" },
+      { "UINotification.label.both", "Never shown" },
+      { "UINotification.title.builtOnly", "No key declared" },
+      { "UINotification.label.reworded", "Named by the key it declares" },
+    }));
+    List<PluginInfo> plugins = Arrays.asList(newPlugin("both", "UINotification.label.both"),
+                                             newPlugin("builtOnly", null),
+                                             newPlugin("reworded", "UINotification.label.reworded"),
+                                             newPlugin("unknownKey", "UINotification.label.unknownKey"),
+                                             newPlugin("none", null));
+    GroupProvider group = new GroupProvider(GROUP_PROVIDER_ID);
+    group.setPluginInfos(plugins);
+    when(pluginSettingService.getGroupPlugins()).thenReturn(Collections.singletonList(group));
+    startSessionAs(USER_1);
+
+    // When
+    NotificationSettingsRestService service = new NotificationSettingsRestService(resourceBundleService,
+                                                                                  pluginSettingService,
+                                                                                  channelManager,
+                                                                                  userSettingService,
+                                                                                  userACL);
+    UserNotificationSettings settings = (UserNotificationSettings) service.getSettings(USER_1).getEntity();
+
+    // Then
+    assertEquals(Map.of("both", "Named by its id",
+                        "builtOnly", "No key declared",
+                        "reworded", "Named by the key it declares",
+                        "unknownKey", "unknownKey",
+                        "none", "none"),
+                 settings.getPluginLabels());
+  }
+
+  private PluginInfo newPlugin(String pluginId, String resourceBundleKey) {
+    PluginConfig config = new PluginConfig();
+    config.setPluginId(pluginId);
+    config.setBundlePath("locale.test");
+    when(pluginSettingService.getPluginConfig(pluginId)).thenReturn(config);
+    PluginInfo plugin = new PluginInfo();
+    plugin.setType(pluginId);
+    plugin.setResourceBundleKey(resourceBundleKey);
+    return plugin;
+  }
+
+  private static ResourceBundle newBundle(Object[][] contents) {
+    return new ListResourceBundle() {
+      @Override
+      protected Object[][] getContents() {
+        return contents;
+      }
+    };
   }
 
   private static GroupProvider newAccountGroupProvider() {

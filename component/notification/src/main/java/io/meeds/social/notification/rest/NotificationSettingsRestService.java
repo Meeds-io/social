@@ -61,6 +61,8 @@ public class NotificationSettingsRestService implements ResourceContainer {
 
   private static final String NOTIFICATION_LABEL_CHANNEL_DEFAULT = "UINotification.label.channel.default";
 
+  private static final String NOTIFICATION_LABEL_PLUGIN_PREFIX   = "UINotification.title.";
+
   private static final String ACCOUNT_NOTIFICATIONS_GROUP        = "account";
 
   private static final String   MAIN_RESOURCE_BUNDLE_NAME = "locale.portlet.UserNotificationPortlet";
@@ -474,8 +476,7 @@ public class NotificationSettingsRestService implements ResourceContainer {
     Map<String, String> pluginLabels = groups.stream()
                                              .flatMap(group -> group.getPluginInfos().stream())
                                              .collect(Collectors.toMap(PluginInfo::getType,
-                                                                       plugin -> context.pluginRes("UINotification.title."
-                                                                           + plugin.getType(), plugin.getType())));
+                                                                       context::pluginLabel));
     Map<String, String> channelLabels = channels.stream().collect(Collectors.toMap(Function.identity(), channel -> {
       String channelKey = context.getChannelKey(channel);
       String key = "UINotification.label.channel-" + channelKey;
@@ -563,11 +564,43 @@ public class NotificationSettingsRestService implements ResourceContainer {
       return DEFAULT_PLUGIN_RESOURCE_BUNDLE_NAME;
     }
 
+    /**
+     * The name of a notification in the settings pages: the text of the key
+     * built from its id, else the text of the key its configuration declares
+     * ({@code resourceBundleKey}), so an add-on can reword it under a new key.
+     * The built key comes first since many add-ons declare another key whose
+     * text was never shown here.
+     *
+     * @param plugin the notification
+     * @return its name, or its id when neither key has a text
+     */
+    public String pluginLabel(PluginInfo plugin) {
+      String pluginId = plugin.getType();
+      String label = pluginText(NOTIFICATION_LABEL_PLUGIN_PREFIX + pluginId, pluginId, null);
+      if (label == null && StringUtils.isNotBlank(plugin.getResourceBundleKey())) {
+        label = pluginText(plugin.getResourceBundleKey(), pluginId, null);
+      }
+      return label == null ? pluginId : label;
+    }
+
     public String pluginRes(String key, String id) {
+      return pluginText(key, id, id);
+    }
+
+    /**
+     * The text of a key in the bundle of a notification or of a group.
+     *
+     * @param key the key to read
+     * @param id the notification's or the group's id, which finds the bundle
+     * @param defaultText the text to return when the bundle has none
+     * @return the text of the key, or the default text
+     */
+    private String pluginText(String key, String id, String defaultText) {
       String path = getBundlePath(id, key);
       ResourceBundle pluginResourceBundle = StringUtils.isBlank(path) ? null
                                                                       : resourceBundleService.getResourceBundle(path, userLocale);
-      return pluginResourceBundle != null && pluginResourceBundle.containsKey(key) ? pluginResourceBundle.getString(key) : id;
+      return pluginResourceBundle != null && pluginResourceBundle.containsKey(key) ? pluginResourceBundle.getString(key)
+                                                                                   : defaultText;
     }
 
     public String getChannelKey(String channelId) {
