@@ -199,10 +199,20 @@ export default {
       this.loading = true;
       try {
         await this.$spaceService.deny(this.spaceId);
+        if (this.$root.isSubSpace) {
+          // Set before the invitation is dropped: the invitation alone may have allowed the join
+          this.$root.canJoinSubspace = await this.readCanJoinSubspace();
+        }
         this.$root.isInvitedUser = false;
       } finally {
         this.loading = false;
       }
+    },
+    readCanJoinSubspace() {
+      return this.$spaceService.getSpaceById(this.spaceId, '', true)
+        .then(space => space.canJoinSubspace !== false)
+        // A user who can no longer see the space gets an error
+        .catch(() => false);
     },
     async join() {
       this.loading = true;
