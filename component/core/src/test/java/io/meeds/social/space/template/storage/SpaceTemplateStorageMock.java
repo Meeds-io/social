@@ -41,13 +41,18 @@ import io.meeds.social.space.template.model.SpaceTemplateAdministration;
  * create or update carrying no other id overwrites it. A template created with
  * its own id is held beside it, listed after it, and removed by
  * {@link #deleteSpaceTemplate(long)} — for the tests that need a parent
- * template allowing a distinct child template.
+ * template allowing a distinct child template. A test may give a template a
+ * committed row that differs from what {@link #getSpaceTemplate(long)}
+ * answers, or that is gone, as another server's write leaves the templates
+ * cache: {@link #setCommittedExtendedProperties(long, Map)}.
  */
 public class SpaceTemplateStorageMock extends SpaceTemplateStorage {
 
   private SpaceTemplate                  spaceTemplate;
 
   private final Map<Long, SpaceTemplate> otherTemplates = new LinkedHashMap<>();
+
+  private final Map<Long, Map<String, String>> committedExtendedProperties = new HashMap<>();
 
   private static final long SPACE_CATEGORY_ID = 2l;
 
@@ -131,11 +136,36 @@ public class SpaceTemplateStorageMock extends SpaceTemplateStorage {
 
   @Override
   public Map<String, String> getTemplateExtendedProperties(long id) throws ObjectNotFoundException {
+    if (committedExtendedProperties.containsKey(id)) {
+      Map<String, String> committedProperties = committedExtendedProperties.get(id);
+      if (committedProperties == null) {
+        throw new ObjectNotFoundException("Space template with id " + id + " doesn't exist");
+      }
+      return committedProperties;
+    }
     SpaceTemplate template = getSpaceTemplate(id);
     if (template == null) {
       throw new ObjectNotFoundException("Space template with id " + id + " doesn't exist");
     }
     return template.getExtendedProperties() == null ? Map.of() : template.getExtendedProperties();
+  }
+
+  /**
+   * Gives a template a committed row whose extended properties differ from
+   * those of the template {@link #getSpaceTemplate(long)} answers; with
+   * {@code null}, the row is gone while the template is still answered.
+   * Undone by {@link #clearCommittedExtendedProperties()}.
+   *
+   * @param id space template technical identifier
+   * @param properties extended properties of the committed row, null when the
+   *          row is gone
+   */
+  public void setCommittedExtendedProperties(long id, Map<String, String> properties) {
+    committedExtendedProperties.put(id, properties);
+  }
+
+  public void clearCommittedExtendedProperties() {
+    committedExtendedProperties.clear();
   }
 
   private boolean isOtherTemplate(SpaceTemplate template) {

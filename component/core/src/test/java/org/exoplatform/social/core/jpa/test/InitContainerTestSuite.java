@@ -75,6 +75,7 @@ import org.exoplatform.social.core.space.SpaceLifeCycleTest;
 import org.exoplatform.social.core.space.SpaceUtilsTest;
 import org.exoplatform.social.core.space.spi.SpaceServiceTest;
 
+import io.meeds.social.space.service.SpaceTemplateSecurityCopyTest;
 import io.meeds.social.space.service.SubspacesServiceTest;
 import io.meeds.social.space.service.UserSpacesServiceTest;
 import org.exoplatform.social.core.thumbnail.ImageThumbnailServiceImplTest;
@@ -124,6 +125,7 @@ import org.exoplatform.social.core.storage.cache.CachedSpaceStorageCommittedRead
   SpaceServiceTest.class,
   UserSpacesServiceTest.class,
   SubspacesServiceTest.class,
+  SpaceTemplateSecurityCopyTest.class,
   RelationshipManagerTest.class,
   SpaceUtilsTest.class,
   SpaceLifeCycleTest.class,

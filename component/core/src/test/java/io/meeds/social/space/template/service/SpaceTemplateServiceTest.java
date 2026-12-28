@@ -42,6 +42,7 @@ import org.exoplatform.services.resources.impl.LocaleConfigImpl;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -62,6 +63,7 @@ import org.exoplatform.social.attachment.AttachmentService;
 
 import io.meeds.social.space.constant.SpaceRegistration;
 import io.meeds.social.space.constant.SpaceVisibility;
+import io.meeds.social.space.security.model.SpaceSecuritySettings;
 import io.meeds.social.space.template.model.SpaceTemplate;
 import io.meeds.social.space.template.model.SpaceTemplateFilter;
 import io.meeds.social.space.template.storage.SpaceTemplateStorage;
@@ -83,6 +85,8 @@ public class SpaceTemplateServiceTest {
   private static final String       ADMIN_PERMISSIONS             = "adminPermissions";
 
   private static final String       TEST_USER                     = "testuser";
+
+  private static final String       CHAT_AUTHORIZED_KEY           = "meeds.chat.authorized";
 
   private static final long         SPACE_CATEGORY_ID             = 2l;
 
@@ -289,6 +293,129 @@ public class SpaceTemplateServiceTest {
     spaceTemplate.setAllowedSubspaceTemplates(Arrays.asList("3:0", "4:2"));
     spaceTemplateService.updateSpaceTemplate(spaceTemplate, TEST_USER);
     verify(spaceTemplateStorage).updateSpaceTemplate(spaceTemplate);
+  }
+
+  /**
+   * The security settings a space takes from its template are read on the
+   * template's committed row, never on the cached template, and each value is
+   * stored as true or false (EXO-93237).
+   */
+  @Test
+  public void testGetSpaceTemplateSecurityPropertiesReadsTheCommittedRow() throws ObjectNotFoundException {
+    SpaceTemplate cachedTemplate = newSpaceTemplate(2l);
+    cachedTemplate.getExtendedProperties().put(SpaceSecuritySettings.KEEP_DOCUMENTS_INSIDE_KEY, "false");
+    lenient().when(spaceTemplateStorage.getSpaceTemplate(2l)).thenReturn(cachedTemplate);
+    when(spaceTemplateStorage.getTemplateExtendedProperties(2l)).thenReturn(Map.of(SpaceSecuritySettings.LIMIT_ACCESS_MANAGEMENT_KEY,
+                                                                                   "true",
+                                                                                   SpaceSecuritySettings.KEEP_DOCUMENTS_INSIDE_KEY,
+                                                                                   "TRUE",
+                                                                                   SpaceSecuritySettings.EXTERNAL_MEMBERS_ALLOWED_KEY,
+                                                                                   "yes",
+                                                                                   CHAT_AUTHORIZED_KEY,
+                                                                                   "true"));
+
+    assertEquals(Map.of(SpaceSecuritySettings.LIMIT_ACCESS_MANAGEMENT_KEY,
+                        "true",
+                        SpaceSecuritySettings.KEEP_DOCUMENTS_INSIDE_KEY,
+                        "true",
+                        SpaceSecuritySettings.EXTERNAL_MEMBERS_ALLOWED_KEY,
+                        "false"),
+                 spaceTemplateService.getSpaceTemplateSecurityProperties(2l));
+  }
+
+  @Test
+  public void testGetSpaceTemplateSecurityPropertiesEmptyWhenTheTemplateSetsNone() throws ObjectNotFoundException {
+    when(spaceTemplateStorage.getTemplateExtendedProperties(2l)).thenReturn(Map.of(CHAT_AUTHORIZED_KEY, "true"));
+
+    assertEquals(Map.of(), spaceTemplateService.getSpaceTemplateSecurityProperties(2l));
+  }
+
+  /**
+   * A writer that replaces the template's map with its own keys, as matrix's
+   * chat settings do, leaves the security settings the committed row holds,
+   * not those of the cached template.
+   */
+  @Test
+  public void testUpdateSpaceTemplateKeepsTheSecuritySettingsItDoesNotHold() throws ObjectNotFoundException {
+    SpaceTemplate cachedTemplate = newSpaceTemplate(2l);
+    cachedTemplate.getExtendedProperties().put(SpaceSecuritySettings.KEEP_DOCUMENTS_INSIDE_KEY, "false");
+    when(spaceTemplateStorage.getSpaceTemplate(2l)).thenReturn(cachedTemplate);
+    when(spaceTemplateStorage.getTemplateExtendedProperties(2l)).thenReturn(Map.of(SpaceSecuritySettings.LIMIT_ACCESS_MANAGEMENT_KEY,
+                                                                                   "true",
+                                                                                   SpaceSecuritySettings.KEEP_DOCUMENTS_INSIDE_KEY,
+                                                                                   "true",
+                                                                                   SpaceSecuritySettings.EXTERNAL_MEMBERS_ALLOWED_KEY,
+                                                                                   "false",
+                                                                                   CHAT_AUTHORIZED_KEY,
+                                                                                   "false"));
+    SpaceTemplate spaceTemplate = newSpaceTemplate(2l);
+    spaceTemplate.setExtendedProperties(new HashMap<>(Map.of(CHAT_AUTHORIZED_KEY, "true")));
+
+    spaceTemplateService.updateSpaceTemplate(spaceTemplate);
+
+    assertEquals(Map.of(CHAT_AUTHORIZED_KEY,
+                        "true",
+                        SpaceSecuritySettings.LIMIT_ACCESS_MANAGEMENT_KEY,
+                        "true",
+                        SpaceSecuritySettings.KEEP_DOCUMENTS_INSIDE_KEY,
+                        "true",
+                        SpaceSecuritySettings.EXTERNAL_MEMBERS_ALLOWED_KEY,
+                        "false"),
+                 storedExtendedProperties());
+  }
+
+  @Test
+  public void testUpdateSpaceTemplateStoresTheSecuritySettingsItHolds() throws ObjectNotFoundException, IllegalAccessException {
+    setCanManageTemplate(true);
+    when(spaceTemplateStorage.getSpaceTemplate(2l)).thenReturn(newSpaceTemplate(2l));
+    when(spaceTemplateStorage.getTemplateExtendedProperties(2l)).thenReturn(Map.of(SpaceSecuritySettings.LIMIT_ACCESS_MANAGEMENT_KEY,
+                                                                                   "true",
+                                                                                   SpaceSecuritySettings.KEEP_DOCUMENTS_INSIDE_KEY,
+                                                                                   "true"));
+    SpaceTemplate spaceTemplate = newSpaceTemplate(2l);
+    spaceTemplate.setExtendedProperties(new HashMap<>(Map.of(SpaceSecuritySettings.KEEP_DOCUMENTS_INSIDE_KEY, "false")));
+
+    spaceTemplateService.updateSpaceTemplate(spaceTemplate, TEST_USER);
+
+    assertEquals(Map.of(SpaceSecuritySettings.KEEP_DOCUMENTS_INSIDE_KEY,
+                        "false",
+                        SpaceSecuritySettings.LIMIT_ACCESS_MANAGEMENT_KEY,
+                        "true"),
+                 storedExtendedProperties());
+  }
+
+  @Test
+  public void testUpdateSpaceTemplateWithoutExtendedPropertiesKeepsTheStoredOnes() throws ObjectNotFoundException {
+    when(spaceTemplateStorage.getSpaceTemplate(2l)).thenReturn(newSpaceTemplate(2l));
+    when(spaceTemplateStorage.getTemplateExtendedProperties(2l)).thenReturn(Map.of(SpaceSecuritySettings.KEEP_DOCUMENTS_INSIDE_KEY,
+                                                                                   "true",
+                                                                                   CHAT_AUTHORIZED_KEY,
+                                                                                   "true"));
+    SpaceTemplate spaceTemplate = newSpaceTemplate(2l);
+    spaceTemplate.setExtendedProperties(null);
+
+    spaceTemplateService.updateSpaceTemplate(spaceTemplate);
+
+    assertEquals(Map.of(SpaceSecuritySettings.KEEP_DOCUMENTS_INSIDE_KEY, "true", CHAT_AUTHORIZED_KEY, "true"),
+                 storedExtendedProperties());
+  }
+
+  @Test
+  public void testUpdateSpaceTemplateWithoutExtendedPropertiesKeepsNoneWhenNoneIsStored() throws ObjectNotFoundException {
+    when(spaceTemplateStorage.getSpaceTemplate(2l)).thenReturn(newSpaceTemplate(2l));
+    when(spaceTemplateStorage.getTemplateExtendedProperties(2l)).thenReturn(Map.of());
+    SpaceTemplate spaceTemplate = newSpaceTemplate(2l);
+    spaceTemplate.setExtendedProperties(null);
+
+    spaceTemplateService.updateSpaceTemplate(spaceTemplate);
+
+    assertNull(storedExtendedProperties());
+  }
+
+  private Map<String, String> storedExtendedProperties() throws ObjectNotFoundException {
+    ArgumentCaptor<SpaceTemplate> storedTemplate = ArgumentCaptor.forClass(SpaceTemplate.class);
+    verify(spaceTemplateStorage).updateSpaceTemplate(storedTemplate.capture());
+    return storedTemplate.getValue().getExtendedProperties();
   }
 
   @Test

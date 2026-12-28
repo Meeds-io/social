@@ -20,8 +20,10 @@ package io.meeds.social.space.template.service;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -50,6 +52,7 @@ import org.exoplatform.services.security.Identity;
 import org.exoplatform.services.security.MembershipEntry;
 import org.exoplatform.social.attachment.AttachmentService;
 
+import io.meeds.social.space.security.model.SpaceSecuritySettings;
 import io.meeds.social.space.template.model.SpaceTemplate;
 import io.meeds.social.space.template.model.SpaceTemplateAdministration;
 import io.meeds.social.space.template.model.SpaceTemplateFilter;
@@ -309,6 +312,28 @@ public class SpaceTemplateService {
                                .anyMatch(t -> canViewTemplate(t, username));
   }
 
+  /**
+   * Reads the space security settings that a space created from the template
+   * takes: the keys of {@link SpaceSecuritySettings#KEYS} present on the
+   * template's committed row, each value stored as {@code "true"} or
+   * {@code "false"}. Not read through the templates cache, so that a space
+   * never takes a value another server's cache still holds.
+   *
+   * @param templateId space template technical identifier
+   * @return the template's security settings, empty when it sets none
+   * @throws ObjectNotFoundException when the template has no row
+   */
+  public Map<String, String> getSpaceTemplateSecurityProperties(long templateId) throws ObjectNotFoundException {
+    Map<String, String> storedProperties = spaceTemplateStorage.getTemplateExtendedProperties(templateId);
+    Map<String, String> securityProperties = new HashMap<>();
+    for (String key : SpaceSecuritySettings.KEYS) {
+      if (storedProperties.containsKey(key)) {
+        securityProperties.put(key, String.valueOf(Boolean.parseBoolean(storedProperties.get(key))));
+      }
+    }
+    return securityProperties;
+  }
+
   public SpaceTemplate createSpaceTemplate(SpaceTemplate spaceTemplate, String username) throws IllegalAccessException,
                                                                                          ObjectNotFoundException {
     if (!canManageTemplates(username)) {
@@ -362,6 +387,7 @@ public class SpaceTemplateService {
     spaceTemplate.setSystem(storedSpaceTemplate.isSystem());
     spaceTemplate.setDeleted(storedSpaceTemplate.isDeleted());
     spaceTemplate.setLayout(storedSpaceTemplate.getLayout());
+    spaceTemplate.setExtendedProperties(getExtendedPropertiesToStore(spaceTemplate));
     SpaceTemplate updatedSpaceTemplate = spaceTemplateStorage.updateSpaceTemplate(spaceTemplate);
     listenerService.broadcast(SPACE_TEMPLATE_UPDATED_EVENT, storedSpaceTemplate, updatedSpaceTemplate);
     return updatedSpaceTemplate;
@@ -541,6 +567,28 @@ public class SpaceTemplateService {
                            .map(this::extractTemplateId)
                            .filter(Objects::nonNull)
                            .anyMatch(id -> id == spaceTemplate.getId());
+  }
+
+  /**
+   * The extended properties an update stores: a map left null keeps the
+   * stored one whole; otherwise the given map, plus the stored value of each
+   * key of {@link SpaceSecuritySettings#KEYS} it does not hold, read on the
+   * committed row. A writer that replaces the map with its own keys, such as
+   * matrix's chat settings, thus leaves the template's security settings as
+   * they are; a key the update holds is stored as it holds it.
+   */
+  private Map<String, String> getExtendedPropertiesToStore(SpaceTemplate spaceTemplate) throws ObjectNotFoundException {
+    Map<String, String> storedProperties = spaceTemplateStorage.getTemplateExtendedProperties(spaceTemplate.getId());
+    if (spaceTemplate.getExtendedProperties() == null) {
+      return storedProperties.isEmpty() ? null : new HashMap<>(storedProperties);
+    }
+    Map<String, String> properties = new HashMap<>(spaceTemplate.getExtendedProperties());
+    for (String key : SpaceSecuritySettings.KEYS) {
+      if (!properties.containsKey(key) && storedProperties.containsKey(key)) {
+        properties.put(key, storedProperties.get(key));
+      }
+    }
+    return properties;
   }
 
   @SneakyThrows
