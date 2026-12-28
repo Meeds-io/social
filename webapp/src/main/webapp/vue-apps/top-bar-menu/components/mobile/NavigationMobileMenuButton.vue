@@ -41,7 +41,13 @@
         :aria-label="$t('topBar.navigation.label.menu')"
         data-display-mode="light"
         class="white fill-height">
-        <div class="d-flex justify-end pa-2">
+        <div class="d-flex align-center ps-4 pe-2 py-2">
+          <img
+            v-if="companyLogo"
+            :src="companyLogo"
+            class="topbar-menu-mobile-logo me-2"
+            alt="">
+          <div class="topbar-menu-mobile-company text-body text-truncate font-weight-bold flex-grow-1">{{ companyName }}</div>
           <v-btn
             id="topBarMenuMobileClose"
             :aria-label="$t('topBar.navigation.menu.closeMenu')"
@@ -125,6 +131,9 @@ export default {
   data: () => ({
     dialog: false,
     expanded: null,
+    companyName: eXo.env.portal.companyName,
+    // the page gives the text "null" when the platform has no logo
+    companyLogo: eXo.env.portal.companyLogo !== 'null' && eXo.env.portal.companyLogo || null,
   }),
   methods: {
     uriOf(navigation, index) {

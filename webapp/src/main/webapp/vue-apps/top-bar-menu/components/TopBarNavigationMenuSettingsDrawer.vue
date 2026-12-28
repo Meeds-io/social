@@ -61,22 +61,19 @@
           :title="$t('topBar.navigation.settings.openSubmenusOn')"
           :choices="choices.openSubmenusOn"
           class="mt-4" />
-        <top-bar-navigation-menu-settings-choice
-          id="topBarMenuAlignment"
-          v-model="settings.alignment"
-          :title="$t('topBar.navigation.settings.alignment')"
-          :choices="choices.alignment"
-          class="mt-4" />
-        <v-switch
+        <div
           v-for="name in switches"
-          :id="`topBarMenu-${name}`"
           :key="name"
-          v-model="settings[name]"
-          :label="$t(`topBar.navigation.settings.${name}`)"
-          @change="resyncChecked(`topBarMenu-${name}`, $event)"
-          class="mt-4 mb-0"
-          hide-details
-          inset />
+          class="d-flex align-center mt-4">
+          <div class="text-header text-start flex-grow-1">{{ $t(`topBar.navigation.settings.${name}`) }}</div>
+          <v-switch
+            :id="`topBarMenu-${name}`"
+            v-model="settings[name]"
+            :aria-label="$t(`topBar.navigation.settings.${name}`)"
+            class="my-0 ms-auto"
+            hide-details
+            @change="resyncChecked(`topBarMenu-${name}`, $event)" />
+        </div>
         <top-bar-navigation-menu-settings-choice
           id="topBarMenuOnScroll"
           v-model="onScroll"
@@ -137,7 +134,6 @@ export default {
         selectedItemStyle: this.choicesOf('selectedItem', ['LINE', 'BACKGROUND', 'TEXT']),
         submenus: this.choicesOf('submenus', ['LIST']),
         openSubmenusOn: this.choicesOf('openSubmenusOn', ['HOVER', 'CLICK']),
-        alignment: this.choicesOf('alignment', ['LEFT', 'CENTER', 'RIGHT']),
         onScroll: this.choicesOf('onScroll', ['SCROLLS_AWAY', 'STAYS_AT_TOP', 'FLOATS']),
         atTop: this.choicesOf('atTop', ['SOLID', 'TRANSPARENT']),
         mobile: this.choicesOf('mobile', ['MENU_BUTTON', 'SCROLLING_TABS']),
