@@ -110,9 +110,12 @@ public class EntityBuilderStreamOwnerTest {
   public void testUnknownStreamTypeLooksUpUserThenSpace() throws Exception {
     when(identityManager.getOrCreateUserIdentity("john")).thenReturn(userIdentity);
     when(identityManager.getOrCreateSpaceIdentity("testspace")).thenReturn(spaceIdentity);
+    when(identityManager.getOrCreateUserIdentity("both")).thenReturn(userIdentity);
+    when(identityManager.getOrCreateSpaceIdentity("both")).thenReturn(spaceIdentity);
 
     assertSame(userIdentity, getStreamOwnerIdentity(activity("1", "john", null)));
     assertSame(spaceIdentity, getStreamOwnerIdentity(activity("2", "testspace", null)));
+    assertSame("The user is looked up first", userIdentity, getStreamOwnerIdentity(activity("3", "both", null)));
   }
 
   private ExoSocialActivity activity(String id, String streamOwner, ActivityStream.Type streamType) {
