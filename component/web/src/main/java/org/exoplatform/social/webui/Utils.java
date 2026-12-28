@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.MissingResourceException;
 import java.util.TimeZone;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.ArrayUtils;
@@ -81,6 +82,8 @@ public class Utils {
   public static final String PREVIEW_SPACE_ID_PARAM = "previewSpaceId";
 
   private static final Log    LOG                                    = ExoLogger.getLogger(Utils.class);
+
+  private static final Pattern PLAIN_DECIMAL_NUMBER                  = Pattern.compile("[+-]?(0|[1-9]\\d*)(\\.\\d+)?");
 
   /**
    * Gets remote id of owner user (depends on URL: .../remoteId). If owner user is null, return viewer remote id
@@ -805,5 +808,21 @@ public class Utils {
    */
   public static String toScriptArray(Collection<?> values) {
     return values.stream().map(Utils::toScriptString).collect(Collectors.joining(", ", "[", "]"));
+  }
+
+  /**
+   * Gives the text to print, without quotes, where an inline script block
+   * expects a number
+   *
+   * @param value the script value to print, of any type
+   * @param defaultValue the number to print when the value is not a number
+   * @return the text of the value itself when it is a plain decimal number:
+   *         digits without a leading zero, with an optional sign and an optional
+   *         decimal part. In any other case (null, empty, letters, "NaN", a
+   *         leading zero), the text of the default value
+   */
+  public static String toScriptNumber(Object value, Object defaultValue) {
+    String text = String.valueOf(value);
+    return PLAIN_DECIMAL_NUMBER.matcher(text).matches() ? text : String.valueOf(defaultValue);
   }
 }

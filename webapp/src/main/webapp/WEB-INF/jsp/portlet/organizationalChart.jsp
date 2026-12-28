@@ -49,7 +49,7 @@
     if (labels != null && !labels.isEmpty()) {
         headerTitle = labels.get(request.getLocale());
         ObjectMapper mapper = new ObjectMapper();
-        headerTranslations = mapper.writeValueAsString(labels).replace("</", "<\\/");
+        headerTranslations = mapper.writeValueAsString(labels).replace("<", "\\u003c");
     }
     PortletPreferences preferences = renderRequest.getPreferences();
     boolean canUpdateCenterUser = Boolean.parseBoolean(preferences.getValue("canUpdateCenterUser", "true"));
@@ -81,8 +81,8 @@
         <% if (propertySetting.isActive()) { %>
             <script type="text/javascript">
                 require(['PORTLET/social/OrganizationalChart'], app => app.init('<%=id%>', {
-                                                                                                       userId: "<%=StringEscapeUtils.escapeEcmaScript(centerUser)%>" !== 'null' && "<%=StringEscapeUtils.escapeEcmaScript(centerUser)%>" || null,
-                                                                                                       title: "<%=StringEscapeUtils.escapeEcmaScript(headerTitle)%>" !== 'null' && "<%=StringEscapeUtils.escapeEcmaScript(headerTitle)%>" || null,
+                                                                                                       userId: <%=Utils.toScriptString(centerUser)%> !== 'null' && <%=Utils.toScriptString(centerUser)%> || null,
+                                                                                                       title: <%=Utils.toScriptString(headerTitle)%> !== 'null' && <%=Utils.toScriptString(headerTitle)%> || null,
                                                                                                        headerTranslations: <%=headerTranslations%>,
                                                                                                        canUpdateCenterUser: <%=canUpdateCenterUser%>,
                                                                                                        hasHeaderTitle: <%=hasHeaderTitle%>
