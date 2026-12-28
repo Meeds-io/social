@@ -39,7 +39,7 @@
           v-if="$root.canEdit"
           :title="$t('searchField.settings.edit')"
           :aria-label="$t('searchField.settings.edit')"
-          class="hover-reveal"
+          class="search-field-settings-button hover-reveal"
           small
           icon
           @click="openSettings">

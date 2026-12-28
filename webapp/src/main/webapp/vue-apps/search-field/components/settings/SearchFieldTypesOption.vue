@@ -26,7 +26,7 @@
       :label="$t('searchField.settings.types')"
       :value="selected ? 'selected' : 'all'"
       :options="choices"
-      class="mb-2"
+      class="search-field-types mb-2"
       @input="$emit('update:selected', $event === 'selected')" />
     <fieldset
       v-if="selected"
@@ -38,7 +38,7 @@
         :key="type.name"
         :input-value="types.includes(type.name)"
         :disabled="notInSpaces(type)"
-        class="ma-0 pa-0"
+        class="search-field-type ma-0 pa-0"
         hide-details
         dense
         @change="toggle(type.name, $event)">
