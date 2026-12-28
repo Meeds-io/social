@@ -41,7 +41,8 @@
         <div class="text-body font-weight-bold text-start mb-2">{{ $t('welcomeMessage.settings.display') }}</div>
         <setting-option
           v-model="settings.allowHiding"
-          :label="$t('welcomeMessage.settings.allowHiding')" />
+          :label="$t('welcomeMessage.settings.allowHiding')"
+          class="welcome-message-allow-hiding" />
         <welcome-message-device-options
           v-for="device in devices"
           :key="`${device.key}-${version}`"

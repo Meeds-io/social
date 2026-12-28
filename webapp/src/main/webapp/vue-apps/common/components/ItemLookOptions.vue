@@ -106,7 +106,8 @@
       </setting-option>
       <setting-option
         v-if="iconSize === 'CUSTOM'"
-        :label="$t('itemLook.customIconSize')">
+        :label="$t('itemLook.customIconSize')"
+        class="item-look-custom-icon-size">
         <number-input
           :key="`iconSize-${version}`"
           :value="look.iconSize"
