@@ -47,7 +47,7 @@
           v-if="$root.canEdit"
           :title="$t('welcomeMessage.settings.edit')"
           :aria-label="$t('welcomeMessage.settings.edit')"
-          class="hover-reveal"
+          class="welcome-message-settings-button hover-reveal"
           small
           icon
           @click="openSettings">

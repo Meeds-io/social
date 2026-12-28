@@ -58,7 +58,7 @@
         v-if="term"
         :title="$t('searchField.clear')"
         :aria-label="$t('searchField.clear')"
-        class="flex-shrink-0 me-1"
+        class="search-field-clear flex-shrink-0 me-1"
         small
         icon
         @click="clear">
@@ -74,7 +74,7 @@
           <button
             :aria-label="filtersTitle"
             type="button"
-            class="not-clickable d-flex align-center flex-shrink-0 ps-3"
+            class="search-field-filter-icon not-clickable d-flex align-center flex-shrink-0 ps-3"
             v-on="on">
             <v-icon size="16" class="primary--text">fa-filter</v-icon>
           </button>

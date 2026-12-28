@@ -29,7 +29,7 @@
         :aria-pressed="previewed ? 'true' : 'false'"
         :aria-label="$t('welcomeMessage.settings.previewDevice', {0: label})"
         :outlined="!previewed"
-        class="text-none"
+        class="welcome-message-preview-device text-none"
         color="primary"
         elevation="0"
         small
@@ -44,7 +44,8 @@
       @input="update('showAvatar', $event)" />
     <template v-if="settings.showAvatar">
       <setting-option
-        :label="$t('welcomeMessage.settings.avatarSize')">
+        :label="$t('welcomeMessage.settings.avatarSize')"
+        class="welcome-message-avatar-size">
         <number-input
           :value="settings.avatarSize"
           :min="mobile ? 24 : 32"

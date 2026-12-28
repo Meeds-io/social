@@ -26,7 +26,7 @@
       :label="$t('searchField.settings.spaces')"
       :value="selected ? 'selected' : 'all'"
       :options="choices"
-      class="mb-2"
+      class="search-field-spaces mb-2"
       @input="$emit('update:selected', $event === 'selected')" />
     <template v-if="selected">
       <exo-identity-suggester
@@ -42,7 +42,7 @@
           {{ $t('searchField.settings.hiddenSpaces', {0: hiddenCount}) }}
         </div>
         <v-btn
-          class="text-none flex-shrink-0"
+          class="search-field-remove-hidden-spaces text-none flex-shrink-0"
           color="primary"
           small
           text

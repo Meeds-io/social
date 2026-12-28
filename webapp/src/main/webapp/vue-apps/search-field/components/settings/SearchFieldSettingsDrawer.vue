@@ -52,6 +52,7 @@
           :label="$t('searchField.settings.placeholder')"
           :value="draft.customPlaceholder ? 'custom' : 'default'"
           :options="placeholderChoices"
+          class="search-field-placeholder"
           @input="draft.customPlaceholder = $event === 'custom'" />
         <translation-text-field
           v-if="draft.customPlaceholder"
@@ -69,10 +70,12 @@
           :label="$t('searchField.settings.showFilterIcon')"
           :hint="$t(prefiltered ? 'searchField.settings.showFilterIcon.hint' : 'searchField.settings.showFilterIcon.noFilter')"
           :disabled="!prefiltered"
+          class="search-field-show-filter-icon"
           @input="draft.showFilterIcon = $event" />
         <setting-option
           v-model="draft.allowHiding"
-          :label="$t('searchField.settings.allowHiding')" />
+          :label="$t('searchField.settings.allowHiding')"
+          class="search-field-allow-hiding" />
       </div>
     </template>
     <template #footer>
