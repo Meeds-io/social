@@ -282,8 +282,6 @@ public class CategoryLinkServiceTest extends AbstractCategoryConfigurationTest {
     List<String> types = List.of("news", "notes");
     for (String objectId : List.of("1", "2", "3")) {
       categoryLinkService.link(rootCategory.getId(), new CategoryObject("news", objectId, 0));
-      // distinct modification dates, the order under test
-      Thread.sleep(10);
     }
     categoryLinkService.link(rootCategory.getId(), new CategoryObject("notes", "4", 0));
     categoryLinkService.link(secondCategory.getId(), new CategoryObject("notes", "1", 0));

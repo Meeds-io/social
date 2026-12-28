@@ -84,6 +84,12 @@ public interface CategoryLinkService {
    * The objects of the given types linked to any category, read in one query. No
    * entity is loaded and no access right is checked: a caller shows nothing from it
    * before checking the rights on each object.
+   * <p>
+   * The read isn't paginated: it returns every link of those types on the
+   * platform. The objects come in stored form, without going through
+   * {@link io.meeds.social.category.service.CategoryPluginService#getObject}: a
+   * content may be linked as its activity, so a caller that wants contents also
+   * asks for the activity type and resolves those links.
    *
    * @param objectTypes {@link List} of {@link CategoryObject} types to read
    * @return {@link Map} keyed by category identifier of its linked objects, ordered
