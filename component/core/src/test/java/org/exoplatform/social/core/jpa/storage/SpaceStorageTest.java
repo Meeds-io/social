@@ -1868,6 +1868,8 @@ public class SpaceStorageTest extends AbstractCoreTest {
 
   public void testSpaceMembersPageReadsNoUsernames() {
     SpaceMemberDAO memberships = mock(SpaceMemberDAO.class);
+    // somebody holds the status: the page is read
+    when(memberships.hasSpaceMembership(eq(42L), eq(SpaceMembershipStatus.MEMBER), any(), any())).thenReturn(true);
     Space space = new Space();
     space.setId("42");
 
@@ -1877,6 +1879,7 @@ public class SpaceStorageTest extends AbstractCoreTest {
                                                                                                       0,
                                                                                                       20);
 
+    verify(memberships).getSpaceMemberIdentityIds(eq(42L), eq(SpaceMembershipStatus.MEMBER), any(), any(), any(), eq(0), eq(20));
     verify(memberships, never()).getSpaceMembers(anyLong(), any(), anyInt(), anyInt());
   }
 
