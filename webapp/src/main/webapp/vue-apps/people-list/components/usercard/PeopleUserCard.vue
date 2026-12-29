@@ -318,7 +318,7 @@ export default {
           let container = this.$refs[extension.id];
           if (container && container.length > 0) {
             container = container[0];
-            extension.init(container, this.user.username);
+            extension.init(container, this.user.username, {isCard: true});
           }
         }
       });
