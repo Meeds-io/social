@@ -517,7 +517,7 @@ export default {
     retrieveIdentity() {
       const username = this.username;
       if (username && this.mustRetrieveIdentity) {
-        this.$userService.getUser(username, 'settings')
+        this.$userService.getSharedUser(username, 'settings')
           .then(user => {
             // The answer for a user this avatar no longer shows is dropped.
             if (username === this.username) {
