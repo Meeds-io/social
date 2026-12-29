@@ -27,12 +27,17 @@ import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.springframework.data.domain.Pageable;
 
 import org.exoplatform.commons.persistence.impl.GenericDAOJPAImpl;
+import org.exoplatform.services.organization.Group;
+import org.exoplatform.services.organization.GroupHandler;
+import org.exoplatform.services.organization.OrganizationService;
 import org.exoplatform.social.core.jpa.storage.SpaceStorage;
 import org.exoplatform.social.core.jpa.test.AbstractCoreTest;
 import org.exoplatform.social.core.space.SpaceException;
 import org.exoplatform.social.core.space.SpaceException.Code;
 import org.exoplatform.social.core.space.SpaceFilter;
+import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
+import org.exoplatform.social.core.space.spi.SpaceService;
 
 import io.meeds.social.space.template.entity.SpaceTemplateEntity;
 import io.meeds.social.space.template.model.SpaceTemplate;
@@ -500,6 +505,135 @@ public class SubspacesServiceTest extends AbstractCoreTest {
 
     // The board rule, stated as the whole expected answer for this viewer
     assertEquals(List.of("Alpha subspace", "Bravo subspace", "Charlie subspace", "Delta subspace"), throughAllFilter);
+  }
+
+  public void testAParentMemberJoinsASubspace() throws Exception {
+    Space subspace = saveSubspace("India subspace", Space.PUBLIC, Space.OPEN);
+
+    assertTrue(spaceService.canJoinSubspace(subspace, PARENT_MEMBER));
+    spaceService.joinSpace(subspace, PARENT_MEMBER);
+
+    assertTrue(spaceService.isMember(reload(subspace), PARENT_MEMBER));
+  }
+
+  public void testAUserOutsideTheParentIsNotAllowedToJoinASubspace() throws Exception {
+    Space open = saveSubspace("India subspace", Space.PUBLIC, Space.OPEN);
+    Space validation = saveSubspace("Juliet subspace", Space.PUBLIC, Space.VALIDATION);
+
+    for (Space subspace : List.of(open, validation)) {
+      assertFalse(spaceService.canJoinSubspace(subspace, OUTSIDER));
+      IllegalAccessException refusal = assertThrows(IllegalAccessException.class,
+                                                    () -> spaceService.joinSpace(subspace, OUTSIDER));
+      assertEquals(SpaceService.PARENT_MEMBERSHIP_REQUIRED, refusal.getMessage());
+      assertFalse(spaceService.isMember(reload(subspace), OUTSIDER));
+      assertFalse(spaceService.isPendingUser(reload(subspace), OUTSIDER));
+    }
+  }
+
+  public void testAnInvitedUserJoinsASubspace() throws Exception {
+    Space subspace = saveSubspace("India subspace", Space.PRIVATE, Space.VALIDATION);
+    subspace.setInvitedUsers(new String[] { OUTSIDER });
+    spaceStorage.saveSpace(subspace, false);
+    restartTransaction();
+    subspace = reload(subspace);
+
+    assertTrue(spaceService.canJoinSubspace(subspace, OUTSIDER));
+    spaceService.joinSpace(subspace, OUTSIDER);
+
+    assertTrue(spaceService.isMember(reload(subspace), OUTSIDER));
+    assertFalse(spaceService.isInvitedUser(reload(subspace), OUTSIDER));
+  }
+
+  public void testASpacesAdministratorJoinsASubspace() throws Exception {
+    Space subspace = saveSubspace("India subspace", Space.PUBLIC, Space.OPEN);
+    assertFalse(spaceService.canJoinSubspace(subspace, OUTSIDER));
+
+    childTemplate.setAdminPermissions(List.of("/platform/users"));
+    spaceTemplateStorage.updateSpaceTemplate(childTemplate);
+    restartTransaction();
+
+    assertTrue(spaceService.canJoinSubspace(subspace, OUTSIDER));
+    spaceService.joinSpace(subspace, OUTSIDER);
+    assertTrue(spaceService.isMember(reload(subspace), OUTSIDER));
+  }
+
+  public void testASpaceWithoutParentSetsNoParentCondition() throws Exception {
+    createGroup(parentSpace);
+
+    assertTrue(spaceService.canJoinSubspace(parentSpace, OUTSIDER));
+    spaceService.joinSpace(parentSpace, OUTSIDER);
+    assertTrue(spaceService.isMember(reload(parentSpace), OUTSIDER));
+
+    Space zeroParent = reload(otherParentSpace);
+    zeroParent.setParentSpaceId(0L);
+    assertTrue(spaceService.canJoinSubspace(zeroParent, OUTSIDER));
+  }
+
+  public void testAParentMemberAsksToJoinASubspaceUnderValidation() throws Exception {
+    Space subspace = saveSubspace("India subspace", Space.PUBLIC, Space.VALIDATION);
+
+    spaceService.joinSpace(subspace, PARENT_MEMBER);
+
+    assertTrue(spaceService.isPendingUser(reload(subspace), PARENT_MEMBER));
+    assertFalse(spaceService.isMember(reload(subspace), PARENT_MEMBER));
+  }
+
+  public void testAPendingParentMemberJoinsASubspaceThatBecameOpen() throws Exception {
+    Space subspace = saveSubspace("India subspace", Space.PUBLIC, Space.VALIDATION);
+    spaceService.joinSpace(subspace, PARENT_MEMBER);
+    subspace = reload(subspace);
+    subspace.setRegistration(Space.OPEN);
+    spaceStorage.saveSpace(subspace, false);
+    restartTransaction();
+
+    spaceService.joinSpace(reload(subspace), PARENT_MEMBER);
+
+    assertTrue(spaceService.isMember(reload(subspace), PARENT_MEMBER));
+    assertFalse(spaceService.isPendingUser(reload(subspace), PARENT_MEMBER));
+  }
+
+  public void testASubspaceWhoseParentCannotBeReadIsNotJoined() throws Exception {
+    Space subspace = saveSubspace("India subspace", Space.PUBLIC, Space.OPEN);
+    subspace.setParentSpaceId(123456789L);
+
+    assertFalse(spaceService.canJoinSubspace(subspace, PARENT_MEMBER));
+    assertThrows(IllegalAccessException.class, () -> spaceService.joinSpace(subspace, PARENT_MEMBER));
+
+    subspace.setInvitedUsers(new String[] { PARENT_MEMBER });
+    assertTrue(spaceService.canJoinSubspace(subspace, PARENT_MEMBER));
+  }
+
+  public void testAddingAMemberSetsNoParentCondition() throws Exception {
+    Space subspace = saveSubspace("India subspace", Space.PUBLIC, Space.OPEN);
+
+    spaceService.addMember(subspace, OUTSIDER);
+
+    assertTrue(spaceService.isMember(reload(subspace), OUTSIDER));
+  }
+
+  private Space saveSubspace(String displayName, String visibility, String registration) {
+    Space space = saveSpace(displayName, visibility, parentSpace.getSpaceId(), PARENT_MANAGER);
+    space.setRegistration(registration);
+    spaceStorage.saveSpace(space, false);
+    restartTransaction();
+    createGroup(space);
+    return reload(space);
+  }
+
+  // a space saved by the storage has no group, which a join adds the user to
+  @SneakyThrows
+  private void createGroup(Space space) {
+    GroupHandler groupHandler = getService(OrganizationService.class).getGroupHandler();
+    if (groupHandler.findGroupById(space.getGroupId()) == null) {
+      Group group = groupHandler.createGroupInstance();
+      group.setGroupName(space.getPrettyName());
+      group.setLabel(space.getDisplayName());
+      groupHandler.addChild(groupHandler.findGroupById(SpaceUtils.SPACE_GROUP), group, true);
+    }
+  }
+
+  private Space reload(Space space) {
+    return spaceService.getSpaceById(space.getId());
   }
 
   private List<String> names(List<Space> spaces) {

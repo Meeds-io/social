@@ -163,7 +163,9 @@ class PortletJspScriptValuesTest {
       entry("topbarLogin.jsp: space == null ? \"\" : space.getRegistration()", "one of the registration modes of a space"),
       entry("topbarLogin.jsp: space != null && username != null && spaceService.canViewSpace(space, username)", "a boolean"),
       entry("topbarLogin.jsp: space != null && username != null && spaceService.isPendingUser(space, username)", "a boolean"),
-      entry("topbarLogin.jsp: space != null && username != null && spaceService.isInvitedUser(space, username)", "a boolean"));
+      entry("topbarLogin.jsp: space != null && username != null && spaceService.isInvitedUser(space, username)", "a boolean"),
+      entry("topbarLogin.jsp: space != null && username != null && spaceService.canJoinSubspace(space, username)", "a boolean"),
+      entry("topbarLogin.jsp: space != null && space.getParentSpaceId() != null && space.getParentSpaceId() > 0", "a boolean"));
 
   @Test
   void everyValuePrintedIntoAScriptIsWrittenByASharedMethodOrListed() throws IOException {

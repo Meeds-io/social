@@ -102,7 +102,7 @@
       <span class="text-none">{{ $t('publicAccess.cancelRequest') }}</span>
     </v-btn>
     <v-btn
-      v-else-if="isSpace && authenticated && spaceRegistration === 'open'"
+      v-else-if="isSpace && authenticated && $root.canJoinSubspace && spaceRegistration === 'open'"
       id="topBarAccessButton"
       :loading="loading"
       :title="$t('publicAccess.join.tooltip')"
@@ -115,7 +115,7 @@
       <span class="text-none">{{ $t('publicAccess.join') }}</span>
     </v-btn>
     <v-btn
-      v-else-if="isSpace && authenticated && spaceRegistration === 'validation'"
+      v-else-if="isSpace && authenticated && $root.canJoinSubspace && spaceRegistration === 'validation'"
       id="topBarAccessButton"
       :title="$t('publicAccess.requestJoin.tooltip')"
       :loading="loading"
@@ -199,16 +199,28 @@ export default {
       this.loading = true;
       try {
         await this.$spaceService.deny(this.spaceId);
+        if (this.$root.isSubSpace) {
+          // Set before the invitation is dropped: the invitation alone may have allowed the join
+          this.$root.canJoinSubspace = await this.readCanJoinSubspace();
+        }
         this.$root.isInvitedUser = false;
       } finally {
         this.loading = false;
       }
+    },
+    readCanJoinSubspace() {
+      return this.$spaceService.getSpaceById(this.spaceId, '', true)
+        .then(space => space.canJoinSubspace !== false)
+        // A user who can no longer see the space gets an error
+        .catch(() => false);
     },
     async join() {
       this.loading = true;
       try {
         await this.$spaceService.join(this.spaceId, this.spaceInvitationToken);
         this.$root.isMember = true;
+      } catch (e) {
+        this.handleJoinError(e);
       } finally {
         this.loading = false;
       }
@@ -218,9 +230,17 @@ export default {
       try {
         await this.$spaceService.requestJoin(this.spaceId, this.spaceInvitationToken);
         this.$root.isPendingUser = true;
+      } catch (e) {
+        this.handleJoinError(e);
       } finally {
         this.loading = false;
       }
+    },
+    handleJoinError(e) {
+      if (e?.message !== 'space.parentMembershipRequired') {
+        throw e;
+      }
+      this.$root.$emit('alert-message', this.$t('UISpaceAccess.subspace.memberRestrict'), 'error');
     },
     async cancelRequest() {
       this.loading = true;

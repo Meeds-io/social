@@ -35,7 +35,7 @@
         class="text-body"
         v-sanitized-html="secondLabel" />
       <v-card-actions class="justify-center py-5">
-        <span v-if="isSubSpace && !isParentSpaceMember"></span>
+        <span v-if="joinRefused"></span>
         <template v-else-if="spaceAccessTypeLabel === 'INVITED_SPACE'">
           <v-btn
             :disabled="sendingRefuse"
@@ -106,10 +106,14 @@ export default {
       return `${eXo.env.portal.context}/${eXo.env.portal.metaPortalName}/spaces`;
     },
     isSubSpace() {
-      return 'isParentSpaceMember' in (this.parameters || {});
+      return 'canJoinSubspace' in (this.parameters || {});
     },
-    isParentSpaceMember() {
-      return this.parameters?.isParentSpaceMember;
+    canJoinSubspace() {
+      return this.parameters?.canJoinSubspace;
+    },
+    joinRefused() {
+      // a waiting request can still be cancelled
+      return this.isSubSpace && !this.canJoinSubspace && this.spaceAccessTypeLabel !== 'REQUESTED_JOIN_SPACE';
     },
     spaceLink() {
       return this.parameters?.originalUri;
@@ -146,7 +150,7 @@ export default {
       return null;
     },
     secondLabel() {
-      if (this.isSubSpace && !this.isParentSpaceMember) {
+      if (this.joinRefused) {
         return this.$t('UISpaceAccess.subspace.memberRestrict');
       }
       switch (this.spaceAccessTypeLabel) {
@@ -176,8 +180,11 @@ export default {
     gotToSpaces() {
       window.location.href = `${window.location.origin}${this.spacesLink}`;
     },
-    handleError() {
-      this.$root.$emit('alert-message', this.$t('UISpaceAccess.error'), 'error');
+    handleError(e) {
+      const labelKey = e?.message === 'space.parentMembershipRequired'
+        ? 'UISpaceAccess.subspace.memberRestrict'
+        : 'UISpaceAccess.error';
+      this.$root.$emit('alert-message', this.$t(labelKey), 'error');
       this.sendingAction = false;
       this.sendingRefuse = false;
     },
@@ -197,13 +204,13 @@ export default {
       this.sendingAction = true;
       this.$spaceService.join(this.spaceId, this.invitationToken)
         .then(() => this.gotToSpace())
-        .catch(() => this.handleError());
+        .catch(e => this.handleError(e));
     },
     requestJoin() {
       this.sendingAction = true;
       this.$spaceService.requestJoin(this.spaceId, this.invitationToken)
         .then(() => this.gotToSpace())
-        .catch(() => this.handleError());
+        .catch(e => this.handleError(e));
     },
     cancelRequest() {
       this.sendingAction = true;

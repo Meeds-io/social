@@ -231,6 +231,8 @@ public class SpaceMembershipRest implements ResourceContainer {
                           @ApiResponse(responseCode = "204", description = "Request fulfilled"),
                           @ApiResponse(responseCode = "500", description = "Internal server error"),
                           @ApiResponse(responseCode = "400", description = "Invalid query input"),
+                          @ApiResponse(responseCode = "403",
+                                       description = "A user joins a sub-space when they are a member of its parent space, invited, or a spaces administrator. The body holds the message code."),
   })
   public Response addSpacesMemberships(
                                        @RequestBody(description = "Space membership object to be created, ex:<br />{" +
@@ -301,11 +303,11 @@ public class SpaceMembershipRest implements ResourceContainer {
                  || spaceService.isPendingUser(space, user)) {
         throw new WebApplicationException(Response.Status.CONFLICT);
       } else if (space.getRegistration().equals(Space.OPEN)) {
-        spaceService.addMember(space, user);
+        joinSpace(space, user);
       } else if (space.getRegistration().equals(Space.CLOSED)) {
         throw new WebApplicationException(Response.Status.UNAUTHORIZED);
       } else {
-        spaceService.addPendingUser(space, user);
+        joinSpace(space, user);
         handleSpaceInvitation(invitationToken, user);
       }
     } else if (MembershipType.INVITED.name().equalsIgnoreCase(status)) {
@@ -321,8 +323,15 @@ public class SpaceMembershipRest implements ResourceContainer {
     } else if (StringUtils.isNotBlank(status)) {
       return Response.status(Response.Status.BAD_REQUEST).entity("Status is not managed").build();
     } else if (isAddSelfToSpace(space, user, role, authenticatedUser)) {
-      handleSpaceInvitation(invitationToken, user);
-      spaceService.addMember(space, user);
+      // The invitation link is recorded before the join, whose listeners read it,
+      // and only for a join that is accepted
+      if (!spaceService.isMember(space, user)) {
+        if (!spaceService.canJoinSubspace(space, user)) {
+          throw forbidden(SpaceService.PARENT_MEMBERSHIP_REQUIRED);
+        }
+        handleSpaceInvitation(invitationToken, user);
+        joinSpace(space, user);
+      }
     } else if (canManageSpace) {
       if (SpaceUtils.MANAGER.equalsIgnoreCase(role)) {
         spaceService.addMember(space, user);
@@ -477,6 +486,22 @@ public class SpaceMembershipRest implements ResourceContainer {
         throw new WebApplicationException(Response.Status.BAD_REQUEST);
       }
     }
+  }
+
+  private void joinSpace(Space space, String user) {
+    try {
+      spaceService.joinSpace(space, user);
+    } catch (IllegalAccessException e) {
+      LOG.debug("User {} can't join the space {}", user, space.getId(), e);
+      throw forbidden(e.getMessage());
+    }
+  }
+
+  private WebApplicationException forbidden(String messageCode) {
+    return new WebApplicationException(Response.status(Response.Status.FORBIDDEN)
+                                               .entity(messageCode)
+                                               .type(MediaType.TEXT_PLAIN)
+                                               .build());
   }
 
   private void handleSpaceInvitation(String invitationToken, String user) {

@@ -403,18 +403,20 @@ public class SpaceEntity extends BaseEntity {
     return (Boolean) getProperty("isMember");
   }
 
-  public SpaceEntity setIsParentSpaceMember(boolean isParentSpaceMember) {
-    setProperty("isParentSpaceMember", isParentSpaceMember);
+  public SpaceEntity setCanJoinSubspace(boolean canJoinSubspace) {
+    setProperty("canJoinSubspace", canJoinSubspace);
     return this;
   }
 
   /**
-   * @return whether the signed-in user is a member of the parent space, or
-   *         <code>null</code> when the space has no parent, the user is
-   *         anonymous or the entity is built for another user
+   * @return whether the parent space lets the signed-in user join by
+   *         themselves: a member of the parent space, an invited user or a
+   *         spaces administrator. <code>null</code> when the space has no
+   *         parent, the user is anonymous or the entity is built for another
+   *         user
    */
-  public Boolean getIsParentSpaceMember() {
-    return (Boolean) getProperty("isParentSpaceMember");
+  public Boolean getCanJoinSubspace() {
+    return (Boolean) getProperty("canJoinSubspace");
   }
 
   public SpaceEntity setMembers(LinkEntity members) {
