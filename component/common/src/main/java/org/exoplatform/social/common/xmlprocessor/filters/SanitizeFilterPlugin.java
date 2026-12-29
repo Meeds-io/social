@@ -20,6 +20,7 @@ package org.exoplatform.social.common.xmlprocessor.filters;
 
 import org.jsoup.Jsoup;
 
+import org.exoplatform.commons.utils.HTMLEntityEncoder;
 import org.exoplatform.commons.utils.HTMLSanitizer;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
@@ -44,8 +45,11 @@ public class SanitizeFilterPlugin extends BaseXMLFilterPlugin {
     if (input instanceof String string) {
       try {
         return HTMLSanitizer.sanitize(Jsoup.parseBodyFragment(string).body().html());
-      } catch (Exception e) {
-        LOG.error("Error while sanitizing input : " + e.getMessage(), e);
+      } catch (Exception | AssertionError e) {
+        // Fails closed, the sanitizer reporting a failure as an AssertionError: the input is returned as
+        // escaped text, never as markup
+        LOG.warn("Error while sanitizing input, its escaped text is returned : " + e.getMessage(), e);
+        return HTMLEntityEncoder.getInstance().encodeHTML(string);
       }
     }
     return input;

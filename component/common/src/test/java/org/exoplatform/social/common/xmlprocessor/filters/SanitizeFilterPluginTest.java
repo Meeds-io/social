@@ -18,9 +18,17 @@
  */
 package org.exoplatform.social.common.xmlprocessor.filters;
 
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mockStatic;
+
 import org.exoplatform.social.common.xmlprocessor.DOMParser;
 import org.exoplatform.social.common.xmlprocessor.Tokenizer;
 import org.exoplatform.social.common.xmlprocessor.model.Node;
+
+import org.mockito.MockedStatic;
+
+import org.exoplatform.commons.utils.HTMLEntityEncoder;
+import org.exoplatform.commons.utils.HTMLSanitizer;
 
 import junit.framework.TestCase;
 
@@ -59,5 +67,16 @@ public class SanitizeFilterPluginTest extends TestCase {
 
     // Then
     assertNull(filteredInput);
+  }
+
+  public void testShouldReturnEscapedInputWhenTheSanitizerFails() {
+    String input = "<b onclick=\"x()\">hello</b>";
+    try (MockedStatic<HTMLSanitizer> sanitizer = mockStatic(HTMLSanitizer.class)) {
+      sanitizer.when(() -> HTMLSanitizer.sanitize(anyString())).thenThrow(new AssertionError("bizarre input"));
+      assertEquals(HTMLEntityEncoder.getInstance().encodeHTML(input), new SanitizeFilterPlugin().doFilter(input));
+
+      sanitizer.when(() -> HTMLSanitizer.sanitize(anyString())).thenThrow(new IllegalStateException("failure"));
+      assertEquals(HTMLEntityEncoder.getInstance().encodeHTML(input), new SanitizeFilterPlugin().doFilter(input));
+    }
   }
 }
