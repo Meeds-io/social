@@ -17,6 +17,7 @@
   import org.exoplatform.services.organization.OrganizationService;
   import org.exoplatform.services.organization.UserProfile;
   import org.exoplatform.social.core.identity.model.Profile;
+  import org.gatein.portal.controller.resource.ResourceRequestHandler;
   import java.time.ZoneId;
   import java.util.List;
   import java.util.Set;
@@ -35,6 +36,8 @@
   Set<String> supportedAttachmentObjectTypes = attachmentService.getSupportedObjectTypes();
   // Host names or '*.' wildcards only (HTMLSanitizer drops any other entry)
   List<String> iframeAllowedHosts = HTMLSanitizer.getAllowedIframeHosts();
+  // The consent rules of the site, null unless its published layout holds a Cookie Consent
+  String siteConsent = rcontext.getUserPortalConfig()?.getPortalConfig()?.getProperty("consent");
   String viewerIdentityId = Utils.getViewerIdentityId();
   String ownerIdentityId = Utils.getOwnerIdentityId();
   ProfilePropertyService profilePropertyService = uicomponent.getApplicationComponent(ProfilePropertyService.class);
@@ -97,6 +100,10 @@
      eXo.env.portal.editorAttachImageEnabled = <%=featureService.isFeatureActiveForUser("EditorAttachImage", userName)%>;
      eXo.env.portal.attachmentObjectTypes = <%=Utils.toScriptArray(supportedAttachmentObjectTypes)%>;
      eXo.env.portal.iframeAllowedHosts = <%=Utils.toScriptArray(iframeAllowedHosts)%>;
+     eXo.env.portal.siteConsent = <%=Utils.toScriptString(siteConsent == null ? "" : siteConsent)%>;
      eXo.env.portal.lightOnlyVueApps = <%=Utils.toScriptArray(brandingService.getLightOnlyVueApps())%>;
      eXo.env.portal.customStylesheetEnabled = <%=featureService.isFeatureActiveForUser("customStylesheet", userName)%>;
 </script>
+<% if (siteConsent != null) { %>
+<script type="text/javascript" src="/social/js/consent.js?v=<%=ResourceRequestHandler.VERSION%>" id="siteConsentScript"></script>
+<% } %>
