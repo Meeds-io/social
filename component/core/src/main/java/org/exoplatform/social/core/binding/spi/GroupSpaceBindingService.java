@@ -210,6 +210,9 @@ public interface GroupSpaceBindingService {
 
   /**
    * Get, among the given users, those having at least one binding with the space.
+   * The given names are taken as distinct users for the database: of two it
+   * equates, as a case-insensitive collation does names that differ only by case,
+   * only the one written as the binding stores it may be answered.
    *
    * @param spaceId The space Id.
    * @param userNames The user names to look for.
