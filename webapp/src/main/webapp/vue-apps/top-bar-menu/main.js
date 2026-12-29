@@ -42,7 +42,9 @@ export function init(cacheId, parentNodeId, pageLanguage, settings, editContext)
 
   const appElement = document.createElement('div');
   appElement.id = appId;
-  exoi18n.loadLanguageAsync(lang, url).then(i18n =>
+  // the texts of the settings are loaded for the editors only: the menu is on every page
+  const urls = editContext?.canEdit ? [url, `/social/i18n/locale.portlet.TopBarMenuSettings?lang=${lang}`] : url;
+  exoi18n.loadLanguageAsync(lang, urls).then(i18n =>
     // init Vue app when locale resources are ready
     Vue.createApp({
       data: {

@@ -248,6 +248,18 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
     return query.getResultList();
   }
 
+  public List<MetadataItemEntity> getMetadataItemsByMetadataTypeAndObjectIdPrefix(long metadataType,
+                                                                                  String objectType,
+                                                                                  String objectIdPrefix) {
+    TypedQuery<MetadataItemEntity> query =
+                                         getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataItemsByMetadataTypeAndObjectIdPrefix",
+                                                                             MetadataItemEntity.class);
+    query.setParameter(METADATA_TYPE, metadataType);
+    query.setParameter(OBJECT_TYPE, objectType);
+    query.setParameter("objectIdPattern", objectIdPrefix.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%");
+    return query.getResultList();
+  }
+
   public List<MetadataItemEntity> getMetadataItemsByMetadataTypeAndObjectType(long metadataType,
                                                                               String objectType,
                                                                               int offset,

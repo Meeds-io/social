@@ -229,9 +229,9 @@ export default {
     },
     // The chosen images, uploaded at each save: a save uses its uploads up, even one that fails. Null when one is not
     // uploaded, nothing being saved then
-    async uploadImages() {
+    async uploadImages(cardFiles) {
       try {
-        return Object.fromEntries(await Promise.all(Object.entries(this.cardFiles).map(async ([pageName, file]) => {
+        return Object.fromEntries(await Promise.all(Object.entries(cardFiles).map(async ([pageName, file]) => {
           const uploadId = file ? await this.$uploadService.upload(file) : '';
           if (file && !uploadId) {
             throw new Error('upload refused');
@@ -248,7 +248,10 @@ export default {
     },
     async save() {
       this.saving = true;
-      const images = await this.uploadImages();
+      // read before the images are uploaded: closing the drawer meanwhile puts the stored settings back in it
+      const preferences = toPreferences(this.settings);
+      const cardImages = this.settings.cardImages;
+      const images = await this.uploadImages(this.cardFiles);
       if (!images) {
         this.saving = false;
         return;
@@ -266,15 +269,15 @@ export default {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            preferences: toPreferences(this.settings),
+            preferences,
             images,
           }),
         });
         if (!response.ok) {
           throw new Error(await this.readErrorCode(response));
         }
-        const stored = {cardImages: this.settings.cardImages};
-        toPreferences(this.settings).forEach(preference => stored[preference.name] = preference.value);
+        const stored = {cardImages};
+        preferences.forEach(preference => stored[preference.name] = preference.value);
         this.$root.settings = normalizeSettings(stored);
         this.close();
       } catch (e) {

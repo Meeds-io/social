@@ -110,7 +110,8 @@
               v-if="expanded === navigation.id"
               :navigation="navigation"
               class="mx-4 mt-2 mb-3"
-              full-width />
+              full-width
+              @choose="closeOnChoice" />
           </li>
         </ul>
       </nav>
@@ -146,6 +147,13 @@ export default {
     },
     isSelected(navigation, index) {
       return this.uriOf(navigation, index) === this.selectedPath;
+    },
+    // a card can link to a section of the page, or open a tab: the menu, which covers the page, closes unless the link
+    // replaces the page
+    closeOnChoice(event) {
+      if (!this.$navigationUtils.replacesPage(event.target.closest('a'), event)) {
+        this.dialog = false;
+      }
     },
     toggle(navigation) {
       this.expanded = this.expanded === navigation.id ? null : navigation.id;

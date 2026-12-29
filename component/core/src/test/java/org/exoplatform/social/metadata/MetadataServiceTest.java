@@ -802,6 +802,34 @@ public class MetadataServiceTest extends AbstractCoreTest {
     assertEquals(1, metadataItems.size());
   }
 
+  public void testGetMetadataItemsByMetadataTypeAndObjectIdPrefix() throws Exception {
+    long creatorId = Long.parseLong(johnIdentity.getId());
+    String type = userMetadataType.getName();
+    List<MetadataItem> created = new ArrayList<>();
+    for (String objectId : List.of("5:menu:b", "5:menu:a", "55:menu:a", "5_menu:a", "5:Menu:a")) {
+      created.add(metadataService.createMetadataItem(newMetadataObjectInstance("prefixType", objectId, null),
+                                                     new MetadataKey(type, "prefix" + objectId, creatorId),
+                                                     Map.of("one", "1", "two", "2"),
+                                                     creatorId));
+    }
+    metadataService.createMetadataItem(newMetadataObjectInstance("otherPrefixType", "5:menu:a", null),
+                                       new MetadataKey(type, "prefixOther", creatorId),
+                                       creatorId);
+    restartTransaction();
+
+    List<MetadataItem> items = metadataService.getMetadataItemsByMetadataTypeAndObjectIdPrefix(type, "prefixType", "5:menu:");
+    assertEquals(List.of(created.get(0).getId(), created.get(1).getId()), items.stream().map(MetadataItem::getId).toList());
+    assertEquals(Map.of("one", "1", "two", "2"), items.get(0).getProperties());
+    assertEquals("prefix5:menu:b", items.get(0).getMetadata().getName());
+    assertEquals(List.of("5_menu:a"),
+                 metadataService.getMetadataItemsByMetadataTypeAndObjectIdPrefix(type, "prefixType", "5_")
+                                .stream()
+                                .map(MetadataItem::getObjectId)
+                                .toList());
+    assertThrows(IllegalArgumentException.class,
+                 () -> metadataService.getMetadataItemsByMetadataTypeAndObjectIdPrefix(type, "prefixType", " "));
+  }
+
   public void testGetMetadataItemsByMetadataIdAndObjectTypes() throws Exception {
     long creatorId = Long.parseLong(johnIdentity.getId());
     long audienceId = creatorId;

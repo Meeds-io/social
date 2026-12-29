@@ -25,8 +25,10 @@
     :style="{backgroundColor: background, color: textColor}"
     :class="fullWidth && 'topbar-menu-card-full'"
     class="topbar-menu-card text-start">
+    <!-- lazy, and set before its address: the submenus are in the page from its load, closed -->
     <img
       v-if="card.image"
+      loading="lazy"
       :src="card.image"
       class="topbar-menu-card-image d-block mb-2"
       alt="">

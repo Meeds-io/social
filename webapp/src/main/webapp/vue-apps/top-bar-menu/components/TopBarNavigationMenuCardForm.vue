@@ -51,7 +51,7 @@
           :aria-label="$t('topBar.navigation.settings.card.deleteImage')"
           class="topbar-menu-card-preview-delete white position-absolute"
           icon
-          @click="$emit('update-image', {pageName, file: null, image: null})">
+          @click="changeImage(pageName, null, null)">
           <v-icon size="16" class="error--text">fa-trash</v-icon>
         </v-btn>
       </div>
@@ -146,6 +146,7 @@ export default {
     texts: CARD_TEXTS,
     imageTypes: IMAGE_TYPES,
     translationsReady: false,
+    changingImage: false,
   }),
   computed: {
     validUrl() {
@@ -154,6 +155,15 @@ export default {
     primaryColor() {
       const color = getComputedStyle(document.body).getPropertyValue('--allPagesPrimaryColor')?.trim?.();
       return COLOR_PATTERN.test(color || '') ? color : null;
+    },
+  },
+  watch: {
+    // choosing or deleting the image replaces the button that has the focus: the one that takes its place gets it
+    image() {
+      if (this.changingImage) {
+        this.changingImage = false;
+        this.$nextTick(() => document.getElementById(this.image ? 'topBarMenuCardImageDelete' : 'topBarMenuCardImageUpload')?.focus());
+      }
     },
   },
   created() {
@@ -201,10 +211,14 @@ export default {
       // for, whichever page is shown once it is read
       const pageName = this.pageName;
       try {
-        this.$emit('update-image', {pageName, file, image: await this.readImage(file)});
+        this.changeImage(pageName, file, await this.readImage(file));
       } catch (e) {
         this.alertError('imageReadError');
       }
+    },
+    changeImage(pageName, file, image) {
+      this.changingImage = pageName === this.pageName;
+      this.$emit('update-image', {pageName, file, image});
     },
     readImage(file) {
       return new Promise((resolve, reject) => {

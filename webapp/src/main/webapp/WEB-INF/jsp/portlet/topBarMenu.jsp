@@ -12,10 +12,11 @@
 <%@page import="org.exoplatform.portal.mop.service.LayoutService"%>
 <%@page import="org.exoplatform.services.security.ConversationState"%>
 <%@page import="javax.portlet.PortletPreferences"%>
-<%@page import="java.util.List"%>
 <%@page import="org.json.JSONException"%>
 <%@page import="org.json.JSONObject"%>
 <%@page import="org.exoplatform.social.attachment.AttachmentService"%>
+<%@page import="org.exoplatform.social.metadata.MetadataService"%>
+<%@page import="org.exoplatform.social.metadata.model.MetadataItem"%>
 <%@page import="io.meeds.social.core.plugin.TopBarMenuCardAttachmentPlugin"%>
 <%@taglib uri="http://java.sun.com/portlet_2_0" prefix="portlet" %>
 <portlet:defineObjects />
@@ -53,32 +54,44 @@
             .append("')");
   }
   // The cards at the end of the submenus, a JSON text holding what editors wrote: encoded as well, with the address of
-  // each card's image. A card being replaced can hold two images for a moment: the last one is the new one. Only the
-  // columns show them, and the drawer of the site layout editor
-  boolean usesCards = siteKey.getType() == SiteType.DRAFT || "COLUMNS".equals(preferences.getValue("submenus", null));
-  String submenuCards = usesCards ? preferences.getValue("submenuCards", null) : null;
-  if (submenuCards != null && !submenuCards.isEmpty()) {
+  // each card's image. Only the columns show them, and visitors get the cards that are on; the drawer of the site layout
+  // editor edits them all
+  boolean isDraft = siteKey.getType() == SiteType.DRAFT;
+  JSONObject submenuCards = new JSONObject();
+  if (isDraft || "COLUMNS".equals(preferences.getValue("submenus", null))) {
+    try {
+      JSONObject storedCards = new JSONObject(preferences.getValue("submenuCards", "{}"));
+      for (String pageName : storedCards.keySet()) {
+        JSONObject card = storedCards.optJSONObject(pageName);
+        if (card != null && (isDraft || card.optBoolean("show"))) {
+          submenuCards.put(pageName, card);
+        }
+      }
+    } catch (JSONException e) {
+      // no card can be read from such a text
+      submenuCards = new JSONObject();
+    }
+  }
+  if (!submenuCards.isEmpty()) {
     settings.append(settings.length() == 0 ? "" : ",")
             .append("submenuCards:decodeURIComponent('")
-            .append(URLEncoder.encode(submenuCards, "UTF-8").replace("+", "%20"))
+            .append(URLEncoder.encode(submenuCards.toString(), "UTF-8").replace("+", "%20"))
             .append("')");
     String menuName = preferences.getValue("menuName", null);
     PortalConfig cardsSite = menuName == null || !menuName.matches("^[A-Za-z0-9_-]{1,64}$") ? null : ExoContainerContext.getService(LayoutService.class).getPortalConfig(siteKey);
     if (cardsSite != null) {
-      AttachmentService attachmentService = ExoContainerContext.getService(AttachmentService.class);
+      String cardsPrefix = cardsSite.getId() + ":" + menuName + ":";
       JSONObject cardImages = new JSONObject();
-      try {
-        for (String pageName : new JSONObject(submenuCards).keySet()) {
-          String cardId = cardsSite.getId() + ":" + menuName + ":" + pageName;
-          List<String> fileIds = attachmentService.getAttachmentFileIds(TopBarMenuCardAttachmentPlugin.OBJECT_TYPE, cardId);
-          if (fileIds != null && !fileIds.isEmpty()) {
-            cardImages.put(pageName, "/portal/rest/v1/social/attachments/" + TopBarMenuCardAttachmentPlugin.OBJECT_TYPE + "/"
-                + URLEncoder.encode(cardId, "UTF-8").replace("+", "%20") + "/" + fileIds.get(fileIds.size() - 1));
-          }
+      // the oldest first: of two images a card being changed holds, the last one, the new one, is kept
+      for (MetadataItem image : ExoContainerContext.getService(MetadataService.class)
+                                                   .getMetadataItemsByMetadataTypeAndObjectIdPrefix(AttachmentService.METADATA_TYPE.getName(),
+                                                                                                    TopBarMenuCardAttachmentPlugin.OBJECT_TYPE,
+                                                                                                    cardsPrefix)) {
+        String pageName = image.getObjectId().substring(cardsPrefix.length());
+        if (submenuCards.has(pageName)) {
+          cardImages.put(pageName, "/portal/rest/v1/social/attachments/" + TopBarMenuCardAttachmentPlugin.OBJECT_TYPE + "/"
+              + URLEncoder.encode(image.getObjectId(), "UTF-8").replace("+", "%20") + "/" + image.getMetadata().getName());
         }
-      } catch (JSONException e) {
-        // the menu reads no card from such a text either
-        cardImages = new JSONObject();
       }
       settings.append(",cardImages:decodeURIComponent('")
               .append(URLEncoder.encode(cardImages.toString(), "UTF-8").replace("+", "%20"))
@@ -144,7 +157,7 @@
             new ResizeObserver(refreshTopBarMenuSectionHeight).observe(topBarMenuSection);
           }
         }
-        require(['PORTLET/social/TopBarMenu'], app => app.init('<%=cacheId%>', <%=parentNodeId%>, '<%=lang%>', <%=settingsObject%>, {
+        require(['PORTLET/social/TopBarMenu'], app => app.init('<%=cacheId%>', <%=parentNodeId%>, '<%=lang%>', topBarMenuSettings, {
           canEdit: <%=canEdit%>,
           portletStorageId: '<%=canEdit && portletStorageId != null && portletStorageId.matches("^[0-9]+$") ? portletStorageId : ""%>',
           siteType: '<%=canEdit ? siteKey.getTypeName() : ""%>',
