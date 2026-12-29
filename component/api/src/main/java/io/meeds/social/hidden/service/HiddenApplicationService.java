@@ -92,9 +92,7 @@ public interface HiddenApplicationService {
    * that the window will carry, so that its users' choices follow it. It
    * checks nothing: the caller checks that the acting user may read the
    * source, and the target is a window whose settings the caller has just
-   * created under that name. The users are read page after page by offset, from a
-   * query with no order: a user who shows the source again while the copy
-   * runs can shift a later user out of it, whose choice is then not copied.
+   * created under that name.
    *
    * @param type application type
    * @param fromName name of the window the users hid
@@ -119,11 +117,49 @@ public interface HiddenApplicationService {
   void setHideAllowed(String type, String name, boolean allowed);
 
   /**
+   * Sets whether users may hide a window, as {@link #setHideAllowed(String,
+   * String, boolean)} does, then runs the write of the window's settings, both
+   * in one transaction: a window write that fails rolls back the option and
+   * the choices a turn off cleared.
+   *
+   * @param type application type
+   * @param name window name
+   * @param allowed whether the window allows hiding
+   * @param windowWrite the write of the window's settings, through the
+   *          portal's layout service on the caller's thread
+   * @param <E> the exception the window write throws
+   * @throws E when the window write fails
+   */
+  <E extends Exception> void setHideAllowed(String type,
+                                            String name,
+                                            boolean allowed,
+                                            WindowWrite<E> windowWrite) throws E;
+
+  /**
+   * The write of a window's settings that commits with its Allow hiding
+   *
+   * @param <E> the exception the write throws
+   */
+  @FunctionalInterface
+  interface WindowWrite<E extends Exception> {
+    void write() throws E;
+  }
+
+  /**
    * @param type application type
    * @param name window name
    * @return the option stored with {@link #setHideAllowed(String, String, boolean)},
    *         false when never stored
    */
   boolean isHideAllowed(String type, String name);
+
+  /**
+   * @param type application type
+   * @param name window name
+   * @param username user name
+   * @return true when the user can view the window, as Hidden content decides
+   *         it; false for an unknown type, a blank name or an unknown user
+   */
+  boolean canView(String type, String name, String username);
 
 }

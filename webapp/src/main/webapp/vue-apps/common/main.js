@@ -52,6 +52,7 @@ import * as openingKeystrokeGuard from './js/OpeningKeystrokeGuard.js';
 import * as activationOrigin from './js/ActivationOrigin.js';
 import * as dialogFocus from './js/DialogFocus.js';
 import * as displayMode from './js/DisplayMode.js';
+import * as itemLook from './js/ItemLook.js';
 import { wrapDetachables } from './js/LightScope.js';
 import * as richTextColors from './js/RichTextColors.js';
 
@@ -143,6 +144,9 @@ window.Object.defineProperty(Vue.prototype, '$brandingService', {
 });
 window.Object.defineProperty(Vue.prototype, '$displayMode', {
   value: displayMode,
+});
+window.Object.defineProperty(Vue.prototype, '$itemLook', {
+  value: itemLook,
 });
 
 // a device change shows the other version of a page in Automatic: one listener per page

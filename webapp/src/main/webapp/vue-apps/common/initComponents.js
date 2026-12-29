@@ -38,6 +38,7 @@ import ExtensionRegistryComponents from './components/ExtensionRegistryComponent
 import DynamicHTMLElement from './components/DynamicHTMLElement.vue';
 import ExoGroupSuggester from './components/ExoGroupSuggester.vue';
 import CardCarousel from './components/CardCarousel.vue';
+import {LAYOUT_EDITOR_APPLICATION_SELECTOR} from './js/LayoutEditor.js';
 import DrawersOverlay from './components/DrawersOverlay.vue';
 import ActivityShareDrawer from './components/ActivityShareDrawer.vue';
 import FavoriteButton from './components/FavoriteButton.vue';
@@ -51,6 +52,12 @@ import HelpDrawer from './components/HelpDrawer.vue';
 import HelpLabel from './components/HelpLabel.vue';
 import HelpTooltip from './components/HelpTooltip.vue';
 import NumberInput from './components/NumberInput.vue';
+import SettingOption from './components/SettingOption.vue';
+import SettingRadios from './components/SettingRadios.vue';
+import SettingChoice from './components/SettingChoice.vue';
+import SettingGroup from './components/SettingGroup.vue';
+import LayoutChoice from './components/LayoutChoice.vue';
+import ItemLookOptions from './components/ItemLookOptions.vue';
 import NumberFormat from './components/NumberFormat.vue';
 import PublicWidgetHiddenWarning from './components/PublicWidgetHiddenWarning.vue';
 import SerializeDrawer from './components/SerializeDrawer.vue';
@@ -106,6 +113,12 @@ const components = {
   'help-label': HelpLabel,
   'help-tooltip': HelpTooltip,
   'number-input': NumberInput,
+  'setting-option': SettingOption,
+  'setting-radios': SettingRadios,
+  'setting-choice': SettingChoice,
+  'setting-group': SettingGroup,
+  'layout-choice': LayoutChoice,
+  'item-look-options': ItemLookOptions,
   'number-format': NumberFormat,
   'public-widget-hidden-warning': PublicWidgetHiddenWarning,
   'serialize-drawer': SerializeDrawer,
@@ -148,26 +161,6 @@ Vue.prototype.$applicationLoaded = function() {
     time: Date.now(),
   }}));
 };
-
-/**
- * The element the layout, section and site-layout editors install a portlet's
- * content into: a '.layout-application' carrying the edited container's storage
- * id (Meeds-io/layout -> vue-app/common-layout/components/content/container/Application.vue).
- * Five elements in that repo carry the 'layout-application' class and it is the
- * only one to carry the attribute too — the live-page renderer (page-layout),
- * the portlet editor's preview, the portlet instance viewer and the editor's
- * own 'Edit application' dialog (common-layout/components/dialog/EditPortletDialog.vue)
- * set none. The dialog is the one deliberate exclusion: its whole content is
- * the portlet rendered in EDIT mode, where a widget that hides itself leaves a
- * legitimately empty dialog rather than an unreachable cell. It is unreachable
- * today anyway — the dialog opens only for a portlet declaring an EDIT mode,
- * which no self-hiding widget does.
- *
- * It is also where the editor hangs the application's own hover menu, so hiding
- * it removes the portlet from the editor together with the menu that moves,
- * configures and deletes it.
- */
-const LAYOUT_EDITOR_APPLICATION_SELECTOR = '.layout-application[data-storage-id]';
 
 /**
  * Shows or hides the window a Vue application renders in, so that a widget
