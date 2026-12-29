@@ -277,7 +277,7 @@ public class CachedActivityStorage implements ActivityStorage {
     storage.saveComment(activity, comment);
 
     //
-    evictActivity(new ActivityKey(comment.getId()));
+    evictComment(comment.getId());
     ExoSocialActivity savedComment = getActivity(comment.getId());
     exoActivityCache.put(new ActivityKey(comment.getId()), new ActivityData(savedComment));
     Set<ActivityKey> changed = new LinkedHashSet<>();
@@ -380,9 +380,9 @@ public class CachedActivityStorage implements ActivityStorage {
     //
     Set<ActivityKey> changed = new LinkedHashSet<>();
     changed.add(new ActivityKey(activityId));
-    changed.add(new ActivityKey(commentId));
     addPostKey(changed, comment);
     changed.forEach(this::evictActivity);
+    evictComment(commentId);
   }
 
   /**
@@ -668,6 +668,16 @@ public class CachedActivityStorage implements ActivityStorage {
   }
 
   /**
+   * Evicts a comment under both forms of its identifier: it is cached under the
+   * one it is asked with, with or without the comment prefix
+   */
+  private void evictComment(String commentId) {
+    String number = StringUtils.removeStart(commentId, RDBMSActivityStorageImpl.COMMENT_PREFIX);
+    evictActivity(new ActivityKey(number));
+    evictActivity(new ActivityKey(RDBMSActivityStorageImpl.COMMENT_PREFIX + number));
+  }
+
+  /**
    * Evicts an entry now, and again once the caller's transaction completes: a
    * load made before its commit reads what was there before
    */
@@ -743,7 +753,11 @@ public class CachedActivityStorage implements ActivityStorage {
     storage.updateActivity(existingActivity);
 
     //
-    evictActivity(new ActivityKey(existingActivity.getId()));
+    if (StringUtils.startsWith(existingActivity.getId(), RDBMSActivityStorageImpl.COMMENT_PREFIX)) {
+      evictComment(existingActivity.getId());
+    } else {
+      evictActivity(new ActivityKey(existingActivity.getId()));
+    }
     if (existingActivity.getParentId() != null) {
       evictActivity(new ActivityKey(existingActivity.getParentId()));
     }

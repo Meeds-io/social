@@ -145,6 +145,25 @@ public class ActivityCommentCountsTest extends AbstractCoreTest {
     assertNumbers(post, 0, 0);
   }
 
+  public void testACommentReadByItsNumberFollowsItsWrites() {
+    ExoSocialActivity post = createPost();
+    ExoSocialActivity comment = createComment(post, null);
+    String number = String.valueOf(entityId(comment));
+    assertEquals("comment", activityStorage.getActivity(number).getTitle());
+
+    ExoSocialActivity edited = activityStorage.getActivity(comment.getId());
+    edited.setTitle("updated");
+    activityStorage.updateActivity(edited);
+    assertEquals("updated", activityStorage.getActivity(number).getTitle());
+
+    edited.setTitle("saved");
+    activityStorage.saveComment(post, edited);
+    assertEquals("saved", activityStorage.getActivity(number).getTitle());
+
+    activityStorage.deleteComment(post.getId(), comment.getId());
+    assertNull(activityStorage.getActivity(number));
+  }
+
   public void testReplyToACommentOfAnotherPostCountsThere() {
     ExoSocialActivity post = createPost();
     ExoSocialActivity otherPost = createPost();
