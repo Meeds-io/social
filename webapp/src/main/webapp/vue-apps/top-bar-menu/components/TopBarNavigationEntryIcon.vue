@@ -37,7 +37,7 @@
   </v-icon>
 </template>
 <script>
-import { COLOR_PATTERN } from '../js/TopBarMenuSettings.js';
+import { COLOR_PATTERN } from '../js/PreferenceValues.js';
 
 const ICON_PATTERN = /^[a-z0-9 -]{1,64}$/;
 
