@@ -19,8 +19,10 @@
 
 -->
 <template>
-  <v-app v-if="canView" :class="appClass">
+  <v-app :class="appClass">
+    <!-- The drawer stays outside the condition: saving everything off hides the block while the drawer is still open -->
     <v-card
+      v-if="canView"
       class="hover-reveal-parent d-flex flex-column align-center justify-center border-box-sizing position-relative application-body pa-5"
       min-width="100%"
       max-width="100%"
