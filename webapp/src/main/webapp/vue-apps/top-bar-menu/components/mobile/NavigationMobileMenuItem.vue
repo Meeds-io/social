@@ -69,6 +69,7 @@
       v-if="hasChildren"
       class="transparent"
       :navigation="navigation.children"
+      :page="navigation"
       :base-site-uri="baseSiteUri"
       :show-menu="showMenu"
       :parent-navigation-uri="navigation.uri"

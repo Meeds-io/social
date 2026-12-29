@@ -46,13 +46,13 @@ public class SiteAttachmentPlugin extends AttachmentPlugin {
   private static final String SITE_WITH_ID_NOT_FOUND = "Site with id '%s' not found";
 
   @Autowired
+  protected LayoutService     layoutService;
+
+  @Autowired
   private IdentityManager     identityManager;
 
   @Autowired
   private SpaceService        spaceService;
-
-  @Autowired
-  private LayoutService       layoutService;
 
   @Autowired
   private UserACL             userAcl;

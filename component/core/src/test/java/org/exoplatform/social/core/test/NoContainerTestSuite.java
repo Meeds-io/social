@@ -91,6 +91,7 @@ import io.meeds.social.security.service.AccountDeletionServiceTest;
 import io.meeds.social.core.identity.service.UserExportServiceTest;
 import io.meeds.social.core.identity.service.UserImportServiceTest;
 import io.meeds.social.core.plugin.SiteAttachmentPluginTest;
+import io.meeds.social.core.plugin.TopBarMenuCardAttachmentPluginTest;
 import io.meeds.social.databind.service.DatabindServiceTest;
 import io.meeds.social.search.SpaceSearchConnectorTest;
 import io.meeds.social.space.administration.service.SpaceAdministrationServiceTest;
@@ -208,6 +209,7 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     SpaceServiceMockTest.class,
     DatabindServiceTest.class,
     SiteAttachmentPluginTest.class,
+    TopBarMenuCardAttachmentPluginTest.class,
     UserExportServiceTest.class,
     UserImportServiceTest.class,
     AccountKindServiceTest.class,

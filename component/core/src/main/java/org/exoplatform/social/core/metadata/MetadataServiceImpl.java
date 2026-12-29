@@ -355,6 +355,16 @@ public class MetadataServiceImpl implements MetadataService, Startable {
   }
 
   @Override
+  public List<MetadataItem> getMetadataItemsByMetadataTypeAndObjectIdPrefix(String metadataType,
+                                                                            String objectType,
+                                                                            String objectIdPrefix) {
+    if (StringUtils.isBlank(objectIdPrefix)) {
+      throw new IllegalArgumentException("Object id prefix is mandatory");
+    }
+    return this.metadataStorage.getMetadataItemsByMetadataTypeAndObjectIdPrefix(metadataType, objectType, objectIdPrefix);
+  }
+
+  @Override
   public List<MetadataItem> getMetadataItemsByMetadataTypeAndObjectType(String metadataType, String objectType) {
     return this.metadataStorage.getMetadataItemsByMetadataTypeAndObjectType(metadataType, objectType);
   }

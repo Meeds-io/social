@@ -102,6 +102,17 @@ import jakarta.persistence.Table;
         + " mi.createdDate DESC, mi.id DESC"
 )
 @NamedQuery(
+    name = "SocMetadataItemEntity.getMetadataItemsByMetadataTypeAndObjectIdPrefix",
+    query = "SELECT DISTINCT mi FROM SocMetadataItemEntity mi"
+        + " JOIN FETCH mi.metadata m"
+        + " LEFT JOIN FETCH m.properties"
+        + " LEFT JOIN FETCH mi.properties"
+        + " WHERE m.type = :metadataType AND"
+        + " mi.objectType = :objectType AND"
+        + " mi.objectId LIKE :objectIdPattern ESCAPE '!'"
+        + " ORDER BY mi.id ASC"
+)
+@NamedQuery(
     name = "SocMetadataItemEntity.getMetadataItemsByMetadataIdAndObjectTypes",
     query = "SELECT mi FROM SocMetadataItemEntity mi WHERE "
         + " mi.metadata.id = :metadataId AND"

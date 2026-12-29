@@ -405,6 +405,19 @@ public interface MetadataService {
   List<MetadataItem> getMetadataItemsByMetadataTypeAndObjectType(String metadataType, String objectType);
 
   /**
+   * Retrieves the Metadata items of the objects whose identifier starts with a
+   * text, for the objects identified by a composed key: the items of all the
+   * keys that share their first parts
+   *
+   * @param metadataType {@link Metadata} type
+   * @param objectType {@link MetadataObject} type identifier
+   * @param objectIdPrefix how the identifier starts, case-sensitive, separator
+   *          included. Mandatory
+   * @return {@link List} of {@link MetadataItem}, the oldest first
+   */
+  List<MetadataItem> getMetadataItemsByMetadataTypeAndObjectIdPrefix(String metadataType, String objectType, String objectIdPrefix);
+
+  /**
    * Retrieves the Metadata item attached to a given {@link Metadata} name, type
    * and {@link MetadataItem} object type
    *

@@ -61,7 +61,7 @@
             :title="$t('topBar.navigation.settings.columns.edit')"
             :aria-label="$t('topBar.navigation.settings.columns.edit')"
             icon
-            @click="$refs.columnsDrawer.open(settings.submenuColumns)">
+            @click="$refs.columnsDrawer.open(settings, cardFiles)">
             <v-icon size="18" class="icon-default-color">fa-edit</v-icon>
           </v-btn>
         </top-bar-navigation-menu-settings-choice>
@@ -107,7 +107,7 @@
     <template #footer>
       <top-bar-navigation-menu-columns-drawer
         ref="columnsDrawer"
-        @apply="settings.submenuColumns = $event" />
+        @apply="applySubmenus" />
       <div class="d-flex align-center">
         <v-btn
           id="topBarMenuSettingsCancel"
@@ -129,13 +129,17 @@
   </exo-drawer>
 </template>
 <script>
-import { COLOR_PATTERN, normalizeSettings, toPreferences } from '../js/TopBarMenuSettings.js';
+import { COLOR_PATTERN } from '../js/PreferenceValues.js';
+import { normalizeSettings, toPreferences } from '../js/TopBarMenuSettings.js';
 
 export default {
   data: () => ({
     drawer: false,
     saving: false,
+    runningSave: null,
     settings: {},
+    // the images chosen since the last save, by the name of the card's page: a file, null to remove the image
+    cardFiles: {},
     // The choice in force when no option is stored, which the drawer shows: the bar stays at the top when the site
     // branding makes it sticky or its top banner section has its own sticky option
     currentOnScroll: 'SCROLLS_AWAY',
@@ -206,21 +210,57 @@ export default {
         }
       });
     },
-    open() {
+    // Once the running save is over, when the drawer was closed during it: it would show the options that save replaces
+    async open() {
+      await this.runningSave;
       this.reset();
       this.$refs.drawer.open();
     },
     reset() {
       this.settings = {...this.$root.settings};
+      this.cardFiles = {};
       const section = this.$root.$el?.closest?.('.layout-banner-top-section');
       this.currentOnScroll = document.body.classList.contains('topbar-sticky') || section?.classList?.contains?.('layout-sticky-section') ? 'STAYS_AT_TOP' : 'SCROLLS_AWAY';
-      this.saving = false;
+    },
+    applySubmenus({submenuColumns, submenuCards, cardImages, cardFiles}) {
+      this.settings = {...this.settings, submenuColumns, submenuCards, cardImages};
+      this.cardFiles = cardFiles;
     },
     close() {
       this.$refs.drawer.close();
     },
-    async save() {
+    // The chosen images, uploaded at each save: a save uses its uploads up, even one that fails. Null when one is not
+    // uploaded, nothing being saved then
+    async uploadImages(cardFiles) {
+      try {
+        return Object.fromEntries(await Promise.all(Object.entries(cardFiles).map(async ([pageName, file]) => {
+          const uploadId = file ? await this.$uploadService.upload(file) : '';
+          if (file && !uploadId) {
+            throw new Error('upload refused');
+          }
+          return [pageName, String(uploadId)];
+        })));
+      } catch (e) {
+        document.dispatchEvent(new CustomEvent('alert-message', {detail: {
+          alertType: 'error',
+          alertMessage: this.$t('topBar.navigation.settings.card.imageUploadError'),
+        }}));
+        return null;
+      }
+    },
+    save() {
+      this.runningSave = this.store();
+    },
+    async store() {
       this.saving = true;
+      // read before the images are uploaded: closing the drawer meanwhile puts the stored settings back in it
+      const preferences = toPreferences(this.settings);
+      const cardImages = this.settings.cardImages;
+      const images = await this.uploadImages(this.cardFiles);
+      if (!images) {
+        this.saving = false;
+        return;
+      }
       const params = new URLSearchParams({
         siteType: this.$root.siteKeyType,
         siteName: this.$root.siteKeyName,
@@ -234,16 +274,19 @@ export default {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            preferences: toPreferences(this.settings),
+            preferences,
+            images,
           }),
         });
         if (!response.ok) {
           throw new Error(await this.readErrorCode(response));
         }
-        const stored = {};
-        toPreferences(this.settings).forEach(preference => stored[preference.name] = preference.value);
+        const stored = {cardImages};
+        preferences.forEach(preference => stored[preference.name] = preference.value);
         this.$root.settings = normalizeSettings(stored);
-        this.close();
+        if (this.drawer) {
+          this.close();
+        }
       } catch (e) {
         // the server names its refusal with a message code, shown through its label
         const code = e?.message === 'layout busy, retry' ? 'busy' : e?.message;

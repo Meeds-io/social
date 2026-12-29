@@ -223,6 +223,57 @@
   }
 }
 
+// The card at the end of a submenu: its colors are set on it, whatever the display mode
+.topbar-menu-card {
+  box-sizing: border-box;
+  width: 230px;
+  max-width: 100%;
+  padding: 18px;
+  border-radius: 8px;
+
+  .topbar-menu-card-image {
+    width: 100%;
+    height: 96px;
+    border-radius: 6px;
+    object-fit: cover;
+  }
+  a.topbar-menu-card-link.v-list-item {
+    display: inline-flex;
+    flex: none;
+    min-height: 0 !important;
+    padding: 0 4px;
+    margin: 0 -4px;
+    color: inherit !important;
+    text-decoration: none;
+
+    &:hover, &:focus {
+      text-decoration: underline;
+    }
+  }
+}
+// the menus' own rule on every element makes it content-box
+.topBarMenu .topbar-menu-card, .v-application .topbar-menu-card, .v-menu__content .topbar-menu-card, .v-dialog .topbar-menu-card {
+  box-sizing: border-box;
+}
+.topbar-menu-card.topbar-menu-card-full {
+  width: auto;
+  padding: 14px;
+}
+.topbar-menu-card-preview {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+}
+.topbar-menu-card-preview-delete {
+  top: 8px;
+  right: 8px ~'; /** orientation=lt */ ';
+  left: 8px ~'; /** orientation=rt */ ';
+}
+.v-btn.topbar-menu-card-upload {
+  height: 56px !important;
+  border-style: dashed !important;
+}
+
 .topbar-menu-entry-image {
   width: 18px;
   height: 18px;

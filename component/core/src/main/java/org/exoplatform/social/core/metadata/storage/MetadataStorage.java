@@ -484,6 +484,18 @@ public class MetadataStorage {
     return metadataItemEntities.stream().map(this::fromEntity).toList();
   }
 
+  public List<MetadataItem> getMetadataItemsByMetadataTypeAndObjectIdPrefix(String metadataTypeName,
+                                                                            String objectType,
+                                                                            String objectIdPrefix) {
+    MetadataType metadataType = getMetadataTypeWithCheck(metadataTypeName);
+    return metadataItemDAO.getMetadataItemsByMetadataTypeAndObjectIdPrefix(metadataType.getId(), objectType, objectIdPrefix)
+                          .stream()
+                          // a database may compare the ids whatever their case
+                          .filter(item -> item.getObjectId().startsWith(objectIdPrefix))
+                          .map(this::fromEntity)
+                          .toList();
+  }
+
   public List<MetadataItem> getMetadataItemsByMetadataTypeAndObjectType(String metadataTypeName, String objectType) {
     MetadataType metadataType = getMetadataTypeWithCheck(metadataTypeName);
     List<MetadataItemEntity> metadataItemEntities =
