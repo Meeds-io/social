@@ -40,6 +40,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import io.meeds.social.space.constant.SpaceMembershipStatus;
+import io.meeds.social.space.model.MembershipChange;
 import org.apache.commons.lang3.ArrayUtils;
 import org.mockito.ArgumentCaptor;
 
@@ -1840,8 +1841,9 @@ public class SpaceStorageTest extends AbstractCoreTest {
     space.setManagers(new String[] { "mszoe" });
     spaceStorage.saveSpace(space, true);
     restartTransaction();
-    space.setManagers(new String[] { "mszoe", "msabel" });
-    spaceStorage.saveSpace(space, false);
+    spaceStorage.changeMembership(space.getSpaceId(),
+                                  "msabel",
+                                  MembershipChange.of(Set.of(SpaceMembershipStatus.MANAGER), Collections.emptySet()));
     restartTransaction();
 
     Space readSpace = newUncachedSpaceStorage(getService(SpaceDAO.class),
