@@ -3278,6 +3278,35 @@ public class UserRestResourcesTest extends AbstractResourceTest {
                                                 isNull());
   }
 
+  public void testOnboardingEmailsLinkToTheConfiguredAddress() throws Exception {
+    PasswordRecoveryService recoveryService = mock(PasswordRecoveryService.class);
+    when(recoveryService.sendOnboardingEmail(any(), any(), any(), any())).thenReturn(true);
+    registerUserRestWith(recoveryService);
+    startSessionAs("root", true);
+    String previousDomain = System.getProperty("gatein.email.domain.url");
+    System.setProperty("gatein.email.domain.url", "https://platform.example/");
+    try {
+      ContainerResponse response = getResponseAs("PATCH", "/v1/social/users/onboard/john", "", "root");
+      assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+      MultivaluedMap<String, String> listHeaders = new MultivaluedMapImpl();
+      listHeaders.putSingle("content-type", "application/json");
+      response = service("PATCH",
+                         getURLResource("users/bulk/onboard"),
+                         "",
+                         listHeaders,
+                         "[\"mary\"]".getBytes(StandardCharsets.UTF_8),
+                         "root");
+      assertEquals(String.valueOf(response.getEntity()), 200, response.getStatus());
+      assertEquals(List.of("mary"), response.getEntity());
+    } finally {
+      System.setProperty("gatein.email.domain.url", previousDomain);
+    }
+
+    ArgumentCaptor<StringBuilder> url = ArgumentCaptor.forClass(StringBuilder.class);
+    verify(recoveryService, times(2)).sendOnboardingEmail(any(), any(), url.capture(), isNull());
+    url.getAllValues().forEach(link -> assertEquals("https://platform.example/portal", link.toString()));
+  }
+
   public void testSendOnboardingEmailRefusesATooLongMessage() throws Exception {
     PasswordRecoveryService recoveryService = mock(PasswordRecoveryService.class);
     registerUserRestWith(recoveryService);
