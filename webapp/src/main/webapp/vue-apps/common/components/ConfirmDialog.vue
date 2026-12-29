@@ -131,6 +131,7 @@ export default {
     });
   },
   beforeDestroy() {
+    this.closeModal();
     this.dialogFocus.destroy();
   },
   watch: {
@@ -140,7 +141,7 @@ export default {
         this.confirmed = false;
         this.closed = false;
         this.$emit('dialog-opened');
-        document.dispatchEvent(new CustomEvent('modalOpened'));
+        this.openModal();
       } else {
         this.dialogFocus.close({confirmed: this.confirmed});
         this.emitClosedEvent();
@@ -148,6 +149,23 @@ export default {
     },
   },
   methods: {
+    openModal() {
+      this.modalOpenedSent = true;
+      document.dispatchEvent(new CustomEvent('modalOpened', {detail: {dialog: this}}));
+      this.$nextTick(this.moveContentLast);
+    },
+    closeModal() {
+      // once per modalOpened, whichever of closing and destroying comes first
+      if (this.modalOpenedSent) {
+        this.modalOpenedSent = false;
+        document.dispatchEvent(new CustomEvent('modalClosed', {detail: {dialog: this}}));
+      }
+    },
+    moveContentLast() {
+      // Vuetify attaches the content only once: move it last at each opening, to win over a dialog at the same z-index
+      const content = this.$refs.dialog?.$refs.content;
+      content?.parentNode?.appendChild(content);
+    },
     returnFocusTo(element) {
       // once closed, the dialog gives the focus to this element instead of its opener (e.g. a side panel the
       // confirmation closes gives it to the panel's own opener, its control that asked being hidden)
@@ -186,7 +204,7 @@ export default {
       if (!this.closed && !this.dialog) {
         this.closed = true;
         this.$emit('dialog-closed');
-        document.dispatchEvent(new CustomEvent('modalClosed'));
+        this.closeModal();
       }
     },
   },
