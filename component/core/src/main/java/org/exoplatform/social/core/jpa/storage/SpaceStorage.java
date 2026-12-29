@@ -21,10 +21,12 @@ package org.exoplatform.social.core.jpa.storage;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -76,7 +78,11 @@ public class SpaceStorage {
   /** Logger */
   private static final Log           LOG                        = ExoLogger.getLogger(SpaceStorage.class);
 
-  private static final int           BATCH_SIZE                 = 100;
+  private static final int           IN_CLAUSE_SIZE             = 1000;
+
+  /** Statuses that no list of members of {@link Space} holds */
+  private static final Set<SpaceMembershipStatus> UNLISTED_STATUSES = EnumSet.of(SpaceMembershipStatus.IGNORED,
+                                                                                 SpaceMembershipStatus.DISABLED);
 
   private static final String        SPACE_METADATA_OBJECT_TYPE = "space";
 
@@ -673,29 +679,47 @@ public class SpaceStorage {
     return spaceDAO.getSpaceCategoryIds();
   }
 
-  private String[] getSpaceMembers(long spaceId, SpaceMembershipStatus status) {
-    int countSpaceMembers = spaceMemberDAO.countSpaceMembers(spaceId, status);
-    if (countSpaceMembers == 0) {
-      return new String[0];
-    }
-    List<String> membersList = new ArrayList<>();
-    int offset = 0;
-    while (offset < countSpaceMembers) {
-      Collection<String> spaceMembers = spaceMemberDAO.getSpaceMembers(spaceId, status, offset, BATCH_SIZE);
-      for (String username : spaceMembers) {
-        if (StringUtils.isBlank(username)) {
-          continue;
-        }
-        membersList.add(username);
+  /**
+   * @param spaceId the space technical identifier
+   * @return the usernames of the space members whose user is enabled, grouped by
+   *         membership status, each array being distinct and in membership
+   *         creation order. A status without any membership has no entry. The
+   *         order doesn't apply to {@link Space#getMembers()}, which merges two
+   *         of these arrays.
+   */
+  private Map<SpaceMembershipStatus, String[]> getSpaceMembersByStatus(long spaceId) {
+    Map<SpaceMembershipStatus, Set<String>> usernamesByStatus = new EnumMap<>(SpaceMembershipStatus.class);
+    Set<String> usernames = new LinkedHashSet<>();
+    for (Tuple membership : spaceMemberDAO.getSpaceMemberships(spaceId)) {
+      String username = membership.get(0, String.class);
+      SpaceMembershipStatus membershipStatus = membership.get(1, SpaceMembershipStatus.class);
+      if (StringUtils.isNotBlank(username) && !UNLISTED_STATUSES.contains(membershipStatus)) {
+        usernamesByStatus.computeIfAbsent(membershipStatus, status -> new LinkedHashSet<>()).add(username);
+        usernames.add(username);
       }
-      offset += BATCH_SIZE;
     }
-    if (membersList.size() < countSpaceMembers) {
-      LOG.warn("Space members count '{}' is different from retrieved space members from database {}",
-               countSpaceMembers,
-               membersList.size());
+    Set<String> enabledUsernames = getEnabledUsernames(new ArrayList<>(usernames));
+    Map<SpaceMembershipStatus, String[]> members = new EnumMap<>(SpaceMembershipStatus.class);
+    usernamesByStatus.forEach((status, statusUsernames) -> members.put(status,
+                                                                       statusUsernames.stream()
+                                                                                      .filter(enabledUsernames::contains)
+                                                                                      .toArray(String[]::new)));
+    return members;
+  }
+
+  /**
+   * @param usernames usernames to check
+   * @return the usernames of enabled users found among them. The database may
+   *         compare names ignoring case, hence the caller only keeps the names
+   *         found as is in the result.
+   */
+  private Set<String> getEnabledUsernames(List<String> usernames) {
+    Set<String> enabledUsernames = new HashSet<>();
+    for (int from = 0; from < usernames.size(); from += IN_CLAUSE_SIZE) {
+      List<String> slice = usernames.subList(from, Math.min(from + IN_CLAUSE_SIZE, usernames.size()));
+      enabledUsernames.addAll(identityDAO.findEnabledRemoteIds(OrganizationIdentityProvider.NAME, slice));
     }
-    return membersList.toArray(new String[0]);
+    return enabledUsernames;
   }
 
   /**
@@ -710,14 +734,15 @@ public class SpaceStorage {
     Space space = new Space();
     fillSpaceSimpleFromEntity(entity, space);
 
-    space.setPendingUsers(getSpaceMembers(entity.getId(), SpaceMembershipStatus.PENDING));
-    space.setInvitedUsers(getSpaceMembers(entity.getId(), SpaceMembershipStatus.INVITED));
+    Map<SpaceMembershipStatus, String[]> membersByStatus = getSpaceMembersByStatus(entity.getId());
+    space.setPendingUsers(membersByStatus.getOrDefault(SpaceMembershipStatus.PENDING, new String[0]));
+    space.setInvitedUsers(membersByStatus.getOrDefault(SpaceMembershipStatus.INVITED, new String[0]));
 
     //
-    String[] members = getSpaceMembers(entity.getId(), SpaceMembershipStatus.MEMBER);
-    String[] redactors = getSpaceMembers(entity.getId(), SpaceMembershipStatus.REDACTOR);
-    String[] publishers = getSpaceMembers(entity.getId(), SpaceMembershipStatus.PUBLISHER);
-    String[] managers = getSpaceMembers(entity.getId(), SpaceMembershipStatus.MANAGER);
+    String[] members = membersByStatus.getOrDefault(SpaceMembershipStatus.MEMBER, new String[0]);
+    String[] redactors = membersByStatus.getOrDefault(SpaceMembershipStatus.REDACTOR, new String[0]);
+    String[] publishers = membersByStatus.getOrDefault(SpaceMembershipStatus.PUBLISHER, new String[0]);
+    String[] managers = membersByStatus.getOrDefault(SpaceMembershipStatus.MANAGER, new String[0]);
 
     //
     Set<String> membersList = new HashSet<>();
