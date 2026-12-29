@@ -22,7 +22,7 @@ export const CARD_TEXTS = ['label', 'title', 'text', 'linkLabel'];
 // The width of .topbar-menu-card in the columns, in the application's stylesheet
 export const CARD_WIDTH = 230;
 
-const URL_SCHEMES = ['http', 'https', 'mailto', 'tel'];
+const URL_SCHEMES = new Set(['http', 'https', 'mailto', 'tel']);
 
 // An http, https, mailto or tel address, a path of the site or an anchor, as the server accepts them. Browsers drop
 // some of the invisible characters: an address that holds one is refused, its scheme not being the one read here
@@ -35,7 +35,7 @@ export function isCardUrl(url) {
     return !/^\/[/\\]/.test(url);
   }
   const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):./.exec(url)?.[1];
-  return !!scheme && URL_SCHEMES.includes(scheme.toLowerCase());
+  return !!scheme && URL_SCHEMES.has(scheme.toLowerCase());
 }
 
 function normalizeTexts(stored) {
@@ -104,7 +104,7 @@ export function hasSubmenuCard(settings, pageName) {
 
 function luminance(color) {
   const hex = color.length < 7 ? color.slice(1).replace(/./g, '$&$&') : color.slice(1);
-  const [red, green, blue, alpha = 255] = hex.match(/../g).map(value => parseInt(value, 16));
+  const [red, green, blue, alpha = 255] = hex.match(/../g).map(value => Number.parseInt(value, 16));
   // a transparent color shows the white of the submenu through it
   const channels = [red, green, blue].map(value => (value * alpha + 255 * (255 - alpha)) / 255 / 255)
     .map(value => (value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4)));

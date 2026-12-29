@@ -36,6 +36,7 @@
       <input
         id="topBarMenuCardImageFile"
         ref="file"
+        :aria-label="$t('topBar.navigation.settings.card.uploadImage')"
         type="file"
         hidden
         :accept="imageTypes.join()"

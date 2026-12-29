@@ -137,8 +137,7 @@ export function toPreferences(settings) {
   preferences.push({
     name: 'submenuColumns',
     value: Object.keys(submenuColumns).length ? JSON.stringify(submenuColumns) : null,
-  });
-  preferences.push({
+  }, {
     name: 'submenuCards',
     value: Object.keys(submenuCards).length ? JSON.stringify(submenuCards) : null,
   });

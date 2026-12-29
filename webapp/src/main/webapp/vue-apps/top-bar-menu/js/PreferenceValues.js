@@ -29,5 +29,5 @@ export function parseObject(value) {
 }
 
 export function ownValue(object, name) {
-  return Object.prototype.hasOwnProperty.call(object || {}, name) ? object[name] : null;
+  return Object.hasOwn(object || {}, name) ? object[name] : null;
 }
