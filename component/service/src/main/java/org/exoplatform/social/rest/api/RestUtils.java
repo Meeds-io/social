@@ -297,8 +297,9 @@ public class RestUtils {
 
   /**
    * @param size the size asked for an image, as {@code <width>x<height>}
-   * @return the width and the height asked, 0 for a side that isn't given, or
-   *         null when a side is negative or isn't a number
+   * @return the width and the height asked, 0 for a side left empty, or null
+   *         when a side is negative or isn't a number. A value without
+   *         {@code x} isn't read: both sides are 0, which asks for the original
    */
   public static int[] parseImageSize(String size) {
     try {

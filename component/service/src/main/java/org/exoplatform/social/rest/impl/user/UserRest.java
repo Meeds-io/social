@@ -1134,7 +1134,7 @@ public class UserRest implements ResourceContainer, Startable {
                                     @Parameter(description = "The value of lastModified parameter will determine whether the query should be cached by browser or not. If not set, no 'expires HTTP Header will be sent'")
                                     @QueryParam("lastModified")
                                     String lastModified,
-                                    @Parameter(description = "Resized avatar size, as <width>x<height>. Use 0x0 for original size. Each side above 0 is rounded up to 50, 100, 192, 250, 400, 600, 800, 1200 or 1600, 1600 at most. A smaller image is answered as it is.")
+                                    @Parameter(description = "Resized avatar size, as <width>x<height>. The original is answered when a side is 0. Each side is rounded up to 50, 100, 192, 250, 400, 600, 800, 1200 or 1600, 1600 at most. A smaller image is answered as it is.")
                                     @DefaultValue("100x100")
                                     @QueryParam("size")
                                     String size,
