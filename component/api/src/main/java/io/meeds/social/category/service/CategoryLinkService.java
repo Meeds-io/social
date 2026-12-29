@@ -81,6 +81,28 @@ public interface CategoryLinkService {
   List<CategoryObject> getLinkedObjects(long categoryId, List<String> objectTypes, int offset, int limit);
 
   /**
+   * The objects of the given types linked to any category, read in one query. No
+   * entity is loaded and no access right is checked: a caller shows nothing from it
+   * before checking the rights on each object.
+   * <p>
+   * The read isn't paginated: it returns every link of those types on the
+   * platform. The objects come in stored form, without going through
+   * {@link io.meeds.social.category.service.CategoryPluginService#getObject}: a
+   * content may be linked as its activity, so a caller that wants contents also
+   * asks for the activity type and resolves those links.
+   *
+   * @param objectTypes {@link List} of {@link CategoryObject} types to read
+   * @return {@link Map} keyed by category identifier of its linked objects, ordered
+   *         by last modification date descending as
+   *         {@link #getLinkedObjects(long, List, int, int)} orders them. The space
+   *         identifier of the returned objects is not read. A category without any
+   *         object of those types is absent.
+   */
+  default Map<Long, List<CategoryObject>> getLinkedObjectsByCategory(List<String> objectTypes) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
    * @param categoryId {@link Category} identifier
    * @param object {@link CategoryObject} using type/id to designate any object
    *          in the platform (Space, Activity ...)
