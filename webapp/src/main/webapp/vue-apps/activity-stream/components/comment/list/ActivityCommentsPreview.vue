@@ -51,7 +51,6 @@ export default {
     comments: [],
     commentsSize: 0,
     totalCommentsSize: 0,
-    limit: 2,
     loading: true,
   }),
   computed: {
@@ -89,14 +88,15 @@ export default {
   methods: {
     retrieveLastComment() {
       this.loading = true;
-      this.$activityService.getActivityComments(this.activity.id, true, 0, this.limit, this.$activityConstants.FULL_COMMENT_EXPAND)
+      // The preview of the activity, which has only the last replies of each comment
+      this.$activityService.getActivityById(this.activity.id, this.$activityConstants.COMMENTS_PREVIEW_EXPAND)
         .then(data => {
           this.comments = [];
           this.commentsSize = 0;
           this.$nextTick().then(() => {
-            this.comments = data && data.comments || [];
-            this.commentsSize = data && data.size && Number(data.size) || 0;
-            this.totalCommentsSize = data?.totalCommentsSize && Number(data.totalCommentsSize) || 0;
+            this.comments = this.$activityService.computeParentCommentsList(data?.comments) || [];
+            this.commentsSize = data?.commentsCount && Number(data.commentsCount) || 0;
+            this.totalCommentsSize = data?.totalCommentsCount && Number(data.totalCommentsCount) || 0;
             this.$root.$emit('set-activity-comment-size', this.activity.id, this.commentsSize, this.totalCommentsSize);
             this.$root.$emit('activity-comments-retrieved', this.activity, this.comments);
           });
