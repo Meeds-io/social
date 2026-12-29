@@ -278,7 +278,8 @@ export default {
   },
   mounted() {
     this.mounted = true;
-    this.applySectionClasses();
+    // The application is mounted out of the page, which it enters on this event: the bar's section is found from there only
+    this.$root.$once('application-mount', this.applySectionClasses);
     this.applySelectedItemColor();
     this.removeTablistRole();
     if (window.ResizeObserver) {
