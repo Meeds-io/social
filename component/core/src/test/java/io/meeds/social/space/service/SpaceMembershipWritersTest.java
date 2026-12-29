@@ -32,6 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.ArrayUtils;
@@ -183,9 +184,15 @@ public class SpaceMembershipWritersTest extends AbstractCoreTest {
     Identity notFound = createUserAndIdentity("addedNotFoundMember");
     makeTheOrganizationNotFind(notFound);
 
-    spaceService.addMember(read(space), "addedNotFoundMember");
+    Space read = read(space);
+    List<String> warnings = logged(SpaceUtils.class.getName(),
+                                   Level.WARN,
+                                   () -> spaceService.addMember(read, "addedNotFoundMember"));
 
     assertEquals(Set.of(SpaceMembershipStatus.MEMBER), statuses(space, "addedNotFoundMember"));
+    String group = space.getGroupId().toLowerCase();
+    assertTrue(warnings.toString(),
+               warnings.stream().anyMatch(warning -> warning.contains("addednotfoundmember") && warning.contains(group)));
     assertTrue(getService(OrganizationService.class).getMembershipHandler()
                                                     .findMembershipsByUserAndGroup("addedNotFoundMember", space.getGroupId())
                                                     .isEmpty());
@@ -680,6 +687,70 @@ public class SpaceMembershipWritersTest extends AbstractCoreTest {
     } finally {
       spaceService.unregisterSpaceLifeCycleListener(recorder);
     }
+  }
+
+  /**
+   * A role revoked from a user whose only membership of the space's group is
+   * "*" leaves them a member, of the space and of its group.
+   */
+  public void testARoleRevocationFromAnAnyMembershipAloneLeavesAMember() throws Exception {
+    Space space = createSpace();
+    Recorder recorder = new Recorder();
+    spaceService.registerSpaceLifeCycleListener(recorder);
+    try {
+      BiConsumer<Space, String> noOtherRole = (read, username) -> {
+      };
+      BiConsumer<Space, String> revokeManager = (read, username) -> spaceService.setManager(read, username, false);
+      assertOneRevocation(space, recorder, "anyManager", false, noOtherRole, revokeManager, "REVOKED_LEAD");
+      assertOneRevocation(space,
+                          recorder,
+                          "anyRedactor",
+                          false,
+                          spaceService::addRedactor,
+                          spaceService::removeRedactor,
+                          "REMOVE_REDACTOR_USER");
+      assertOneRevocation(space,
+                          recorder,
+                          "anyPublisher",
+                          false,
+                          spaceService::addPublisher,
+                          spaceService::removePublisher,
+                          "REMOVE_PUBLISHER_USER");
+      assertOneRevocation(space, recorder, "anyNotFound", true, noOtherRole, revokeManager, "REVOKED_LEAD");
+    } finally {
+      spaceService.unregisterSpaceLifeCycleListener(recorder);
+    }
+  }
+
+  private void assertOneRevocation(Space space,
+                                   Recorder recorder,
+                                   String username,
+                                   boolean notFound,
+                                   BiConsumer<Space, String> grant,
+                                   BiConsumer<Space, String> revocation,
+                                   String call) throws Exception {
+    Identity identity = createUserAndIdentity(username);
+    spaceService.addMember(read(space), username);
+    spaceService.setManager(read(space), username, true);
+    grant.accept(read(space), username);
+    setGroupMemberships(space, username, List.of("*"));
+    if (notFound) {
+      makeTheOrganizationNotFind(identity);
+    }
+
+    restartTransaction();
+    recorder.calls.clear();
+    revocation.accept(read(space), username);
+
+    assertEquals(username, List.of(call), recorder.calls.stream().map(recorded -> recorded.split(" ")[0]).toList());
+    assertEquals(username, Set.of(SpaceMembershipStatus.MEMBER), statuses(space, username));
+    assertEquals(username,
+                 List.of("member"),
+                 getService(OrganizationService.class).getMembershipHandler()
+                                                      .findMembershipsByUserAndGroup(username, space.getGroupId())
+                                                      .stream()
+                                                      .map(Membership::getMembershipType)
+                                                      .toList());
   }
 
   private void assertOneRemoval(Space space,

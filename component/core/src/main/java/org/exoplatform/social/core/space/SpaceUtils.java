@@ -350,6 +350,11 @@ public class SpaceUtils {
       Group existingGroup = groupHandler.findGroupById(groupId);
       if (user != null) {
         membershipHandler.linkMembership(user, existingGroup, membershipType, true);
+      } else {
+        LOG.warn("No membership '{}' of group {} is linked to user {}, whom the organization doesn't find",
+                 membership,
+                 groupId,
+                 remoteId);
       }
     } catch (Exception e) {
       throw new IllegalStateException("Unable to add user: " + remoteId + " to group: " + groupId + " with membership: " +
@@ -439,22 +444,22 @@ public class SpaceUtils {
         Membership any = memberShipHandler.findMembershipByUserGroupAndType(remoteId,
                                                                             groupId,
                                                                             MembershipTypeHandler.ANY_MEMBERSHIP_TYPE);
+        // a disabled user's role is replaced by "member" too
+        User user = organizationService.getUserHandler().findUserByName(remoteId, UserStatus.ANY);
         if (any != null) {
+          // "member" is linked while "*" still holds: a user without any
+          // membership of the space's group is removed from the space
+          if (!MembershipTypeHandler.ANY_MEMBERSHIP_TYPE.equals(membership)) {
+            linkMemberMembership(organizationService, user, groupId);
+          }
           memberShipHandler.removeMembership(any.getId(), true);
         }
         if (memberShip == null) {
           LOG.debug("User: " + remoteId + " is not a " + membership + " of group: " + groupId);
           return;
         }
-        UserHandler userHandler = organizationService.getUserHandler();
-        User user = userHandler.findUserByName(remoteId);
         memberShipHandler.removeMembership(memberShip.getId(), true);
-
-        if (user != null) {
-          MembershipType mbShipTypeMember = organizationService.getMembershipTypeHandler().findMembershipType(MEMBER);
-          GroupHandler groupHandler = organizationService.getGroupHandler();
-          memberShipHandler.linkMembership(user, groupHandler.findGroupById(groupId), mbShipTypeMember, true);
-        }
+        linkMemberMembership(organizationService, user, groupId);
       }
       clearIdentityCaching(OrganizationIdentityProvider.NAME, remoteId);
       if (groupId.startsWith(SpaceUtils.SPACE_GROUP)) {
@@ -466,6 +471,16 @@ public class SpaceUtils {
       }
     } catch (Exception e) {
       LOG.warn("Failed to remove user: " + remoteId + " to group: " + groupId + " with membership: " + membership, e);
+    }
+  }
+
+  private static void linkMemberMembership(OrganizationService organizationService,
+                                           User user,
+                                           String groupId) throws Exception {
+    if (user != null) {
+      MembershipType memberType = organizationService.getMembershipTypeHandler().findMembershipType(MEMBER);
+      Group group = organizationService.getGroupHandler().findGroupById(groupId);
+      organizationService.getMembershipHandler().linkMembership(user, group, memberType, true);
     }
   }
 

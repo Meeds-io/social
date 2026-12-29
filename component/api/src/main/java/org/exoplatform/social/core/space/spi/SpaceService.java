@@ -303,6 +303,9 @@ public interface SpaceService {
   /**
    * Updates information of a space and invites all users from
    * identitiesToInvite to join this space.
+   * <p>
+   * The space's lists of users are not written, as said on
+   * {@link #updateSpace(Space)}.
    *
    * @param existingSpace The existing space to be updated.
    * @param identitiesToInvite The list of identities who are invited to join
@@ -315,6 +318,20 @@ public interface SpaceService {
 
   /**
    * Updates information of a space.
+   * <p>
+   * The member, manager, redactor, publisher, invited and pending lists of the
+   * given space are not written. Add a user with {@link #addMember(Space, String)},
+   * {@link #addInvitedUser(Space, String)} or
+   * {@link #addPendingUser(Space, String)}, give a member a role with
+   * {@link #setManager(Space, String, boolean)},
+   * {@link #addRedactor(Space, String)} or
+   * {@link #addPublisher(Space, String)}, and remove with
+   * {@link #removeMember(Space, String)},
+   * {@link #removeInvitedUser(Space, String)},
+   * {@link #removePendingUser(Space, String)},
+   * {@link #setManager(Space, String, boolean)},
+   * {@link #removeRedactor(Space, String)} or
+   * {@link #removePublisher(Space, String)}.
    *
    * @param existingSpace The existing space to be updated.
    * @return The updated space.
@@ -483,6 +500,9 @@ public interface SpaceService {
 
   /**
    * Assigns the "redactor" role to a user in a space.
+   * <p>
+   * The role is given to a member of the space only: for any other user this
+   * does nothing, so add the user first with {@link #addMember(Space, String)}.
    *
    * @param space The space that its user is assigned to redactor.
    * @param username The remote user Id.
@@ -519,6 +539,9 @@ public interface SpaceService {
 
   /**
    * Assigns the "publisher" role to a user in a space.
+   * <p>
+   * The role is given to a member of the space only: for any other user this
+   * does nothing, so add the user first with {@link #addMember(Space, String)}.
    *
    * @param space The space that its user is assigned to publisher.
    * @param username The remote user Id.
@@ -705,6 +728,9 @@ public interface SpaceService {
 
   /**
    * Assigns the "manager" role to a user in a space.
+   * <p>
+   * The role is given to a member of the space only: for any other user this
+   * does nothing, so add the user first with {@link #addMember(Space, String)}.
    *
    * @param space The space that its user is assigned to manager.
    * @param username The remote user Id.

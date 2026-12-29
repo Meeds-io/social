@@ -531,8 +531,7 @@ public class SubspacesServiceTest extends AbstractCoreTest {
 
   public void testAnInvitedUserJoinsASubspace() throws Exception {
     Space subspace = saveSubspace("India subspace", Space.PRIVATE, Space.VALIDATION);
-    subspace.setInvitedUsers(new String[] { OUTSIDER });
-    spaceStorage.saveSpace(subspace, false);
+    spaceService.addInvitedUser(subspace, OUTSIDER);
     restartTransaction();
     subspace = reload(subspace);
 
