@@ -37,8 +37,6 @@ public class UserPermissionService {
 
   public static final String    ANY_MEMBERSHIP_TYPE    = "*";
 
-  public static final String    INDEX_CONNECTOR_NAME   = "user_permission";
-
   /**
    * Prefix marking a token as inherited (via nested-group resolution), mirroring
    * the JPA {@code isInherited} column.

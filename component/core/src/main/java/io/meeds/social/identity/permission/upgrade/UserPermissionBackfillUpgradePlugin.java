@@ -187,7 +187,6 @@ public class UserPermissionBackfillUpgradePlugin extends UpgradeProductPlugin {
                                                                                       membership.getGroupId(),
                                                                                       membership.getMembershipType()));
       userPermissionService.recomputeInheritedMemberships(identityId, userName, allMemberships);
-      indexingService.reindex(UserPermissionService.INDEX_CONNECTOR_NAME, userName);
       indexingService.reindex(ProfileIndexingServiceConnector.TYPE, identity.getId());
       return true;
     } catch (Exception e) {

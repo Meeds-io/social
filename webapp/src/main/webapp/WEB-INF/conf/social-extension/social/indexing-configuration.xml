@@ -166,20 +166,6 @@
       </init-params>
     </component-plugin>
     <component-plugin>
-      <name>UserPermissionIndexingConnector</name>
-      <set-method>addConnector</set-method>
-      <type>io.meeds.social.identity.permission.search.UserPermissionIndexingConnector</type>
-      <description>User Permission ElasticSearch Indexing Connector</description>
-      <init-params>
-        <properties-param>
-          <name>constructor.params</name>
-          <property name="index_alias" value="user_permission_alias" />
-          <property name="index_current" value="${meeds.social.index.userPermission.current:user_permission_v1}" />
-          <property name="reindexOnUpgrade" value="${meeds.social.index.userPermission.reindexOnUpgrade:true}" />
-        </properties-param>
-      </init-params>
-    </component-plugin>
-    <component-plugin>
       <name>PageContentIndexingConnector</name>
       <set-method>addConnector</set-method>
       <type>io.meeds.social.cms.storage.elasticsearch.PageContentIndexingConnector</type>

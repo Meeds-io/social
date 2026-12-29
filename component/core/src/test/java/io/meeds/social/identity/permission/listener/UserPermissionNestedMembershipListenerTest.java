@@ -24,6 +24,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -111,8 +112,8 @@ public class UserPermissionNestedMembershipListenerTest {
                                  newNestedMembership()));
 
     verify(userPermissionService, times(1)).recomputeInheritedMemberships(101L, "alice", List.of());
-    verify(indexingService, times(1)).reindex(UserPermissionService.INDEX_CONNECTOR_NAME, "alice");
     verify(indexingService, times(1)).reindex(ProfileIndexingServiceConnector.TYPE, "101");
+    verifyNoMoreInteractions(indexingService);
     verify(identityStorage, times(1)).updateIdentityMembership(null);
   }
 

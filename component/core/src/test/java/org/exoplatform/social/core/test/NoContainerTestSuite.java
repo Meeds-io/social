@@ -118,7 +118,6 @@ import io.meeds.social.translation.storage.cache.CachedTranslationStorageTest;
 import io.meeds.social.identity.permission.listener.UserPermissionGroupListenerTest;
 import io.meeds.social.identity.permission.listener.UserPermissionMembershipListenerTest;
 import io.meeds.social.identity.permission.listener.UserPermissionNestedMembershipListenerTest;
-import io.meeds.social.identity.permission.search.UserPermissionIndexingConnectorTest;
 import io.meeds.social.identity.permission.service.UserPermissionServiceTest;
 import io.meeds.social.identity.permission.storage.UserPermissionStorageTest;
 import io.meeds.social.identity.permission.upgrade.UserPermissionBackfillUpgradePluginTest;
@@ -230,7 +229,6 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     UserPermissionNestedMembershipListenerTest.class,
     UserPermissionMembershipListenerTest.class,
     UserPermissionStorageTest.class,
-    UserPermissionIndexingConnectorTest.class,
     OrganizationalUnitStorageTest.class,
     OrganizationalUnitServiceTest.class,
     OrganizationalUnitGroupListenerTest.class,
