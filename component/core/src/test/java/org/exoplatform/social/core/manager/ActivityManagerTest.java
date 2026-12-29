@@ -18,6 +18,7 @@
  */
 package org.exoplatform.social.core.manager;
 
+import static org.exoplatform.social.core.jpa.test.AbstractCoreTest.waitForNextMillisecond;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -1481,6 +1482,7 @@ public class ActivityManagerTest extends AbstractCoreTest {
       ;
       comment.setTitle("comment blah blah");
       comment.setUserId(rootIdentity.getId());
+      waitForNextMillisecond();
       activityManager.saveComment(activity, comment);
       assertNotNull("comment.getId() must not be null", comment.getId());
 
@@ -2798,6 +2800,7 @@ public class ActivityManagerTest extends AbstractCoreTest {
         johnComment.setUserId(johnIdentity.getId());
         johnComment.setTitle("john comment" + i + j);
         johnComment.setParentCommentId(maryComment.getId());
+        waitForNextMillisecond();
         activityManager.saveComment(demoActivity, johnComment);
       }
     }
@@ -2849,6 +2852,7 @@ public class ActivityManagerTest extends AbstractCoreTest {
         johnComment.setUserId(johnIdentity.getId());
         johnComment.setTitle("john comment" + i + j);
         johnComment.setParentCommentId(maryComment.getId());
+        waitForNextMillisecond();
         activityManager.saveComment(demoActivity, johnComment);
       }
     }
@@ -3095,6 +3099,25 @@ public class ActivityManagerTest extends AbstractCoreTest {
     relationshipManager.confirm(demoIdentity, maryIdentity);
     restartTransaction();
 
+    // The feed pages one row per activity and date, and load(5, 15) counts 10 only when demo's relationship activity holds two:
+    // confirm() saves it and raises it by a comment in the same burst, so comment on it again once the clock has moved
+    ExoSocialActivity relationshipActivity =
+        activityManager.getActivitiesWithListAccess(demoIdentity)
+                       .loadAsList(0, 10)
+                       .stream()
+                       .filter(a -> RelationshipPublisher.USER_ACTIVITIES_FOR_RELATIONSHIP.equals(a.getType()))
+                       .findFirst()
+                       .orElseThrow();
+    assertEquals("confirm() should comment the relationship activity",
+                 1,
+                 activityManager.getCommentsWithListAccess(relationshipActivity).getSize());
+    ExoSocialActivity raisingComment = new ExoSocialActivityImpl();
+    raisingComment.setTitle("demo comment");
+    raisingComment.setUserId(demoIdentity.getId());
+    waitForNextMillisecond();
+    activityManager.saveComment(relationshipActivity, raisingComment);
+    restartTransaction();
+
     // add 1 activity to make sure cache is updated
     populateActivityMass(demoIdentity, 1);
 
@@ -3291,6 +3314,7 @@ public class ActivityManagerTest extends AbstractCoreTest {
       ExoSocialActivity comment = new ExoSocialActivityImpl();
       comment.setTitle("comment " + i);
       comment.setUserId(rootIdentity.getId());
+      waitForNextMillisecond();
       activityManager.saveComment(activity, comment);
       assertNotNull("comment.getId() must not be null", comment.getId());
 
