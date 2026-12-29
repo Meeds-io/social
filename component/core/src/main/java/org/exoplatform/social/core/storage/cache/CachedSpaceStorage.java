@@ -271,9 +271,6 @@ public class CachedSpaceStorage extends SpaceStorage {
     clearSpaceCache();
     cleanRef(space);
 
-    //
-    getCachedActivityStorage().clearCache();
-
   }
 
   @Override

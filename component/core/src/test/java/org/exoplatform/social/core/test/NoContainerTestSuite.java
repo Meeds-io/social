@@ -46,6 +46,7 @@ import org.exoplatform.social.core.profile.UserProfileComparatorTest;
 import org.exoplatform.social.core.relationship.RelationshipTest;
 import org.exoplatform.social.core.service.GettingStartedServiceTest;
 import org.exoplatform.social.core.storage.StorageUtilsTest;
+import org.exoplatform.social.core.storage.cache.CachedActivityStorageClusterTest;
 import org.exoplatform.social.core.storage.cache.CachedActivityStorageTest;
 
 import io.meeds.social.authorization.AuthorizationManagerTest;
@@ -80,6 +81,7 @@ import org.exoplatform.social.core.storage.cache.selector.CacheSelectorTest;
     RelationshipTest.class,
     StorageUtilsTest.class,
     CachedActivityStorageTest.class,
+    CachedActivityStorageClusterTest.class,
     ActivityIteratorTest.class,
     IdentityResultTest.class,
     GettingStartedServiceTest.class,
