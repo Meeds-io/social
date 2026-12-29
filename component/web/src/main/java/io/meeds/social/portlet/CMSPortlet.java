@@ -338,8 +338,8 @@ public class CMSPortlet extends GenericDispatchedViewPortlet {
       }
       preSettingInit(preferences, name);
       String pageReference = getCurrentPageReference();
-      if (StringUtils.contains(pageReference, "_draft_")) {
-        pageReference = pageReference.split("_draft_")[0];
+      if (StringUtils.contains(pageReference, DRAFT_SITE_MARKER)) {
+        pageReference = pageReference.split(DRAFT_SITE_MARKER)[0];
       }
       saveSettingName(name, pageReference, getCurrentSpaceId());
       postSettingInit(preferences, name);
