@@ -77,6 +77,9 @@
             .append("submenuCards:decodeURIComponent('")
             .append(URLEncoder.encode(submenuCards.toString(), "UTF-8").replace("+", "%20"))
             .append("')");
+  }
+  // the drawer lists every stored image, that of a page without a card included: publishing puts them all online
+  if (isDraft || !submenuCards.isEmpty()) {
     String menuName = preferences.getValue("menuName", null);
     PortalConfig cardsSite = menuName == null || !menuName.matches("^[A-Za-z0-9_-]{1,64}$") ? null : ExoContainerContext.getService(LayoutService.class).getPortalConfig(siteKey);
     if (cardsSite != null) {
@@ -88,12 +91,13 @@
                                                                                                     TopBarMenuCardAttachmentPlugin.OBJECT_TYPE,
                                                                                                     cardsPrefix)) {
         String pageName = image.getObjectId().substring(cardsPrefix.length());
-        if (submenuCards.has(pageName)) {
+        if (isDraft || submenuCards.has(pageName)) {
           cardImages.put(pageName, "/portal/rest/v1/social/attachments/" + TopBarMenuCardAttachmentPlugin.OBJECT_TYPE + "/"
               + URLEncoder.encode(image.getObjectId(), "UTF-8").replace("+", "%20") + "/" + image.getMetadata().getName());
         }
       }
-      settings.append(",cardImages:decodeURIComponent('")
+      settings.append(settings.length() == 0 ? "" : ",")
+              .append("cardImages:decodeURIComponent('")
               .append(URLEncoder.encode(cardImages.toString(), "UTF-8").replace("+", "%20"))
               .append("')");
     }

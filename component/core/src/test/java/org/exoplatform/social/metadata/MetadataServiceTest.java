@@ -34,6 +34,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.junit.Test;
 import org.picocontainer.Startable;
 
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
+
+import org.exoplatform.commons.persistence.impl.EntityManagerService;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.container.xml.ObjectParameter;
@@ -817,7 +821,19 @@ public class MetadataServiceTest extends AbstractCoreTest {
                                        creatorId);
     restartTransaction();
 
-    List<MetadataItem> items = metadataService.getMetadataItemsByMetadataTypeAndObjectIdPrefix(type, "prefixType", "5:menu:");
+    Statistics statistics = getContainer().getComponentInstanceOfType(EntityManagerService.class)
+                                          .getEntityManagerFactory()
+                                          .unwrap(SessionFactory.class)
+                                          .getStatistics();
+    statistics.setStatisticsEnabled(true);
+    List<MetadataItem> items;
+    try {
+      statistics.clear();
+      items = metadataService.getMetadataItemsByMetadataTypeAndObjectIdPrefix(type, "prefixType", "5:menu:");
+      assertEquals(1, statistics.getPrepareStatementCount());
+    } finally {
+      statistics.setStatisticsEnabled(false);
+    }
     assertEquals(List.of(created.get(0).getId(), created.get(1).getId()), items.stream().map(MetadataItem::getId).toList());
     assertEquals(Map.of("one", "1", "two", "2"), items.get(0).getProperties());
     assertEquals("prefix5:menu:b", items.get(0).getMetadata().getName());

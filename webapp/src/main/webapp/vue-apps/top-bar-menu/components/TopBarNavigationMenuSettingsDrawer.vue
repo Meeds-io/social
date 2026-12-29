@@ -136,6 +136,7 @@ export default {
   data: () => ({
     drawer: false,
     saving: false,
+    runningSave: null,
     settings: {},
     // the images chosen since the last save, by the name of the card's page: a file, null to remove the image
     cardFiles: {},
@@ -209,7 +210,9 @@ export default {
         }
       });
     },
-    open() {
+    // Once the running save is over, when the drawer was closed during it: it would show the options that save replaces
+    async open() {
+      await this.runningSave;
       this.reset();
       this.$refs.drawer.open();
     },
@@ -218,7 +221,6 @@ export default {
       this.cardFiles = {};
       const section = this.$root.$el?.closest?.('.layout-banner-top-section');
       this.currentOnScroll = document.body.classList.contains('topbar-sticky') || section?.classList?.contains?.('layout-sticky-section') ? 'STAYS_AT_TOP' : 'SCROLLS_AWAY';
-      this.saving = false;
     },
     applySubmenus({submenuColumns, submenuCards, cardImages, cardFiles}) {
       this.settings = {...this.settings, submenuColumns, submenuCards, cardImages};
@@ -246,7 +248,10 @@ export default {
         return null;
       }
     },
-    async save() {
+    save() {
+      this.runningSave = this.store();
+    },
+    async store() {
       this.saving = true;
       // read before the images are uploaded: closing the drawer meanwhile puts the stored settings back in it
       const preferences = toPreferences(this.settings);
@@ -279,7 +284,9 @@ export default {
         const stored = {cardImages};
         preferences.forEach(preference => stored[preference.name] = preference.value);
         this.$root.settings = normalizeSettings(stored);
-        this.close();
+        if (this.drawer) {
+          this.close();
+        }
       } catch (e) {
         // the server names its refusal with a message code, shown through its label
         const code = e?.message === 'layout busy, retry' ? 'busy' : e?.message;

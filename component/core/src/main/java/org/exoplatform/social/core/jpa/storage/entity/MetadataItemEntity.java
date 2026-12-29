@@ -105,6 +105,7 @@ import jakarta.persistence.Table;
     name = "SocMetadataItemEntity.getMetadataItemsByMetadataTypeAndObjectIdPrefix",
     query = "SELECT DISTINCT mi FROM SocMetadataItemEntity mi"
         + " JOIN FETCH mi.metadata m"
+        + " LEFT JOIN FETCH m.properties"
         + " LEFT JOIN FETCH mi.properties"
         + " WHERE m.type = :metadataType AND"
         + " mi.objectType = :objectType AND"
