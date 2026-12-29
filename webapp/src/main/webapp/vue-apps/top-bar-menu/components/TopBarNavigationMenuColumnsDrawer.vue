@@ -78,6 +78,20 @@
             </v-radio>
           </v-radio-group>
         </div>
+        <top-bar-navigation-menu-card-form
+          :page-name="pageName"
+          :card="card"
+          :image="cardImage"
+          class="mt-4"
+          @update-card="setCardField"
+          @update-image="setCardImage"
+          @uploading="uploads += $event ? 1 : -1" />
+        <div
+          v-if="invalidPage"
+          class="text-body error--text mt-4"
+          role="alert">
+          {{ $t('topBar.navigation.settings.card.invalidUrlOf', [invalidPage.label]) }}
+        </div>
       </div>
       <div v-else-if="!loading" class="pa-4 text-body text-start">
         {{ $t(`topBar.navigation.settings.columns.${emptyReason}`) }}
@@ -93,7 +107,7 @@
         </v-btn>
         <v-btn
           id="topBarMenuColumnsApply"
-          :disabled="loading || !pages.length"
+          :disabled="loading || !pages.length || uploads > 0 || !!invalidPage"
           color="primary"
           elevation="0"
           @click="apply">
@@ -104,6 +118,8 @@
   </exo-drawer>
 </template>
 <script>
+import { ownValue } from '../js/PreferenceValues.js';
+import { isCardUrl } from '../js/TopBarMenuCards.js';
 import { getGroupColumns, getOpenableChildren, setGroupColumns } from '../js/TopBarMenuSettings.js';
 
 export default {
@@ -115,6 +131,11 @@ export default {
     pages: [],
     pageName: null,
     submenuColumns: {},
+    submenuCards: {},
+    cardImages: {},
+    // the images chosen since the last save, by page name: an upload id, empty to remove the image
+    cardUploads: {},
+    uploads: 0,
   }),
   computed: {
     emptyReason() {
@@ -123,6 +144,19 @@ export default {
       }
       // the site is not known: the draft was started before drafts named theirs, or the user may not edit it
       return this.$root.editedSite?.name ? 'noSubmenu' : 'unknownSite';
+    },
+    card() {
+      return ownValue(this.submenuCards, this.pageName) || {};
+    },
+    cardImage() {
+      return ownValue(this.cardImages, this.pageName);
+    },
+    // a page whose card has an address that would not be accepted, which may not be the page shown
+    invalidPage() {
+      return this.pages.find(({name}) => {
+        const url = ownValue(this.submenuCards, name)?.url;
+        return url && !isCardUrl(url);
+      });
     },
     groups() {
       const page = this.pages.find(({name}) => name === this.pageName);
@@ -137,9 +171,12 @@ export default {
     },
   },
   methods: {
-    open(submenuColumns) {
+    open(settings, cardUploads) {
       this.reset();
-      this.submenuColumns = submenuColumns || {};
+      this.submenuColumns = settings.submenuColumns || {};
+      this.submenuCards = settings.submenuCards || {};
+      this.cardImages = settings.cardImages || {};
+      this.cardUploads = cardUploads || {};
       this.$refs.drawer.open();
       void this.loadPages();
     },
@@ -147,6 +184,7 @@ export default {
       this.pages = [];
       this.pageName = null;
       this.failed = false;
+      this.uploads = 0;
     },
     close() {
       this.$refs.drawer.close();
@@ -179,8 +217,20 @@ export default {
           .forEach((input, index) => input.checked = index + 1 === columns);
       });
     },
+    setCardField({pageName, name, value}) {
+      this.submenuCards = {...this.submenuCards, [pageName]: {...ownValue(this.submenuCards, pageName), [name]: value}};
+    },
+    setCardImage({pageName, uploadId, image}) {
+      this.cardUploads = {...this.cardUploads, [pageName]: uploadId};
+      this.cardImages = {...this.cardImages, [pageName]: image};
+    },
     apply() {
-      this.$emit('apply', this.submenuColumns);
+      this.$emit('apply', {
+        submenuColumns: this.submenuColumns,
+        submenuCards: this.submenuCards,
+        cardImages: this.cardImages,
+        cardUploads: this.cardUploads,
+      });
       this.close();
     },
   },

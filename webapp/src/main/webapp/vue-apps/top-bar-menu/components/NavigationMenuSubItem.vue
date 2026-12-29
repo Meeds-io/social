@@ -475,7 +475,7 @@ export default {
         // the menu's margin to its entry and the one Vuetify keeps to the window's edge
         const right = window.innerWidth - rect.right - 18;
         const left = rect.left - 18;
-        this.openLeft = getColumnsWidth(this.navigation, this.$root.settings.submenuColumns) > right && left > right;
+        this.openLeft = getColumnsWidth(this.navigation, this.$root.settings) > right && left > right;
         this.columnsMaxWidth = Math.max(this.openLeft ? left : right, 0);
       } else {
         this.openLeft = !this.$vuetify.rtl && rect.right + rect.width > window.innerWidth;

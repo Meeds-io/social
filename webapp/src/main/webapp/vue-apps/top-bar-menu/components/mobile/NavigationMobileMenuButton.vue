@@ -106,6 +106,11 @@
                 :base-site-uri="baseSiteUriOf(index)"
                 :selected-path="selectedPath" />
             </ul>
+            <navigation-menu-card
+              v-if="expanded === navigation.id"
+              :navigation="navigation"
+              class="mx-4 mt-2 mb-3"
+              full-width />
           </li>
         </ul>
       </nav>

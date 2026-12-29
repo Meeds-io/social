@@ -61,7 +61,7 @@
             :title="$t('topBar.navigation.settings.columns.edit')"
             :aria-label="$t('topBar.navigation.settings.columns.edit')"
             icon
-            @click="$refs.columnsDrawer.open(settings.submenuColumns)">
+            @click="$refs.columnsDrawer.open(settings, cardUploads)">
             <v-icon size="18" class="icon-default-color">fa-edit</v-icon>
           </v-btn>
         </top-bar-navigation-menu-settings-choice>
@@ -107,7 +107,7 @@
     <template #footer>
       <top-bar-navigation-menu-columns-drawer
         ref="columnsDrawer"
-        @apply="settings.submenuColumns = $event" />
+        @apply="applySubmenus" />
       <div class="d-flex align-center">
         <v-btn
           id="topBarMenuSettingsCancel"
@@ -129,13 +129,16 @@
   </exo-drawer>
 </template>
 <script>
-import { COLOR_PATTERN, normalizeSettings, toPreferences } from '../js/TopBarMenuSettings.js';
+import { COLOR_PATTERN } from '../js/PreferenceValues.js';
+import { normalizeSettings, toPreferences } from '../js/TopBarMenuSettings.js';
 
 export default {
   data: () => ({
     drawer: false,
     saving: false,
     settings: {},
+    // the images chosen since the last save, by the name of the card's page: an upload id, empty to remove the image
+    cardUploads: {},
     // The choice in force when no option is stored, which the drawer shows: the bar stays at the top when the site
     // branding makes it sticky or its top banner section has its own sticky option
     currentOnScroll: 'SCROLLS_AWAY',
@@ -212,9 +215,14 @@ export default {
     },
     reset() {
       this.settings = {...this.$root.settings};
+      this.cardUploads = {};
       const section = this.$root.$el?.closest?.('.layout-banner-top-section');
       this.currentOnScroll = document.body.classList.contains('topbar-sticky') || section?.classList?.contains?.('layout-sticky-section') ? 'STAYS_AT_TOP' : 'SCROLLS_AWAY';
       this.saving = false;
+    },
+    applySubmenus({submenuColumns, submenuCards, cardImages, cardUploads}) {
+      this.settings = {...this.settings, submenuColumns, submenuCards, cardImages};
+      this.cardUploads = cardUploads;
     },
     close() {
       this.$refs.drawer.close();
@@ -235,12 +243,13 @@ export default {
           },
           body: JSON.stringify({
             preferences: toPreferences(this.settings),
+            images: this.cardUploads,
           }),
         });
         if (!response.ok) {
           throw new Error(await this.readErrorCode(response));
         }
-        const stored = {};
+        const stored = {cardImages: this.settings.cardImages};
         toPreferences(this.settings).forEach(preference => stored[preference.name] = preference.value);
         this.$root.settings = normalizeSettings(stored);
         this.close();

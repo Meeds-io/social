@@ -14,6 +14,9 @@
   Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 */
 
+import { COLOR_PATTERN, ownValue, parseObject } from './PreferenceValues.js';
+import { CARD_WIDTH, hasSubmenuCard, normalizeCardImages, normalizeSubmenuCards } from './TopBarMenuCards.js';
+
 
 // The display options of the menu, as stored in its window's preferences: a value outside an option's list is ignored
 // and the option takes its default. An empty object means no option was ever set: the menu displays as it did before
@@ -29,14 +32,15 @@ const OPTIONS = {
 
 const SWITCHES = ['showIconsInTopBar', 'showIconsInSubmenus', 'showDescriptionsInSubmenus'];
 
-export const COLOR_PATTERN = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-
 export const DEFAULT_SETTINGS = Object.freeze({
   selectedItemStyle: 'LINE',
   selectedItemColor: null,
   submenus: 'LIST',
   // by the name of a page of the top bar, then of a group of its submenu: only the groups shown on 2 columns
   submenuColumns: Object.freeze({}),
+  // by the name of a page of the top bar: the card at the end of its submenu, and the address of the card's image
+  submenuCards: Object.freeze({}),
+  cardImages: Object.freeze({}),
   openSubmenusOn: 'HOVER',
   showIconsInTopBar: false,
   showIconsInSubmenus: false,
@@ -46,22 +50,6 @@ export const DEFAULT_SETTINGS = Object.freeze({
   atTop: 'SOLID',
   mobile: 'SCROLLING_TABS',
 });
-
-function parseObject(value) {
-  let parsed = value;
-  if (typeof value === 'string') {
-    try {
-      parsed = JSON.parse(value);
-    } catch (e) {
-      return {};
-    }
-  }
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-}
-
-function ownValue(object, name) {
-  return Object.prototype.hasOwnProperty.call(object || {}, name) ? object[name] : null;
-}
 
 export function normalizeSubmenuColumns(stored) {
   const pages = parseObject(stored);
@@ -104,10 +92,11 @@ export function getColumnGroups(navigation, submenuColumns) {
 
 // The width these columns take when nothing limits it, known before they are displayed: the sizes of
 // .topbar-menu-columns in the application's stylesheet
-export function getColumnsWidth(navigation, submenuColumns) {
-  const groups = getColumnGroups(navigation, submenuColumns);
+export function getColumnsWidth(navigation, settings) {
+  const groups = getColumnGroups(navigation, settings?.submenuColumns);
   const columns = groups.reduce((count, group) => count + group.columns, 0);
-  return columns * 220 + Math.max(0, groups.length - 1) * 24 + 32;
+  const card = hasSubmenuCard(settings, navigation.name) ? CARD_WIDTH + 24 : 0;
+  return columns * 220 + Math.max(0, groups.length - 1) * 24 + card + 32;
 }
 
 export function normalizeSettings(stored) {
@@ -132,12 +121,15 @@ export function normalizeSettings(stored) {
     settings.configured = true;
   }
   settings.submenuColumns = normalizeSubmenuColumns(stored.submenuColumns);
+  settings.submenuCards = normalizeSubmenuCards(stored.submenuCards);
+  settings.cardImages = normalizeCardImages(stored.cardImages);
   return settings;
 }
 
 // The preferences a save sends: every option, a null removing the stored value
 export function toPreferences(settings) {
   const submenuColumns = normalizeSubmenuColumns(settings.submenuColumns);
+  const submenuCards = normalizeSubmenuCards(settings.submenuCards);
   const preferences = [...Object.keys(OPTIONS), ...SWITCHES, 'selectedItemColor'].map(name => ({
     name,
     value: settings[name] === null || typeof settings[name] === 'undefined' ? null : String(settings[name]),
@@ -145,6 +137,10 @@ export function toPreferences(settings) {
   preferences.push({
     name: 'submenuColumns',
     value: Object.keys(submenuColumns).length ? JSON.stringify(submenuColumns) : null,
+  });
+  preferences.push({
+    name: 'submenuCards',
+    value: Object.keys(submenuCards).length ? JSON.stringify(submenuCards) : null,
   });
   return preferences;
 }

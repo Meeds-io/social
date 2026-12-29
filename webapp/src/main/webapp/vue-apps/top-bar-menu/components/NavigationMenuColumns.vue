@@ -60,6 +60,7 @@
         class="transparent"
         v-on="entryListeners" />
     </div>
+    <navigation-menu-card :navigation="navigation" />
   </div>
 </template>
 <script>

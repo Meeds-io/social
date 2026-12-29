@@ -79,6 +79,12 @@
             </v-list-item>
           </template>
         </v-list-item-group>
+        <navigation-menu-card
+          v-if="cardPage"
+          :navigation="cardPage"
+          class="mx-4 mt-2 mb-4"
+          full-width
+          @choose="keepOrCloseOnChoice" />
       </v-list>
     </v-sheet>
   </v-bottom-sheet>
@@ -88,6 +94,11 @@
 export default {
   props: {
     navigation: {
+      type: Object,
+      default: null
+    },
+    // the entry of the bar that opens the sheet
+    page: {
       type: Object,
       default: null
     },
@@ -111,8 +122,16 @@ export default {
   data: () => ({
     navigationObject: null,
     showChildren: false,
+    // the entries gone through from the first list of the sheet to the one it shows
+    openedEntries: [],
   }),
   computed: {
+    // the page of the top bar whose own pages are listed, its card ending them: the entry of the bar, or a page
+    // listed by its More entry, which is no page and has the id 0 in the mobile bar
+    cardPage() {
+      const topBarEntries = this.page?.id === 0 ? this.openedEntries : [this.page, ...this.openedEntries];
+      return topBarEntries.length === 1 && topBarEntries[0] || null;
+    },
   },
   watch: {
     // immediate: the sheet's content is created at its first opening, already shown
@@ -121,6 +140,7 @@ export default {
       handler(value) {
         this.showChildren = value;
         if (value) {
+          this.openedEntries = [];
           this.navigationObject = Object.assign({}, this.navigation);
           // however the sheet is opened, its first entry takes the focus
           this.focusEntry(0);
@@ -140,12 +160,14 @@ export default {
     },
     next(navigation) {
       const previous = this.navigationObject;
+      this.openedEntries = [...this.openedEntries, navigation];
       this.navigationObject = navigation.children ;
       this.navigationObject.previous = previous;
       this.focusEntry(0);
     },
     prev() {
       this.navigationObject = this.navigationObject.previous;
+      this.openedEntries = this.openedEntries.slice(0, -1);
       this.focusEntry(0);
     },
     entries() {
