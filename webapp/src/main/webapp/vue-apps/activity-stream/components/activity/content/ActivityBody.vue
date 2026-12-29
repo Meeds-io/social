@@ -23,6 +23,8 @@
 </template>
 
 <script>
+import {followText, unfollowText} from '../../../js/TextMeasure.js';
+
 export default {
   props: {
     activity: {
@@ -50,7 +52,7 @@ export default {
     body: null,
     fullContent: false,
     displayReadMoreButton: false,
-    resizeObserver: null
+    followedElement: null
   }),
   computed: {
     bodyElement() {
@@ -96,16 +98,17 @@ export default {
   },
   created() {
     this.retrieveActivityProperties();
-    window.addEventListener('resize', this.displayReadMore);
   },
   mounted() {
     this.$tagService.initTags(this.$t('Tag.tooltip.startSearch'));
-    this.displayReadMore();
-    this.initResizeObserver();
+    this.followContent();
+  },
+  updated() {
+    // a render may give the text another element, or its first one
+    this.followContent();
   },
   beforeDestroy() {
-    window.removeEventListener('resize', this.displayReadMore);
-    this.resizeObserver?.disconnect();
+    unfollowText(this.followedElement);
   },
   methods: {
     retrieveActivityProperties() {
@@ -125,18 +128,8 @@ export default {
     getEditorContentElement() {
       return this.$el.querySelector('.rich-editor-content');
     },
-    initResizeObserver() {
-      if (this.resizeObserver) {
-        return;
-      }
-      const elem = this.getEditorContentElement();
-      if (!elem) {
-        return;
-      }
-      this.resizeObserver = new ResizeObserver(() => {
-        this.displayReadMore();
-      });
-      this.resizeObserver.observe(elem);
+    followContent() {
+      this.followedElement = followText(this.getEditorContentElement(), this.displayReadMore, this.followedElement);
     },
   },
 };
