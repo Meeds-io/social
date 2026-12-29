@@ -59,6 +59,7 @@ import StickyPositionElement from './components/StickyPositionElement.vue';
 import FloatingArrowButton from './components/FloatingArrowButton.vue';
 import SelectPeriod from './components/SelectPeriod.vue';
 import ColorPicker from './components/ColorPicker.vue';
+import SectionAnchorSuggestions from './components/SectionAnchorSuggestions.vue';
 import HideApplicationButton from './components/HideApplicationButton.vue';
 
 const components = {
@@ -114,6 +115,7 @@ const components = {
   'floating-arrow-button': FloatingArrowButton,
   'select-period': SelectPeriod,
   'color-picker': ColorPicker,
+  'section-anchor-suggestions': SectionAnchorSuggestions,
   'hide-application-button': HideApplicationButton,
 };
 

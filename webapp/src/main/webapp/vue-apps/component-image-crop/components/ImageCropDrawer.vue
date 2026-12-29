@@ -207,6 +207,9 @@
               type="text"
               outlined
               dense />
+            <section-anchor-suggestions
+              :value="linkUrl"
+              @select="linkUrl = $event" />
             <div class="d-flex mb-2 mt-4">
               <label for="OpenSameTab" class="d-flex align-center flex-grow-1 flex-shrink-1 text-truncate text-color">
                 {{ $t('imageCropDrawer.link.target') }}
@@ -464,6 +467,7 @@ export default {
           urls: true,
           email: true,
           phone: true,
+          anchors: true,
         })?.length;
       } catch (e) {
         return false;
