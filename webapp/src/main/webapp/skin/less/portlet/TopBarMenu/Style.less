@@ -152,6 +152,10 @@
 .topbar-menu-columns-drop {
   max-width: none;
 }
+// the panel's room beside the More list includes its padding: Vuetify's own rule on every element makes it content-box
+.topBar-navigation-drop-menu.topbar-menu-columns-drop .topbar-menu-columns {
+  box-sizing: border-box;
+}
 
 // A submenu shown in columns: one per group, wrapping when the window is too narrow for them
 .topbar-menu-columns {
