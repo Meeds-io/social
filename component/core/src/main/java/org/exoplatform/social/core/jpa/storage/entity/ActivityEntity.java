@@ -82,7 +82,7 @@ import lombok.Setter;
                 query = "SELECT a.parent.id, a.id, a.posted FROM SocActivity a WHERE a.parent.id = :activityId ORDER BY a.posted DESC, a.id DESC"),
         @NamedQuery(name = "SocActivity.findCommentKeysOfActivities",
                 query = "SELECT a.parent.id, a.id, a.posted FROM SocActivity a WHERE a.parent.id IN (:ids) ORDER BY a.posted ASC, a.id ASC"),
-        @NamedQuery(name = "SocActivity.findActivities", query = "SELECT a FROM SocActivity a WHERE a.id IN (:ids)"),
+        @NamedQuery(name = "SocActivity.findActivities", query = "SELECT a FROM SocActivity a LEFT JOIN FETCH a.parent WHERE a.id IN (:ids)"),
         @NamedQuery(name = "SocActivity.findCommentsOfActivities", query = "SELECT a FROM SocActivity a "
             + " WHERE a.parent.id IN (:ids) "
             + " ORDER BY a.posted ASC"),

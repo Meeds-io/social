@@ -998,7 +998,10 @@ public class CachedActivityStorage implements ActivityStorage {
           activityCache.putOnly(key, activityData);
         }
         // A copy, as the caller changes what it reads (translated template params)
-        resultMap.put(exoSocialActivity.getId(), activityData.build());
+        ExoSocialActivity copy = activityData.build();
+        resultMap.put(exoSocialActivity.getId(), copy);
+        // A comment may be asked by its number, without the comment prefix
+        resultMap.put(StringUtils.removeStart(exoSocialActivity.getId(), RDBMSActivityStorageImpl.COMMENT_PREFIX), copy);
       }
     }
     List<ExoSocialActivity> result = new ArrayList<>();

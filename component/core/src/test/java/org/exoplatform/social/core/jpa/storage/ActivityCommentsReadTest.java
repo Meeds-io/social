@@ -22,8 +22,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.hibernate.SessionFactory;
@@ -166,6 +168,21 @@ public class ActivityCommentsReadTest extends AbstractCoreTest {
     assertTrue("database: " + databaseRead + ", one missing: " + oneMissing, oneMissing < databaseRead / 2);
   }
 
+  public void testRepliesMissingFromCacheAreLoadedWithTheCommentsTheyAnswer() {
+    ExoSocialActivity activity = createPost();
+    Set<String> comments = new HashSet<>(ids(createComments(activity, 10, 3)));
+    List<String> expected = readIds(activity);
+    expected.stream().filter(id -> !comments.contains(id)).forEach(this::evict);
+
+    List<String> read = new ArrayList<>();
+    countStatements(() -> read.addAll(readIds(activity)));
+
+    assertEquals(expected, read);
+    // The comments answered come with their replies, the post alone is loaded on its own
+    long loadedOneByOne = statistics.getEntityStatistics(ActivityEntity.class.getName()).getFetchCount();
+    assertTrue("activities loaded one by one: " + loadedOneByOne, loadedOneByOne <= 1);
+  }
+
   public void testNextReadFollowsTheChanges() {
     ExoSocialActivity activity = createPost();
     ExoSocialActivity comment = createComment(activity, null);
@@ -244,6 +261,11 @@ public class ActivityCommentsReadTest extends AbstractCoreTest {
 
     assertEquals(asked, ids(activityStorage.getActivities(asked)));
     assertTrue(activityStorage.getActivity(comment.getId()).isComment());
+
+    // A comment asked by its number
+    evict(comment.getId());
+    assertEquals(List.of(comment.getId()),
+                 ids(activityStorage.getActivities(List.of(String.valueOf(entityId(comment))))));
   }
 
   public void testActivitiesReadTogetherReadEachOfTheirCollectionsOnce() {
