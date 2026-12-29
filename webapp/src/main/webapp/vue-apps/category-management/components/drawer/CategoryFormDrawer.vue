@@ -274,6 +274,8 @@ export default {
         }
         if (this.nameTranslations) {
           await this.$translationService.saveTranslations('category', this.category.id, 'name', this.nameTranslations);
+          // the category is read with its translated name
+          this.$categoryService.forgetCategories();
         }
         this.category.name = this.name;
         if (this.isNew) {

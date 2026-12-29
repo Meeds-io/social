@@ -18,6 +18,15 @@
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
+import { share, forget, forgetAround } from '../../common/js/SharedReads.js';
+
+// The bundle of this service has its own shared reads (SharedReads.js): those
+// of the categories are forgotten through this service
+const CATEGORY_READS = 'category/';
+
+// The activity stream loads its posts page by page
+const CATEGORY_KEPT_SECONDS = 10;
+
 export function getCategoryTree(options) {
   const formData = new FormData();
   if (options.objectType) {
@@ -61,7 +70,7 @@ export function getCategoryTree(options) {
 }
 
 export function getCategory(id) {
-  return fetch(`/social/rest/categories/${id}`, {
+  return share(`${CATEGORY_READS}${id}`, CATEGORY_KEPT_SECONDS, () => fetch(`/social/rest/categories/${id}`, {
     method: 'GET',
     credentials: 'include',
   }).then(resp => {
@@ -70,7 +79,12 @@ export function getCategory(id) {
     } else {
       throw new Error('Error when retrieving the category');
     }
-  });
+  }));
+}
+
+// For a change saved outside this service, as the translated name of a category
+export function forgetCategories() {
+  forget(CATEGORY_READS);
 }
 
 export function getCategoryEntries(options) {
@@ -175,7 +189,7 @@ export function findCategories(options) {
 }
 
 export function createCategory(category) {
-  return fetch('/social/rest/categories', {
+  return forgetAround(() => fetch('/social/rest/categories', {
     credentials: 'include',
     method: 'POST',
     headers: {
@@ -188,11 +202,11 @@ export function createCategory(category) {
     } else {
       throw new Error('Error when creating the category');
     }
-  });
+  }), CATEGORY_READS);
 }
 
 export function updateCategory(category) {
-  return fetch(`/social/rest/categories/${category.id}`, {
+  return forgetAround(() => fetch(`/social/rest/categories/${category.id}`, {
     credentials: 'include',
     method: 'PUT',
     headers: {
@@ -203,18 +217,18 @@ export function updateCategory(category) {
     if (!resp?.ok) {
       throw new Error('Error when updating the category');
     }
-  });
+  }), CATEGORY_READS);
 }
 
 export function deleteCategory(id) {
-  return fetch(`/social/rest/categories/${id}`, {
+  return forgetAround(() => fetch(`/social/rest/categories/${id}`, {
     credentials: 'include',
     method: 'DELETE',
   }).then((resp) => {
     if (!resp?.ok) {
       throw new Error('Error when deleting the category');
     }
-  });
+  }), CATEGORY_READS);
 }
 
 export function canEdit(id) {
