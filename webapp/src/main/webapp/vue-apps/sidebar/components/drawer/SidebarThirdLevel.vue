@@ -68,7 +68,8 @@ export default {
   }),
   computed: {
     zIndex() {
-      return this.drawer ? (this.drawerZIndex + (eXo.openedDrawers?.length || 0)) : this.drawerZIndex;
+      // never up to the mask of an active dialog, as ExoDrawer
+      return this.drawer ? Math.min(this.drawerZIndex + (eXo.openedDrawers?.length || 0), 1039) : this.drawerZIndex;
     },
     drawerOffset() {
       return this.$root.displaySequentially && this.drawerWidth * 2 || 0;

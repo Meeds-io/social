@@ -1,5 +1,6 @@
 <template>
   <v-dialog
+    ref="dialog"
     v-model="dialog"
     :width="width"
     :persistent="persistent"
@@ -92,12 +93,12 @@ export default {
         this.$openingKeystrokeGuard.ignore(this.guardOpeningKeystroke);
         this.focusFirstControl();
         this.$emit('dialog-opened');
-        document.dispatchEvent(new CustomEvent('modalOpened'));
+        this.openModal();
       } else {
         this.$openingKeystrokeGuard.stop(this.guardOpeningKeystroke);
         this.restoreFocus();
         this.$emit('dialog-closed');
-        document.dispatchEvent(new CustomEvent('modalClosed'));
+        this.closeModal();
       }
     }
   },
@@ -116,10 +117,28 @@ export default {
     }
   },
   beforeDestroy() {
+    this.closeModal();
     document.removeEventListener('keydown', this.closeOnEscape);
     this.$openingKeystrokeGuard.stop(this.guardOpeningKeystroke);
   },
   methods: {
+    openModal() {
+      this.modalOpenedSent = true;
+      document.dispatchEvent(new CustomEvent('modalOpened', {detail: {dialog: this}}));
+      this.$nextTick(this.moveContentLast);
+    },
+    closeModal() {
+      // once per modalOpened, whichever of closing and destroying comes first
+      if (this.modalOpenedSent) {
+        this.modalOpenedSent = false;
+        document.dispatchEvent(new CustomEvent('modalClosed', {detail: {dialog: this}}));
+      }
+    },
+    moveContentLast() {
+      // Vuetify attaches the content only once: move it last at each opening, to win over a dialog at the same z-index
+      const content = this.$refs.dialog?.$refs.content;
+      content?.parentNode?.appendChild(content);
+    },
     guardOpeningKeystroke(event) {
       this.$openingKeystrokeGuard.handle(event, this.guardOpeningKeystroke);
     },
