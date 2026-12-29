@@ -27,6 +27,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -45,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 
 import javax.imageio.ImageIO;
+import javax.ws.rs.core.CacheControl;
 import javax.ws.rs.core.EntityTag;
 import javax.ws.rs.core.MultivaluedMap;
 import javax.ws.rs.core.Response;
@@ -54,7 +57,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import io.meeds.portal.security.constant.UserRegistrationType;
+import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.file.services.FileService;
+import org.exoplatform.commons.file.services.FileStorageException;
 import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.service.LayoutService;
@@ -515,7 +520,7 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
     }
   }
 
-  public void testGetSpaceAvatarDefaultsWithoutItsFileOrASmallPicture() throws Exception {
+  public void testGetSpaceAvatarWhenNoSmallPictureCanBeMade() throws Exception {
     String user = "john";
 
     Space space = getSpaceInstance(1, user);
@@ -527,38 +532,106 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
 
     String avatarUrl = space.getAvatarUrl().replace("/portal/rest", "");
 
+    ImageResizeService failingResizeService = mock(ImageResizeService.class);
+    when(failingResizeService.scaleImage(any(), anyInt(), anyInt(), anyBoolean(), anyBoolean()))
+                                                                                                .thenThrow(new IllegalStateException("Resize failure"));
+    Object resizeService = ReflectionTestUtils.getField(imageThumbnailService, "imageResizeService");
+    ReflectionTestUtils.setField(imageThumbnailService, "imageResizeService", failingResizeService);
+    try {
+      ContainerResponse response = service("GET", avatarUrl + "&size=192x192", "", null, null);
+      assertEquals(200, response.getStatus());
+      // the original of the space
+      assertEquals(595, ImageIO.read((InputStream) response.getEntity()).getWidth());
+    } finally {
+      ReflectionTestUtils.setField(imageThumbnailService, "imageResizeService", resizeService);
+    }
+  }
+
+  public void testGetSpaceAvatarWhoseContentIsLost() throws Exception {
+    String user = "john";
+
+    Space space = getSpaceInstance(1, user);
+    uploadSpaceAvatar(user, space.getId(), "hr-avatar.png");
+
+    space = spaceService.getSpaceById(space.getId());
+
+    startSessionAs("mary");
+
+    String avatarUrl = space.getAvatarUrl().replace("/portal/rest", "");
+    Identity identity = identityManager.getOrCreateIdentity(SpaceIdentityProvider.NAME, space.getPrettyName());
+    long originalId = identityManager.getAvatarFileInfo(identity).getId();
+
+    // the headers of the picture while it can be read
+    ContainerResponse picture = service("GET", avatarUrl + "&size=0x0", "", null, null);
+    assertNotNull(picture.getHttpHeaders().getFirst("ETag"));
+    assertNotNull(picture.getHttpHeaders().getFirst("Last-Modified"));
+    assertNotNull(picture.getHttpHeaders().getFirst("Expires"));
+
+    FileService fileService = getContainer().getComponentInstanceOfType(FileService.class);
+    FileService losingFileService = mock(FileService.class, delegatesTo(fileService));
+    Object[] fileReaders = { getContainer().getComponentInstanceOfType(IdentityStorage.class),
+        getContainer().getComponentInstanceOfType(RDBMSIdentityStorageImpl.class), imageThumbnailService };
+    for (Object fileReader : fileReaders) {
+      ReflectionTestUtils.setField(fileReader, "fileService", losingFileService);
+    }
     // the default picture isn't part of the test resources: the service under test
     // is given known bytes to send as its default one
     byte[] defaultAvatar = "default avatar".getBytes(StandardCharsets.UTF_8);
     Object loadedDefaultAvatar = ReflectionTestUtils.getField(spaceRestResources, "defaultSpaceAvatar");
     ReflectionTestUtils.setField(spaceRestResources, "defaultSpaceAvatar", defaultAvatar);
     try {
-      ImageResizeService failingResizeService = mock(ImageResizeService.class);
-      when(failingResizeService.scaleImage(any(), anyInt(), anyInt(), anyBoolean(), anyBoolean()))
-                                                                                                  .thenThrow(new IllegalStateException("Resize failure"));
-      Object resizeService = ReflectionTestUtils.getField(imageThumbnailService, "imageResizeService");
-      ReflectionTestUtils.setField(imageThumbnailService, "imageResizeService", failingResizeService);
-      try {
-        ContainerResponse response = service("GET", avatarUrl + "&size=192x192", "", null, null);
-        assertEquals(200, response.getStatus());
-        // the default picture of spaces
-        assertTrue(Arrays.equals(defaultAvatar, ((InputStream) response.getEntity()).readAllBytes()));
-      } finally {
-        ReflectionTestUtils.setField(imageThumbnailService, "imageResizeService", resizeService);
+      // a store which fails to read a lost content, as the database one does,
+      // then one which gives the file without it, as the file system one does
+      for (boolean failing : new boolean[] { true, false }) {
+        if (failing) {
+          doThrow(new FileStorageException("Lost content")).when(losingFileService).getFile(originalId);
+        } else {
+          doReturn(new FileItem(fileService.getFileInfo(originalId), null)).when(losingFileService).getFile(originalId);
+        }
+        SocialStorageCacheService cacheService = getContainer().getComponentInstanceOfType(SocialStorageCacheService.class);
+        cacheService.getProfileCache().clearCache();
+        cacheService.getProfileAvatarCache().clearCache();
+        // with empty caches, then with the ones the first answer filled
+        for (int i = 0; i < 2; i++) {
+          assertDefaultPictureNotKept(service("GET", avatarUrl + "&size=0x0", "", null, null), defaultAvatar);
+        }
       }
 
-      Identity identity = identityManager.getOrCreateIdentity(SpaceIdentityProvider.NAME, space.getPrettyName());
-      getContainer().getComponentInstanceOfType(FileService.class)
-                    .deleteFile(identityManager.getAvatarFileInfo(identity).getId());
+      // the file itself deleted, without any description left
+      fileService.deleteFile(originalId);
       restartTransaction();
       assertNull(identityManager.getAvatarFileInfo(identity));
-
-      ContainerResponse response = service("GET", avatarUrl + "&size=35x35", "", null, null);
-      assertEquals(200, response.getStatus());
-      assertTrue(Arrays.equals(defaultAvatar, ((InputStream) response.getEntity()).readAllBytes()));
+      assertDefaultPictureNotKept(service("GET", avatarUrl + "&size=35x35", "", null, null), defaultAvatar);
     } finally {
+      for (Object fileReader : fileReaders) {
+        ReflectionTestUtils.setField(fileReader, "fileService", fileService);
+      }
       ReflectionTestUtils.setField(spaceRestResources, "defaultSpaceAvatar", loadedDefaultAvatar);
     }
+
+    // the default picture asked for itself keeps its cache
+    ContainerResponse response = service("GET",
+                                         getURLResource("spaces/" + LinkProvider.DEFAULT_IMAGE_REMOTE_ID + "/avatar"),
+                                         "",
+                                         null,
+                                         null);
+    CacheControl cacheControl = (CacheControl) response.getHttpHeaders().getFirst("Cache-Control");
+    assertEquals(604800, cacheControl.getMaxAge());
+  }
+
+  /**
+   * The default picture sent in place of one that can't be read: no cache keeps
+   * it, and it carries no header of the picture it replaces.
+   */
+  private void assertDefaultPictureNotKept(ContainerResponse response, byte[] defaultAvatar) throws Exception {
+    assertEquals(200, response.getStatus());
+    assertTrue(Arrays.equals(defaultAvatar, ((InputStream) response.getEntity()).readAllBytes()));
+    String cacheControl = String.valueOf(response.getHttpHeaders().getFirst("Cache-Control"));
+    assertTrue(cacheControl, cacheControl.contains("no-store"));
+    assertTrue(cacheControl, cacheControl.contains("private"));
+    assertNull(response.getHttpHeaders().getFirst("Expires"));
+    assertNull(response.getHttpHeaders().getFirst("ETag"));
+    assertNull(response.getHttpHeaders().getFirst("Last-Modified"));
   }
 
   public void testGetSpaceAvatarForAnonymous() throws Exception {

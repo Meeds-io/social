@@ -24,10 +24,14 @@ import static org.exoplatform.social.attachment.AttachmentService.ATTACHMENT_CRE
 import static org.exoplatform.social.attachment.AttachmentService.ATTACHMENT_DELETED_EVENT;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -520,17 +524,7 @@ public class AttachmentServiceTest extends AbstractCoreTest {
   public void testGetAttachmentInputStreamReadsTheOriginalOnlyWhenItIsSent() throws Exception {
     FileService fileService = getContainer().getComponentInstanceOfType(FileService.class);
     byte[] content = getClass().getClassLoader().getResourceAsStream("test.png").readAllBytes();
-    long fileId = fileService.writeFile(new FileItem(null,
-                                                     FILE_NAME,
-                                                     MIME_TYPE,
-                                                     "social",
-                                                     content.length,
-                                                     new Date(),
-                                                     USERNAME,
-                                                     false,
-                                                     new ByteArrayInputStream(content)))
-                             .getFileInfo()
-                             .getId();
+    long fileId = writePicture(fileService, content);
     ObjectAttachmentId attachmentId = new ObjectAttachmentId(Long.toString(fileId), OBJECT_TYPE, objectId);
     FileService readingFileService = mock(FileService.class, delegatesTo(fileService));
     FileAttachmentStorage storage =
@@ -546,6 +540,39 @@ public class AttachmentServiceTest extends AbstractCoreTest {
       assertTrue(Arrays.equals(content, original.readAllBytes()));
     }
     verify(readingFileService, times(1)).getFile(fileId);
+  }
+
+  public void testGetAttachmentInputStreamSendsTheOriginalWithoutASmallPicture() throws Exception {
+    FileService fileService = getContainer().getComponentInstanceOfType(FileService.class);
+    byte[] content = getClass().getClassLoader().getResourceAsStream("test.png").readAllBytes();
+    ObjectAttachmentId attachmentId = new ObjectAttachmentId(Long.toString(writePicture(fileService, content)),
+                                                             OBJECT_TYPE,
+                                                             objectId);
+    ImageThumbnailService thumbnailService = mock(ImageThumbnailService.class);
+    FileAttachmentStorage storage = new FileAttachmentStorage(fileService, thumbnailService);
+
+    // no small picture is given, then none can be made
+    try (InputStream original = storage.getAttachmentInputStream(attachmentId, "35x35")) {
+      assertTrue(Arrays.equals(content, original.readAllBytes()));
+    }
+    when(thumbnailService.getOrCreateThumbnail(anyString(), anyString(), anyString(), anyInt(), anyInt()))
+                                                                                                         .thenThrow(new IllegalStateException("Resize failure"));
+    try (InputStream original = storage.getAttachmentInputStream(attachmentId, "35x35")) {
+      assertTrue(Arrays.equals(content, original.readAllBytes()));
+    }
+  }
+
+  public void testGetAttachmentInputStreamGivesNothingWithoutTheFileContent() throws Exception {
+    FileService fileService = getContainer().getComponentInstanceOfType(FileService.class);
+    byte[] content = getClass().getClassLoader().getResourceAsStream("test.png").readAllBytes();
+    long fileId = writePicture(fileService, content);
+    ObjectAttachmentId attachmentId = new ObjectAttachmentId(Long.toString(fileId), OBJECT_TYPE, objectId);
+    FileService losingFileService = mock(FileService.class, delegatesTo(fileService));
+    doReturn(new FileItem(fileService.getFileInfo(fileId), null)).when(losingFileService).getFile(fileId);
+    FileAttachmentStorage storage = new FileAttachmentStorage(losingFileService, mock(ImageThumbnailService.class));
+
+    assertNull(storage.getAttachmentInputStream(attachmentId, "35x35"));
+    assertNull(storage.getAttachmentInputStream(attachmentId, "0x0"));
   }
 
   public void testDeleteAttachments() throws Exception { // NOSONAR
@@ -583,6 +610,20 @@ public class AttachmentServiceTest extends AbstractCoreTest {
     attachmentList.setUploadedFiles(new ArrayList<>());
     uploadReplacement();
     return attachmentList;
+  }
+
+  private long writePicture(FileService fileService, byte[] content) throws Exception {
+    return fileService.writeFile(new FileItem(null,
+                                              FILE_NAME,
+                                              MIME_TYPE,
+                                              "social",
+                                              content.length,
+                                              new Date(),
+                                              USERNAME,
+                                              false,
+                                              new ByteArrayInputStream(content)))
+                      .getFileInfo()
+                      .getId();
   }
 
   private long writeProbeFile(long userIdentityId) throws IOException {

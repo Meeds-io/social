@@ -743,6 +743,28 @@ class SubspacesListPortletTest {
     verify(resourceResponse).setProperty(ResourceResponse.HTTP_STATUS_CODE, "404");
   }
 
+  @Test
+  void serveAvatarAnswers404WhenTheOriginalHasNoContent() throws Exception {
+    ByteArrayOutputStream imageBody = givenAnAvatarRequest("7");
+    when(spaceService.isParentSpace(space)).thenReturn(true);
+    Space hidden = subspace(7L, "Secret team", Space.HIDDEN);
+    when(spaceService.getSubspaces(anyLong(), anyString(), anyBoolean(), anyLong(), anyLong())).thenReturn(List.of(hidden));
+    Identity spaceIdentity = new Identity(SpaceIdentityProvider.NAME, "secret_team");
+    when(identityManager.getOrCreateIdentity(SpaceIdentityProvider.NAME, "secret_team")).thenReturn(spaceIdentity);
+    when(identityManager.getAvatarFileInfo(spaceIdentity))
+                                                          .thenReturn(new FileInfo(42L, "avatar", null, "social", 3L, null, "john", null, false));
+    when(imageThumbnailService.getOrCreateThumbnail(anyString(), anyString(), anyString(), eq(100), eq(100)))
+                                                                                                          .thenReturn(null);
+    when(identityManager.getAvatarFile(spaceIdentity)).thenReturn(avatarFile);
+    when(avatarFile.getAsByte()).thenReturn(null);
+
+    portlet.serveResource(resourceRequest, resourceResponse);
+
+    verify(resourceResponse).setProperty(ResourceResponse.HTTP_STATUS_CODE, "404");
+    verify(resourceResponse, never()).setProperty(eq("Cache-Control"), anyString());
+    assertEquals(0, imageBody.size());
+  }
+
   @ParameterizedTest
   @ValueSource(strings = { "0", "-3", "seven" })
   void serveAvatarAnswers400OnAnUnusableId(String spaceId) throws Exception {

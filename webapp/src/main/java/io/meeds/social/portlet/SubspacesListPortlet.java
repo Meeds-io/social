@@ -378,13 +378,15 @@ public class SubspacesListPortlet extends GenericDispatchedViewPortlet {
       // the description only: the original is read when no small picture can be sent
       FileInfo fileInfo = spaceIdentity == null ? null : identityManager.getAvatarFileInfo(spaceIdentity);
       FileItem picture = fileInfo == null ? null : getThumbnailOrOriginal(identityManager, spaceIdentity, fileInfo);
-      if (picture == null) {
+      // read before any header is set: a file may have lost its content
+      byte[] content = picture == null ? null : picture.getAsByte();
+      if (content == null) {
         sendError(response, STATUS_NOT_FOUND, null);
         return;
       }
       response.setContentType(StringUtils.defaultIfBlank(fileInfo.getMimetype(), DEFAULT_AVATAR_MIME_TYPE));
       response.setProperty("Cache-Control", AVATAR_CACHE_CONTROL);
-      response.getPortletOutputStream().write(picture.getAsByte());
+      response.getPortletOutputStream().write(content);
     } catch (ObjectNotFoundException e) {
       LOG.debug("Parent space {} not found while serving a subspace avatar", parentSpace.getSpaceId(), e);
       sendError(response, STATUS_NOT_FOUND, PARENT_SPACE_NOT_FOUND_MESSAGE);

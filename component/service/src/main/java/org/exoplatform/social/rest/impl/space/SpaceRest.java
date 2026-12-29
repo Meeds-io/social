@@ -125,6 +125,8 @@ public class SpaceRest implements ResourceContainer {
 
   private static final CacheControl    CACHE_REVALIDATE_CONTROL     = new CacheControl();
 
+  private static final CacheControl    NO_STORE_CACHE_CONTROL       = new CacheControl();
+
   public static final String           PROFILE_DEFAULT_BANNER_URL   = "/skin/images/banner/DefaultSpaceBanner.png";
 
   private static final Date            DEFAULT_IMAGES_LAST_MODIFED  = new Date();
@@ -171,6 +173,8 @@ public class SpaceRest implements ResourceContainer {
 
     CACHE_CONTROL.setMaxAge(CACHE_IN_SECONDS);
     CACHE_REVALIDATE_CONTROL.setNoCache(true);
+    NO_STORE_CACHE_CONTROL.setNoStore(true);
+    NO_STORE_CACHE_CONTROL.setPrivate(true);
   }
 
   @GET
@@ -690,6 +694,22 @@ public class SpaceRest implements ResourceContainer {
           LOG.error("Error while resizing avatar of space identity with Id {}, original Image will be returned",
                     identity.getId(),
                     e);
+        }
+        if (builder == null) {
+          InputStream stream = null;
+          try {
+            stream = identityManager.getAvatarInputStream(identity);
+          } catch (Exception e) {
+            LOG.warn("Error while reading avatar of space identity with Id {}, default avatar will be returned",
+                     identity.getId(),
+                     e);
+          }
+          if (stream == null) {
+            // in place of a picture that can't be read: not stored, so that the
+            // picture is sent as soon as it can be read
+            return getDefaultAvatarBuilder().cacheControl(NO_STORE_CACHE_CONTROL).build();
+          }
+          builder = Response.ok(stream, "image/png");
         }
       }
 

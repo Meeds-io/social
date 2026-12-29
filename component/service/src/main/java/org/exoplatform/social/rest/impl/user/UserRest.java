@@ -1229,8 +1229,12 @@ public class UserRest implements ResourceContainer, Startable {
                  identity.getId(),
                  e);
       }
-      // as for a space: the default avatar when there is no content to send
-      builder = stream == null ? getDefaultAvatarBuilder() : Response.ok(stream, IMAGE_PNG_MEDIA_TYPE);
+      if (stream == null) {
+        // in place of a picture that can't be read: not stored, so that the
+        // picture is sent as soon as it can be read
+        return getDefaultAvatarBuilder().cacheControl(NO_STORE_CACHE_CONTROL).build();
+      }
+      builder = Response.ok(stream, IMAGE_PNG_MEDIA_TYPE);
     }
     builder.lastModified(lastUpdated == null ? DEFAULT_IMAGES_LAST_MODIFED : new Date(lastUpdated));
     if (eTag != null) {

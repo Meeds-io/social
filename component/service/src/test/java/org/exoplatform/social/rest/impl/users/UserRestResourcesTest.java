@@ -170,6 +170,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 import javax.imageio.ImageIO;
+import javax.ws.rs.core.CacheControl;
+import javax.ws.rs.core.EntityTag;
 import javax.ws.rs.core.MultivaluedMap;
 import javax.ws.rs.core.Response;
 import java.awt.image.BufferedImage;
@@ -901,6 +903,15 @@ public class UserRestResourcesTest extends AbstractResourceTest {
     long originalId = identityManager.getAvatarFileInfo(identity).getId();
     byte[] defaultAvatar = "default avatar".getBytes(StandardCharsets.UTF_8);
 
+    // the headers of the picture while it can be read
+    Long lastUpdated = identity.getProfile().getAvatarLastUpdated();
+    EntityTag pictureTag = new EntityTag(lastUpdated + "-0x0");
+    Date pictureDate = new Date(lastUpdated);
+    ContainerResponse picture = service("GET", avatarUrl + "&size=0x0", "", null, null);
+    assertEquals(pictureTag, picture.getHttpHeaders().getFirst("ETag"));
+    assertEquals(pictureDate, picture.getHttpHeaders().getFirst("Last-Modified"));
+    assertNotNull(picture.getHttpHeaders().getFirst("Expires"));
+
     FileService fileService = getContainer().getComponentInstanceOfType(FileService.class);
     FileService losingFileService = mock(FileService.class, delegatesTo(fileService));
     Object[] fileReaders = { getContainer().getComponentInstanceOfType(IdentityStorage.class),
@@ -927,6 +938,11 @@ public class UserRestResourcesTest extends AbstractResourceTest {
           assertNotNull(response);
           assertEquals(200, response.getStatus());
           assertTrue(Arrays.equals(defaultAvatar, ((InputStream) response.getEntity()).readAllBytes()));
+          // in place of the picture: not kept, and nothing of the picture's headers
+          assertNotStored(response);
+          assertNull(response.getHttpHeaders().getFirst("Expires"));
+          assertNotEquals(pictureTag, response.getHttpHeaders().getFirst("ETag"));
+          assertNotEquals(pictureDate, response.getHttpHeaders().getFirst("Last-Modified"));
         }
       }
     } finally {
@@ -935,6 +951,15 @@ public class UserRestResourcesTest extends AbstractResourceTest {
       }
       setDefaultUserAvatar(loadedDefaultAvatar);
     }
+
+    // the default picture asked for itself keeps its cache
+    ContainerResponse response = service("GET",
+                                         getURLResource("users/" + LinkProvider.DEFAULT_IMAGE_REMOTE_ID + "/avatar"),
+                                         "",
+                                         null,
+                                         null);
+    CacheControl cacheControl = (CacheControl) response.getHttpHeaders().getFirst("Cache-Control");
+    assertEquals(259200, cacheControl.getMaxAge());
   }
 
   /**
