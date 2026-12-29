@@ -63,7 +63,6 @@ export default {
   data: () => ({
     textLength: 0,
     textPosition: null,
-    windowHeight: window.innerHeight || document.documentElement?.clientHeight,
     streamHeight: null,
     isReading: false,
     displayTimeout: false,
@@ -98,7 +97,6 @@ export default {
       if (this.isMarkedAsRead) {
         this.uninstallBodyScrollListener();
       } else {
-        this.countText();
         this.computePagePosition();
         this.installBodyScrollListener();
       }
@@ -189,7 +187,7 @@ export default {
         this.computeTimeout = window.setTimeout(() => {
           this.textPosition = this.$el?.getBoundingClientRect();
           if (!this.streamHeight) {
-            this.streamHeight = this.windowHeight - 100;
+            this.streamHeight = (window.innerHeight || document.documentElement?.clientHeight) - 100;
           }
           this.computeIsPageHidden();
           this.computeIsReading();

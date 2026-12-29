@@ -157,6 +157,8 @@
 </template>
 
 <script>
+import {followText, unfollowText} from '../../../js/TextMeasure.js';
+
 export default {
   props: {
     activity: {
@@ -195,7 +197,8 @@ export default {
     useEmbeddedLinkView: true,
     summaryLinesToDisplay: 2,
     isLandscapeThumbnail: false,
-    activityViews: null
+    activityViews: null,
+    followedElement: null
   }),
   computed: {
     showFooter() {
@@ -380,13 +383,16 @@ export default {
   },
   created() {
     this.retrieveActivityProperties();
-    window.addEventListener('resize', this.displayReadMore);
   },
   mounted() {
-    this.displayReadMore();
+    this.followContent();
+  },
+  updated() {
+    // a render may give the summary another element, as the mobile view does, or its first one
+    this.followContent();
   },
   beforeDestroy() {
-    window.removeEventListener('resize', this.displayReadMore);
+    unfollowText(this.followedElement);
   },
   methods: {
     retrieveActivityProperties() {
@@ -422,8 +428,14 @@ export default {
         // the expanded summary never overflows: keep the button, now 'see less', to collapse it again
         return;
       }
-      const elem = this.$el?.querySelector?.('.rich-editor-content');
+      const elem = this.getSummaryElement();
       this.displayReadMoreButton = elem && elem?.scrollHeight > elem?.clientHeight;
+    },
+    getSummaryElement() {
+      return this.$el?.querySelector?.('.rich-editor-content');
+    },
+    followContent() {
+      this.followedElement = followText(this.getSummaryElement(), this.displayReadMore, this.followedElement);
     },
     displayFullContent() {
       this.fullContent = !this.fullContent;
