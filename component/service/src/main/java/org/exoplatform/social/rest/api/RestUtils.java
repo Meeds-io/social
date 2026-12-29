@@ -211,6 +211,16 @@ public class RestUtils {
   }
 
   /**
+   * @return the configured address of the platform, which the links of the
+   *         mails start with, without a trailing slash, or the default address
+   *         when none is configured
+   */
+  public static String getConfiguredDomain() {
+    String domain = StringUtils.stripEnd(CommonsUtils.getCurrentDomain().trim(), "/");
+    return domain.isEmpty() ? CommonsUtils.DEFAULT_DOMAIN_URL : domain;
+  }
+
+  /**
    * Check if the current user is authenticated
    * 
    * @return true if user not authenticated

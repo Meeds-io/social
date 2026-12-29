@@ -46,6 +46,7 @@ import org.exoplatform.web.security.security.CookieTokenService;
 import org.exoplatform.web.security.security.RemindPasswordTokenService;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -114,6 +115,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @RunWith(SpringRunner.class)
 public class LoginRestTest {
 
+  private static final String DOMAIN_PROPERTY = "gatein.email.domain.url";
+
   private MockMvc mockMvc;
 
   @Autowired
@@ -152,13 +155,119 @@ public class LoginRestTest {
   @MockitoBean
   private ProfileLabelService profileLabelService;
 
+  private String              previousDomain;
+
   @Before
   public void setup() {
     mockMvc = MockMvcBuilders.webAppContextSetup(context)
                              .addFilters(filterChain.getFilters().toArray(new Filter[0]))
                              .build();
+    previousDomain = System.getProperty(DOMAIN_PROPERTY);
+    System.setProperty(DOMAIN_PROPERTY, "https://platform.example/");
+  }
 
+  @After
+  public void restoreDomain() {
+    if (previousDomain == null) {
+      System.clearProperty(DOMAIN_PROPERTY);
+    } else {
+      System.setProperty(DOMAIN_PROPERTY, previousDomain);
+    }
+  }
 
+  @Test
+  @SneakyThrows
+  public void testRequestRegisterMailsTheConfiguredAddress() {
+    when(registerUIParamsExtension.isRegisterEnabled()).thenReturn(true);
+    when(captcha.isCorrect(any())).thenReturn(true);
+    ListAccess<User> noUser = mock(ListAccess.class);
+    when(userHandler.findUsersByQuery(any(), any())).thenReturn(noUser);
+    when(organizationService.getUserHandler()).thenReturn(userHandler);
+    HashMap<String, Object> sessionattr = new HashMap<>();
+    sessionattr.put("register", captcha);
+
+    mockMvc.perform(post("/login/requestRegister").sessionAttrs(sessionattr)
+                                                  .content("email=john@acme.com&captcha=123456")
+                                                  .contentType(MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+                                                  .accept(MediaType.APPLICATION_JSON))
+           .andExpect(status().isOk());
+
+    ArgumentCaptor<StringBuilder> url = ArgumentCaptor.forClass(StringBuilder.class);
+    verify(passwordRecoveryService).sendExternalRegisterEmail(isNull(),
+                                                              eq("john@acme.com"),
+                                                              any(),
+                                                              isNull(),
+                                                              url.capture(),
+                                                              eq(false),
+                                                              isNull());
+    assertEquals("https://platform.example/portal", url.getValue().toString());
+  }
+
+  @Test
+  @SneakyThrows
+  public void testRegisterMailsTheConfiguredAddress() {
+    prepareRegistration();
+
+    performRegistration(null).andExpect(status().isFound());
+
+    assertAccountCreatedMailAddress("https://platform.example/portal");
+  }
+
+  @Test
+  @SneakyThrows
+  public void testRegisterMailsTheDefaultAddressWhenNoneIsConfigured() {
+    System.setProperty(DOMAIN_PROPERTY, "  ");
+    prepareRegistration();
+
+    performRegistration(null).andExpect(status().isFound());
+
+    assertAccountCreatedMailAddress("http://localhost:8080/portal");
+  }
+
+  @Test
+  @SneakyThrows
+  public void testRegisterMailsTheDefaultAddressWhenOnlyASlashIsConfigured() {
+    System.setProperty(DOMAIN_PROPERTY, "/");
+    prepareRegistration();
+
+    performRegistration(null).andExpect(status().isFound());
+
+    assertAccountCreatedMailAddress("http://localhost:8080/portal");
+  }
+
+  @Test
+  @SneakyThrows
+  public void testVerifyEmailMailsTheConfiguredAddress() {
+    System.setProperty(DOMAIN_PROPERTY, "  https://platform.example/  ");
+
+    performVerifyEmail("first.second").andExpect(status().isOk());
+
+    ArgumentCaptor<StringBuilder> url = ArgumentCaptor.forClass(StringBuilder.class);
+    verify(passwordRecoveryService).sendAccountVerificationEmail(any(), any(), any(), any(), any(), any(), url.capture());
+    assertEquals("https://platform.example/portal", url.getValue().toString());
+  }
+
+  @Test
+  @SneakyThrows
+  public void testFinishRegistrationMailsTheConfiguredAddress() {
+    when(passwordRecoveryService.verifyToken(any(), any())).thenReturn("john::John::Smith::jsmith@acme.com::Password1234");
+    User user = new UserImpl();
+    user.setUserName("john");
+    when(userHandler.createUserInstance(any())).thenReturn(user);
+    when(organizationService.getUserHandler()).thenReturn(userHandler);
+
+    mockMvc.perform(post("/login/finishRegistration").content("token=123456798&tokenType=email-validation")
+                                                     .contentType(MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+                                                     .accept(MediaType.APPLICATION_JSON))
+           .andExpect(status().isFound());
+
+    assertAccountCreatedMailAddress("https://platform.example/portal");
+  }
+
+  private void assertAccountCreatedMailAddress(String expected) {
+    ArgumentCaptor<StringBuilder> url = ArgumentCaptor.forClass(StringBuilder.class);
+    verify(passwordRecoveryService).sendAccountCreatedConfirmationEmail(any(), any(), url.capture());
+    assertEquals(expected, url.getValue().toString());
   }
 
   @Test
