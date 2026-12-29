@@ -1,4 +1,7 @@
+import { share, forgetAround, SPACE_READS } from './SharedReads.js';
+
 const spaces = {};
+const write = (url, options) => forgetAround(() => fetch(url, options), SPACE_READS);
 
 export function getSpaceTemplates() {
   return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spaceTemplates/templates`, {
@@ -40,7 +43,7 @@ export function findSpaceExternalInvitationsBySpaceId(spaceId) {
 }
 
 export function declineExternalInvitation(spaceId, invitationId) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spaces/externalInvitations/${invitationId}`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spaces/externalInvitations/${invitationId}`, {
     method: 'DELETE',
     credentials: 'include',
   }).then(resp => {
@@ -56,7 +59,7 @@ export function getSpaceById(spaceId, expand, forceRefresh) {
   if (spaces[key] && !forceRefresh) {
     return Promise.resolve(spaces[key]);
   }
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spaces/${spaceId}?expand=${expand}`, {
+  const read = () => fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spaces/${spaceId}?expand=${expand}`, {
     method: 'GET',
     credentials: 'include',
   }).then(resp => {
@@ -71,6 +74,8 @@ export function getSpaceById(spaceId, expand, forceRefresh) {
     }
     return space;
   });
+  // a forced read is sent on its own, the others share the request in flight
+  return forceRefresh ? read() : share(`${SPACE_READS}${key}`, 0, read);
 }
 
 export function getSpaceByPrettyName(prettyName, expand) {
@@ -243,7 +248,7 @@ export function getSpacesByFilter(options) {
 }
 
 export function removeSpace(spaceId) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spaces/${spaceId}`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spaces/${spaceId}`, {
     method: 'DELETE',
     credentials: 'include',
   }).then(resp => {
@@ -254,7 +259,7 @@ export function removeSpace(spaceId) {
 }
 
 export function updateSpace(space) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spaces/${space.id}`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spaces/${space.id}`, {
     method: 'PUT',
     credentials: 'include',
     headers: {
@@ -273,7 +278,7 @@ export function updateSpace(space) {
 }
 
 export function createSpace(space) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spaces/`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spaces/`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -357,7 +362,7 @@ export function isSpaceMember(spaceId, userId) {
 }
 
 export function leave(spaceId) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'DELETE',
     credentials: 'include',
     headers: {
@@ -376,7 +381,7 @@ export function leave(spaceId) {
 }
 
 export function cancel(spaceId) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -395,7 +400,7 @@ export function cancel(spaceId) {
 }
 
 export function join(spaceId, invitationToken) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -418,7 +423,7 @@ export function join(spaceId, invitationToken) {
 }
 
 export function requestJoin(spaceId, invitationToken) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -441,7 +446,7 @@ export function requestJoin(spaceId, invitationToken) {
 }
 
 export function accept(spaceId) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -460,7 +465,7 @@ export function accept(spaceId) {
 }
 
 export function deny(spaceId) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -479,7 +484,7 @@ export function deny(spaceId) {
 }
 
 export function acceptUserRequest(spaceId, username) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -498,7 +503,7 @@ export function acceptUserRequest(spaceId, username) {
 }
 
 export function refuseUserRequest(spaceId, username) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -517,7 +522,7 @@ export function refuseUserRequest(spaceId, username) {
 }
 
 export function cancelInvitation(spaceId, username) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -536,7 +541,7 @@ export function cancelInvitation(spaceId, username) {
 }
 
 export function promoteManager(spaceId, username) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -555,7 +560,7 @@ export function promoteManager(spaceId, username) {
 }
 
 export function removeManager(spaceId, username) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'DELETE',
     credentials: 'include',
     headers: {
@@ -574,7 +579,7 @@ export function removeManager(spaceId, username) {
 }
 
 export function promoteRedactor(spaceId, username) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -593,7 +598,7 @@ export function promoteRedactor(spaceId, username) {
 }
 
 export function removeRedactor(spaceId, username) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'DELETE',
     credentials: 'include',
     headers: {
@@ -612,7 +617,7 @@ export function removeRedactor(spaceId, username) {
 }
 
 export function promotePublisher(spaceId, username) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -631,7 +636,7 @@ export function promotePublisher(spaceId, username) {
 }
 
 export function removePublisher(spaceId, username) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'DELETE',
     credentials: 'include',
     headers: {
@@ -650,7 +655,7 @@ export function removePublisher(spaceId, username) {
 }
 
 export function removeMember(spaceId, username) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'DELETE',
     credentials: 'include',
     headers: {
@@ -683,7 +688,7 @@ export function getSuggestionsSpace(){
 }
 
 export function ignoreSuggestion(item) {
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/spacesMemberships`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -760,7 +765,7 @@ export function markAllAsRead(spaceId) {
 }
 
 export function muteSpace(spaceId, unmute) {
-  return fetch(`/portal/rest/notifications/settings/${eXo.env.portal.userName}/spaces/${spaceId}`, {
+  return write(`/portal/rest/notifications/settings/${eXo.env.portal.userName}/spaces/${spaceId}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: {

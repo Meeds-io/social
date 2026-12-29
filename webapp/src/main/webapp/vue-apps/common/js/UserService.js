@@ -1,5 +1,17 @@
 import { confirmedFetch } from './UserAccountConfirmationService.js';
+import { share, forget, forgetAround, USER_READS } from './SharedReads.js';
 
+const write = (url, options) => forgetAround(() => fetch(url, options), USER_READS);
+const confirmedWrite = (url, options) => forgetAround(() => confirmedFetch(url, options), USER_READS);
+
+// announced by the profile page, which saves some fields with its own request
+['userModified', 'userPropertiesModified']
+  .forEach(eventName => document.addEventListener(eventName, () => forget(USER_READS)));
+
+// For what shows how a user looks: a list asks the same user once per row
+export function getSharedUser(username, expand) {
+  return share(`${USER_READS}${username}?${expand || ''}`, 10, () => getUser(username, expand));
+}
 
 export function getUser(username, expand) {
   return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/users/${username}?expand=${expand || ''}`, {
@@ -294,7 +306,7 @@ export function updateProfileField(username, name, value, otpMethod, otpCode, cu
     formData.append('currentOtpCode', currentOtpCode);
   }
 
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/users/${username}`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/users/${username}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: {
@@ -337,7 +349,7 @@ export function updateProfileFields(username, obj, fields) {
     objectToSend[fields[i]] = obj[fields[i]];
   }
 
-  return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/users/${username}/profile`, {
+  return write(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/users/${username}/profile`, {
     method: 'PATCH',
     credentials: 'include',
     headers: {
@@ -379,7 +391,7 @@ export function changePassword(username, currentPassword, newPassword) {
 }
 
 export function importUsers(uploadId) {
-  return confirmedFetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/users/csv`, {
+  return confirmedWrite(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/users/csv`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -442,7 +454,7 @@ export function cleanImportUsers(uploadId) {
 }
 
 export function multiSelectAction(action, selectedUsers) {
-  return confirmedFetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/users/bulk/${action}`, {
+  return confirmedWrite(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/users/bulk/${action}`, {
     headers: {
       'Content-Type': 'application/json'
     },
@@ -459,7 +471,7 @@ export function multiSelectAction(action, selectedUsers) {
 }
 
 export function saveUserCardSettings(settings) {
-  return fetch('/social/rest/user-card/settings', {
+  return write('/social/rest/user-card/settings', {
     method: 'PUT',
     credentials: 'include',
     headers: {

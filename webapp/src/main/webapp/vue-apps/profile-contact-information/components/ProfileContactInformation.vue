@@ -131,7 +131,6 @@ export default {
   created() {
     this.getSavedUserCardSettings();
     this.refreshProperties();
-    this.getProfileSettings();
   },
   mounted() {
     document.addEventListener('userPropertiesModified', () => {
@@ -143,12 +142,6 @@ export default {
     }
   },
   methods: {
-    getProfileSettings() {
-      return this.$profileSettingsService.getSettings()
-        .then(settings => {
-          this.settings = settings?.settings || [];
-        });
-    },
     getSavedUserCardSettings() {
       return this.$userService.getUserCardSettings().then(userCardSettings => this.userCardSettings = userCardSettings);
     },
