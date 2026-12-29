@@ -25,6 +25,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -214,6 +215,36 @@ public class AttachmentRestTest {
                                                                 nullable(String.class),
                                                                 anyString(),
                                                                 any(Identity.class));
+  }
+
+  @Test
+  public void testSizeWithANegativeSideOrNotANumberIsRefused() throws Exception {
+    stubAttachment("image/png", "pic.png");
+
+    for (String size : new String[] { "-1x200", "200x-1", "ax200", "200xb" }) {
+      Response response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, size, false);
+
+      assertNoSniff(response, 400);
+      assertEquals(size, "size_invalid", response.getEntity());
+    }
+
+    verify(attachmentService, never()).getAttachmentInputStream(anyString(),
+                                                                anyString(),
+                                                                anyString(),
+                                                                anyString(),
+                                                                any(Identity.class));
+  }
+
+  @Test
+  public void testAcceptedSizesGiveTheFile() throws Exception {
+    for (String size : new String[] { "0x0", "0", "200", "120x120", "60x26", "200x0", "0x200" }) {
+      stubAttachment("image/png", "pic.png");
+
+      Response response = attachmentRest.getAttachment(uriInfo, request, OBJECT_TYPE, OBJECT_ID, FILE_ID, null, size, false);
+
+      assertEquals(size, 200, response.getStatus());
+      verify(attachmentService).getAttachmentInputStream(eq(OBJECT_TYPE), eq(OBJECT_ID), eq(FILE_ID), eq(size), any(Identity.class));
+    }
   }
 
   @Test
