@@ -52,7 +52,7 @@ public class SiteAttachmentPlugin extends AttachmentPlugin {
   private SpaceService        spaceService;
 
   @Autowired
-  private LayoutService       layoutService;
+  protected LayoutService     layoutService;
 
   @Autowired
   private UserACL             userAcl;
