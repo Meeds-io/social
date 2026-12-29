@@ -58,14 +58,22 @@ public class ContentLinkStorage {
 
   public void saveLinks(ContentObject contentObject,
                         List<? extends ContentObjectIdentifier> links) {
+    if (links.isEmpty()) {
+      // Most contents hold no link: they get no metadata. Their items are read by
+      // name, as a read of the metadata by key would cache an entry for each of them
+      if (!metadataService.getMetadataItemsByMetadata(getMetadataKey(contentObject), 0, 0).isEmpty()) {
+        deleteLinks(contentObject);
+      }
+      return;
+    }
     Metadata metadata = metadataService.getMetadataByKey(getMetadataKey(contentObject));
-    if (metadata == null) {
+    if (metadata != null) {
+      deleteLinks(contentObject);
+    } else {
       metadata = new Metadata();
       metadata.setType(METADATA_TYPE);
       metadata.setName(getMetadataName(contentObject));
       metadataService.createMetadata(metadata);
-    } else {
-      deleteLinks(contentObject);
     }
     links.forEach(link -> createMetadataItem(contentObject, link));
   }
