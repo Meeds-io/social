@@ -500,8 +500,25 @@ export default {
     document.removeEventListener('closeAllDrawers', this.close);
     document.removeEventListener('closeDisplayedDrawer', this.closeDisplayedDrawer);
     document.removeEventListener('close-editor-container', this.closeDisplayedDrawer);
+    // Vue stops the drawer watcher before it runs, so a removed drawer gives back here what it holds. overlayRegistered
+    // also covers a non-permanent drawer closed just before its removal, so it is read before the release clears it
+    if (this.drawer || this.overlayRegistered) {
+      this.restoreOpenerFocus();
+      if (this.disablePullToRefresh) {
+        document.body.style.overscrollBehaviorY = '';
+      }
+    }
+    if (this.overlayRegistered) {
+      this.releaseOverlayRegistration();
+    }
     if (this.drawer) {
       this.drawer = false;
+    }
+  },
+  destroyed() {
+    // mountOnParent took the element out of its place: removing an ancestor of that place leaves it in the page
+    if (!this.attached) {
+      this.$el?.remove?.();
     }
   },
   methods: {
