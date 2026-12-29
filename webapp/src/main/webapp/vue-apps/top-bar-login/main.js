@@ -24,7 +24,7 @@ const lang = window.eXo?.env?.portal?.language || 'en';
 const url = `/social/i18n/locale.portlet.Portlets?lang=${lang}`;
 const appId = 'topbarLogin';
 
-export function init(avatarUrl, canRegister, spaceRegistration, isMember, isPendingUser, isInvitedUser, spaceInvitationToken) {
+export function init(avatarUrl, canRegister, spaceRegistration, isMember, isPendingUser, isInvitedUser, canJoinSubspace, isSubSpace, spaceInvitationToken) {
   exoi18n.loadLanguageAsync(lang, url).then(i18n => {
     // init Vue app when locale resources are ready
     Vue.createApp({
@@ -35,6 +35,8 @@ export function init(avatarUrl, canRegister, spaceRegistration, isMember, isPend
         isMember,
         isPendingUser,
         isInvitedUser,
+        canJoinSubspace,
+        isSubSpace,
         spaceInvitationToken
       },
       template: `<top-bar-login id="${appId}" />`,
