@@ -64,6 +64,10 @@ import jakarta.persistence.TemporalType;
                 query = "SELECT id FROM SocIdentityEntity id WHERE id.providerId = :providerId AND id.remoteId = :remoteId"
         ),
         @NamedQuery(
+                name = "SocIdentity.findEnabledRemoteIds",
+                query = "SELECT i.remoteId FROM SocIdentityEntity i WHERE i.providerId = :providerId AND i.remoteId IN :remoteIds AND i.enabled = TRUE"
+        ),
+        @NamedQuery(
                 name = "SocIdentity.findIdByProviderAndRemoteId",
                 query = "SELECT identity.id FROM SocIdentityEntity identity WHERE identity.providerId = :providerId AND identity.remoteId = :remoteId"
         ),
