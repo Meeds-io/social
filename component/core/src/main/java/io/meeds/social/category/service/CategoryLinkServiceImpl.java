@@ -79,6 +79,11 @@ public class CategoryLinkServiceImpl implements CategoryLinkService {
   }
 
   @Override
+  public Map<Long, List<CategoryObject>> getLinkedObjectsByCategory(List<String> objectTypes) {
+    return categoryStorage.getLinkedObjectsByCategory(objectTypes);
+  }
+
+  @Override
   public boolean isLinked(long categoryId, CategoryObject object) {
     return categoryStorage.isLinked(categoryId, getObject(object));
   }

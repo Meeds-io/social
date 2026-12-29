@@ -405,6 +405,20 @@ public interface MetadataService {
   List<MetadataItem> getMetadataItemsByMetadataTypeAndObjectType(String metadataType, String objectType);
 
   /**
+   * The objects of the given types attached to any {@link Metadata} of one type,
+   * read in one query without loading any entity
+   *
+   * @param metadataType {@link Metadata} type
+   * @param objectTypes {@link MetadataObject} types to read
+   * @return {@link Map} keyed by metadata identifier of its objects, ordered by
+   *         last modification date descending, without parent nor space identifier
+   */
+  default Map<Long, List<MetadataObject>> getMetadataObjectsByMetadataTypeAndObjectTypes(String metadataType,
+                                                                                         List<String> objectTypes) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
    * Retrieves the Metadata item attached to a given {@link Metadata} name, type
    * and {@link MetadataItem} object type
    *
