@@ -825,25 +825,47 @@ public class EntityBuilder {
 
   @SuppressWarnings("unchecked")
   private static void buildListManagers(ProfileEntity userEntity, Profile profile, String restPath) {
-    ArrayList<Map<String, String>> userNames = new ArrayList<>();
+    List<DataEntity> managers = new ArrayList<>();
+    getManagerIdentities(profile, getIdentityManager()).forEach(identity -> {
+      ProfileEntity manager = buildEntityProfile(identity.getProfile(), restPath, SETTINGS);
+      buildManagedUsersCount(manager);
+      managers.add(manager.getDataEntity());
+    });
+    userEntity.setManagers(managers);
+  }
+
+  /**
+   * The identities of the managers that a profile holds
+   */
+  @SuppressWarnings("unchecked")
+  public static List<Identity> getManagerIdentities(Profile profile, IdentityManager identityManager) {
+    List<Map<String, String>> userNames = new ArrayList<>();
     if (profile.getProperty(MANAGER) instanceof List<?>) {
-      userNames = (ArrayList<Map<String, String>>) profile.getProperty(MANAGER);
+      userNames = (List<Map<String, String>>) profile.getProperty(MANAGER);
     } else {
       // In case of AD, the manager is a single value property
       Map<String, String> value = new HashMap<>();
       value.put(VALUE, (String) profile.getProperty(MANAGER));
       userNames.add(value);
     }
-    List<DataEntity> managers = new ArrayList<>();
-    userNames.forEach(property -> {
-      Identity identity = getIdentityManager().getOrCreateIdentity(OrganizationIdentityProvider.NAME, property.get(VALUE));
-      if (identity != null) {
-        ProfileEntity manager = buildEntityProfile(identity.getProfile(), restPath, SETTINGS);
-        buildManagedUsersCount(manager);
-        managers.add(manager.getDataEntity());
-      }
-    });
-    userEntity.setManagers(managers);
+    return userNames.stream()
+                    .map(property -> identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, property.get(VALUE)))
+                    .filter(Objects::nonNull)
+                    .toList();
+  }
+
+  /**
+   * The cache times of the managers that the answer on a user or an identity
+   * embeds, for the entity tag of that answer: a change of one of them changes
+   * the tag
+   */
+  public static List<Long> getEmbeddedManagersCacheTimes(Identity identity, String expand, IdentityManager identityManager) {
+    if (identity.isSpace()
+        || !ArrayUtils.contains(StringUtils.split(expand, ","), MANAGER)
+        || identity.getProfile().getProperty(MANAGER) == null) {
+      return Collections.emptyList();
+    }
+    return getManagerIdentities(identity.getProfile(), identityManager).stream().map(Identity::getCacheTime).toList();
   }
 
   private static ProfilePropertyService getProfilePropertyService() {

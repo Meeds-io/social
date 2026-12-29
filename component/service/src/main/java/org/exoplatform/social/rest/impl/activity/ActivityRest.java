@@ -19,6 +19,7 @@
 package org.exoplatform.social.rest.impl.activity;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -76,6 +77,7 @@ import org.exoplatform.social.core.space.spi.SpaceService;
 import org.exoplatform.social.metadata.model.MetadataItem;
 import org.exoplatform.social.metadata.model.MetadataObject;
 import org.exoplatform.social.rest.api.EntityBuilder;
+import org.exoplatform.social.rest.api.RestProperties;
 import org.exoplatform.social.rest.api.RestUtils;
 import org.exoplatform.social.rest.entity.ActivityCommentCollectionEntity;
 import org.exoplatform.social.rest.entity.ActivityEntity;
@@ -373,7 +375,8 @@ public class ActivityRest implements ResourceContainer {
                                                    expand,
                                                    LocalizationFilter.getCurrentLocale(),
                                                    EntityBuilder.getProfileSettingsEtagValue(),
-                                                   EntityBuilder.getAnonymizationEtagValue()));
+                                                   EntityBuilder.getAnonymizationEtagValue(),
+                                                   computeEmbeddedCacheTimes(activity, expand)));
     EntityTag eTag = new EntityTag(eTagValue, true);
     Response.ResponseBuilder builder = request.evaluatePreconditions(eTag);
     if (builder == null) {
@@ -1231,6 +1234,34 @@ public class ActivityRest implements ResourceContainer {
       cacheTime = posterIdentity.getCacheTime() + cacheTime * 32;
     }
     return cacheTime;
+  }
+
+  /**
+   * The cache times of what the answer embeds besides the activity itself: the
+   * previewed comments, and the original of a shared post with its own. A
+   * change of one of their users renews these entries, and the tag follows.
+   */
+  private List<Long> computeEmbeddedCacheTimes(ExoSocialActivity activity, String expand) {
+    if (expand == null || activity.isComment() || activity.getParentId() != null) {
+      return Collections.emptyList();
+    }
+    List<String> expandFields = Arrays.asList(expand.split(","));
+    List<Long> cacheTimes = new ArrayList<>();
+    if (!expandFields.contains(EntityBuilder.COMMENTS_TYPE) && expandFields.contains(EntityBuilder.COMMENTS_PREVIEW_TYPE)) {
+      activityManager.getCommentsWithListAccess(activity, EntityBuilder.expandSubComments(expand), true)
+                     .loadAsList(0, EntityBuilder.COMMENTS_PREVIEW_LIMIT)
+                     .forEach(comment -> cacheTimes.add(comment.getCacheTime()));
+    }
+    String originalActivityId = expandFields.contains(RestProperties.SHARED) && activity.getTemplateParams() != null ?
+        activity.getTemplateParams().get(ActivityManager.SHARED_ACTIVITY_ID_PARAM) :
+        null;
+    ExoSocialActivity originalActivity = StringUtils.isBlank(originalActivityId) ? null :
+        activityManager.getActivity(originalActivityId);
+    if (originalActivity != null) {
+      cacheTimes.add(computeCacheTime(originalActivity));
+      cacheTimes.addAll(computeEmbeddedCacheTimes(originalActivity, expand.replace(RestProperties.SHARED, "")));
+    }
+    return cacheTimes;
   }
 
   private long computeLastUpdated(ExoSocialActivity activity) {

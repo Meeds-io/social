@@ -27,12 +27,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 
 import javax.ws.rs.core.CacheControl;
@@ -51,6 +53,7 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import org.exoplatform.commons.utils.ListAccess;
+import org.exoplatform.social.common.RealtimeListAccess;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.social.core.activity.model.ActivityStream;
 import org.exoplatform.social.core.activity.model.ActivityStreamImpl;
@@ -79,7 +82,7 @@ import org.exoplatform.social.rest.impl.user.UserRest;
  * The answers that carry profiles and set an expiry or a Last-Modified are
  * private to their reader, a 304 included. The space answers are checked again
  * at each read, and the tag of a profile answer changes with the settings it
- * reads.
+ * reads and with what it embeds.
  */
 @RunWith(MockitoJUnitRunner.Silent.class)
 public class ProfileAnswerCacheControlTest {
@@ -92,6 +95,9 @@ public class ProfileAnswerCacheControlTest {
 
   @Mock
   private ProfilePropertyService     profilePropertyService;
+
+  @Mock
+  private ActivityManager            activityManager;
 
   @Mock
   private Request                    request;
@@ -237,6 +243,104 @@ public class ProfileAnswerCacheControlTest {
     assertTagFollowsTheSettings(() -> activityRest.getActivityById(uriInfo, request, "5", null));
   }
 
+  @Test
+  public void testActivityAnswerTagFollowsAPreviewedComment() throws Exception {
+    ActivityRest activityRest = activityRest();
+    ExoSocialActivity comment = new ExoSocialActivityImpl();
+    comment.setCacheTime(1L);
+    @SuppressWarnings("unchecked")
+    RealtimeListAccess<ExoSocialActivity> comments = mock(RealtimeListAccess.class);
+    when(comments.loadAsList(0, EntityBuilder.COMMENTS_PREVIEW_LIMIT)).thenReturn(List.of(comment));
+    when(activityManager.getCommentsWithListAccess(any(), eq(false), eq(true))).thenReturn(comments);
+
+    // a change of a liker of the comment renews the comment only
+    assertNewAnswerAfter(() -> activityRest.getActivityById(uriInfo, request, "5", "likes,commentsPreview"),
+                         () -> comment.setCacheTime(2L));
+  }
+
+  @Test
+  public void testActivityAnswerTagFollowsTheOriginalPoster() throws Exception {
+    ActivityRest activityRest = activityRest();
+    Identity originalPoster = new Identity("8");
+    originalPoster.setCacheTime(1L);
+    when(identityManager.getIdentity("8")).thenReturn(originalPoster);
+    ActivityStreamImpl stream = new ActivityStreamImpl();
+    stream.setType(ActivityStream.Type.USER);
+    stream.setPrettyId("bob");
+    ExoSocialActivity original = new ExoSocialActivityImpl();
+    original.setPosterId("8");
+    original.setActivityStream(stream);
+    when(activityManager.getActivity("4")).thenReturn(original);
+    activityManager.getActivity("5").setTemplateParams(Map.of(ActivityManager.SHARED_ACTIVITY_ID_PARAM, "4"));
+
+    assertNewAnswerAfter(() -> activityRest.getActivityById(uriInfo, request, "5", "shared"),
+                         () -> originalPoster.setCacheTime(2L));
+  }
+
+  @Test
+  public void testUserAnswerTagFollowsTheManagers() throws Exception {
+    Identity identity = identity();
+    when(identityManager.getOrCreateUserIdentity("bob")).thenReturn(identity);
+    Identity manager = manager(identity);
+    UserRest userRest = userRest();
+
+    assertNewAnswerAfter(() -> userRest.getUserById(uriInfo, request, "bob", "manager"), () -> manager.setCacheTime(2L));
+  }
+
+  @Test
+  public void testIdentityByIdAnswerTagFollowsTheManagers() throws Exception {
+    Identity identity = identity();
+    when(identityManager.getIdentity(anyLong())).thenReturn(identity);
+    Identity manager = manager(identity);
+    IdentityRest identityRest = new IdentityRest(identityManager, profilePropertyService);
+
+    assertNewAnswerAfter(() -> identityRest.getIdentityById(uriInfo, request, 7L, "manager"), () -> manager.setCacheTime(2L));
+  }
+
+  @Test
+  public void testIdentityByRemoteIdAnswerTagFollowsTheManagers() throws Exception {
+    Identity identity = identity();
+    when(identityManager.getOrCreateIdentity("organization", "bob")).thenReturn(identity);
+    Identity manager = manager(identity);
+    IdentityRest identityRest = new IdentityRest(identityManager, profilePropertyService);
+
+    assertNewAnswerAfter(() -> identityRest.getIdentityByProviderIdAndRemoteId(uriInfo,
+                                                                               request,
+                                                                               "organization",
+                                                                               "bob",
+                                                                               "manager"),
+                         () -> manager.setCacheTime(2L));
+  }
+
+  private Identity manager(Identity identity) {
+    identity.getProfile().setProperty("manager", "carol");
+    Identity manager = new Identity("9");
+    manager.setCacheTime(1L);
+    when(identityManager.getOrCreateIdentity("organization", "carol")).thenReturn(manager);
+    entityBuilder.when(() -> EntityBuilder.getEmbeddedManagersCacheTimes(any(), any(), any())).thenCallRealMethod();
+    entityBuilder.when(() -> EntityBuilder.getManagerIdentities(any(), any())).thenCallRealMethod();
+    return manager;
+  }
+
+  /**
+   * A browser holding the tag of an answer gets a 304 while nothing changes,
+   * and a new answer once the change is made
+   */
+  private void assertNewAnswerAfter(Callable<Response> answer, Runnable change) throws Exception {
+    Object[] browserTag = new Object[1];
+    when(request.evaluatePreconditions(any(EntityTag.class))).thenAnswer(invocation -> invocation.getArgument(0)
+                                                                                                 .equals(browserTag[0]) ?
+        Response.notModified() :
+        null);
+    Response response = answer.call();
+    assertEquals(200, response.getStatus());
+    browserTag[0] = response.getMetadata().getFirst(HttpHeaders.ETAG);
+    assertEquals(304, answer.call().getStatus());
+
+    change.run();
+    assertEquals(200, answer.call().getStatus());
+  }
+
   private ActivityRest activityRest() {
     Identity identity = identity();
     when(identityManager.getOrCreateIdentity(anyString(), anyString())).thenReturn(identity);
@@ -248,7 +352,6 @@ public class ProfileAnswerCacheControlTest {
     ExoSocialActivity activity = new ExoSocialActivityImpl();
     activity.setPosterId("7");
     activity.setActivityStream(stream);
-    ActivityManager activityManager = mock(ActivityManager.class);
     when(activityManager.getActivity("5")).thenReturn(activity);
     when(activityManager.isActivityViewable(any(), any())).thenReturn(true);
     entityBuilder.when(() -> EntityBuilder.buildEntityFromActivity(any(), any(), any(), any()))

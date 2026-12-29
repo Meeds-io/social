@@ -169,7 +169,10 @@ public class IdentityRest implements ResourceContainer {
                                                    expandedSettings,
                                                    LocalizationFilter.getCurrentLocale(),
                                                    EntityBuilder.getProfileSettingsEtagValue(),
-                                                   EntityBuilder.getAnonymizationEtagValue()));
+                                                   EntityBuilder.getAnonymizationEtagValue(),
+                                                   EntityBuilder.getEmbeddedManagersCacheTimes(identity,
+                                                                                               expand,
+                                                                                               identityManager)));
 
     EntityTag eTag = new EntityTag(eTagValue, true);
     Response.ResponseBuilder builder = request.evaluatePreconditions(eTag);
@@ -265,7 +268,10 @@ public class IdentityRest implements ResourceContainer {
                                                    expand,
                                                    LocalizationFilter.getCurrentLocale(),
                                                    EntityBuilder.getProfileSettingsEtagValue(),
-                                                   EntityBuilder.getAnonymizationEtagValue()));
+                                                   EntityBuilder.getAnonymizationEtagValue(),
+                                                   EntityBuilder.getEmbeddedManagersCacheTimes(identity,
+                                                                                               expand,
+                                                                                               identityManager)));
 
     EntityTag eTag = new EntityTag(eTagValue, true);
     Response.ResponseBuilder builder = request.evaluatePreconditions(eTag);
