@@ -38,8 +38,8 @@
         ref="file"
         type="file"
         hidden
-        accept="image/*"
-        @change="uploadImage">
+        :accept="imageTypes.join()"
+        @change="chooseImage">
       <div v-if="image" class="position-relative mb-4">
         <img
           :src="image"
@@ -51,15 +51,13 @@
           :aria-label="$t('topBar.navigation.settings.card.deleteImage')"
           class="topbar-menu-card-preview-delete white position-absolute"
           icon
-          small
-          @click="$emit('update-image', {pageName, uploadId: '', image: null})">
+          @click="$emit('update-image', {pageName, file: null, image: null})">
           <v-icon size="16" class="error--text">fa-trash</v-icon>
         </v-btn>
       </div>
       <v-btn
         v-else
         id="topBarMenuCardImageUpload"
-        :loading="uploading"
         class="topbar-menu-card-upload border-color border-radius mb-4"
         block
         text
@@ -125,6 +123,8 @@ import { COLOR_PATTERN } from '../js/PreferenceValues.js';
 import { CARD_TEXTS, isCardUrl } from '../js/TopBarMenuCards.js';
 
 const MAX_IMAGE_SIZE_MB = 2;
+// the types the server accepts
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
 export default {
   props: {
@@ -144,8 +144,8 @@ export default {
   },
   data: () => ({
     texts: CARD_TEXTS,
+    imageTypes: IMAGE_TYPES,
     translationsReady: false,
-    uploading: false,
   }),
   computed: {
     validUrl() {
@@ -182,14 +182,14 @@ export default {
         }
       });
     },
-    async uploadImage(event) {
+    async chooseImage(event) {
       const file = event.target.files?.[0];
       // the same file can be chosen again
       event.target.value = '';
       if (!file) {
         return;
       }
-      if (!file.type.startsWith('image/')) {
+      if (!this.imageTypes.includes(file.type)) {
         this.alertError('imageTypeError');
         return;
       }
@@ -197,19 +197,13 @@ export default {
         this.alertError('imageSizeError');
         return;
       }
-      // the image goes to the card it was chosen for, whichever page is shown once it is uploaded
+      // sent with the save: an upload serves one save only, which may fail. The image goes to the card it was chosen
+      // for, whichever page is shown once it is read
       const pageName = this.pageName;
-      this.setUploading(true);
       try {
-        const uploadId = await this.$uploadService.upload(file);
-        if (!uploadId) {
-          throw new Error('upload refused');
-        }
-        this.$emit('update-image', {pageName, uploadId: String(uploadId), image: await this.readImage(file)});
+        this.$emit('update-image', {pageName, file, image: await this.readImage(file)});
       } catch (e) {
-        this.alertError('imageUploadError');
-      } finally {
-        this.setUploading(false);
+        this.alertError('imageReadError');
       }
     },
     readImage(file) {
@@ -219,10 +213,6 @@ export default {
         reader.onerror = () => reject(reader.error);
         reader.readAsDataURL(file);
       });
-    },
-    setUploading(uploading) {
-      this.uploading = uploading;
-      this.$emit('uploading', uploading);
     },
     alertError(key) {
       document.dispatchEvent(new CustomEvent('alert-message', {detail: {

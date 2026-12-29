@@ -84,10 +84,10 @@
           :image="cardImage"
           class="mt-4"
           @update-card="setCardField"
-          @update-image="setCardImage"
-          @uploading="uploads += $event ? 1 : -1" />
+          @update-image="setCardImage" />
         <div
           v-if="invalidPage"
+          id="topBarMenuCardUrlAlert"
           class="text-body error--text mt-4"
           role="alert">
           {{ $t('topBar.navigation.settings.card.invalidUrlOf', [invalidPage.label]) }}
@@ -107,7 +107,7 @@
         </v-btn>
         <v-btn
           id="topBarMenuColumnsApply"
-          :disabled="loading || !pages.length || uploads > 0 || !!invalidPage"
+          :disabled="loading || !pages.length || !!invalidPage"
           color="primary"
           elevation="0"
           @click="apply">
@@ -133,9 +133,8 @@ export default {
     submenuColumns: {},
     submenuCards: {},
     cardImages: {},
-    // the images chosen since the last save, by page name: an upload id, empty to remove the image
-    cardUploads: {},
-    uploads: 0,
+    // the images chosen since the last save, by page name: a file, null to remove the image
+    cardFiles: {},
   }),
   computed: {
     emptyReason() {
@@ -171,12 +170,12 @@ export default {
     },
   },
   methods: {
-    open(settings, cardUploads) {
+    open(settings, cardFiles) {
       this.reset();
       this.submenuColumns = settings.submenuColumns || {};
       this.submenuCards = settings.submenuCards || {};
       this.cardImages = settings.cardImages || {};
-      this.cardUploads = cardUploads || {};
+      this.cardFiles = cardFiles || {};
       this.$refs.drawer.open();
       void this.loadPages();
     },
@@ -184,7 +183,6 @@ export default {
       this.pages = [];
       this.pageName = null;
       this.failed = false;
-      this.uploads = 0;
     },
     close() {
       this.$refs.drawer.close();
@@ -220,8 +218,8 @@ export default {
     setCardField({pageName, name, value}) {
       this.submenuCards = {...this.submenuCards, [pageName]: {...ownValue(this.submenuCards, pageName), [name]: value}};
     },
-    setCardImage({pageName, uploadId, image}) {
-      this.cardUploads = {...this.cardUploads, [pageName]: uploadId};
+    setCardImage({pageName, file, image}) {
+      this.cardFiles = {...this.cardFiles, [pageName]: file};
       this.cardImages = {...this.cardImages, [pageName]: image};
     },
     apply() {
@@ -229,7 +227,7 @@ export default {
         submenuColumns: this.submenuColumns,
         submenuCards: this.submenuCards,
         cardImages: this.cardImages,
-        cardUploads: this.cardUploads,
+        cardFiles: this.cardFiles,
       });
       this.close();
     },

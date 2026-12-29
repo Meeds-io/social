@@ -34,11 +34,11 @@
     <div
       v-if="card.label"
       :style="{color: labelColor}"
-      class="text-font-small-size text-uppercase text-break font-weight-bold mb-2">
+      class="topbar-menu-card-label text-font-small-size text-uppercase text-break font-weight-bold mb-2">
       {{ card.label }}
     </div>
-    <div v-if="card.title" class="text-font-size text-break font-weight-bold mb-2">{{ card.title }}</div>
-    <div v-if="card.text" class="text-font-small-size text-break mb-2">{{ card.text }}</div>
+    <div v-if="card.title" class="topbar-menu-card-title text-font-size text-break font-weight-bold mb-2">{{ card.title }}</div>
+    <div v-if="card.text" class="topbar-menu-card-text text-font-small-size text-break mb-2">{{ card.text }}</div>
     <!-- an entry of the menu for the arrow keys, and for the click that closes it -->
     <a
       v-if="card.url"

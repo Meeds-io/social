@@ -61,7 +61,7 @@
             :title="$t('topBar.navigation.settings.columns.edit')"
             :aria-label="$t('topBar.navigation.settings.columns.edit')"
             icon
-            @click="$refs.columnsDrawer.open(settings, cardUploads)">
+            @click="$refs.columnsDrawer.open(settings, cardFiles)">
             <v-icon size="18" class="icon-default-color">fa-edit</v-icon>
           </v-btn>
         </top-bar-navigation-menu-settings-choice>
@@ -137,8 +137,8 @@ export default {
     drawer: false,
     saving: false,
     settings: {},
-    // the images chosen since the last save, by the name of the card's page: an upload id, empty to remove the image
-    cardUploads: {},
+    // the images chosen since the last save, by the name of the card's page: a file, null to remove the image
+    cardFiles: {},
     // The choice in force when no option is stored, which the drawer shows: the bar stays at the top when the site
     // branding makes it sticky or its top banner section has its own sticky option
     currentOnScroll: 'SCROLLS_AWAY',
@@ -215,20 +215,44 @@ export default {
     },
     reset() {
       this.settings = {...this.$root.settings};
-      this.cardUploads = {};
+      this.cardFiles = {};
       const section = this.$root.$el?.closest?.('.layout-banner-top-section');
       this.currentOnScroll = document.body.classList.contains('topbar-sticky') || section?.classList?.contains?.('layout-sticky-section') ? 'STAYS_AT_TOP' : 'SCROLLS_AWAY';
       this.saving = false;
     },
-    applySubmenus({submenuColumns, submenuCards, cardImages, cardUploads}) {
+    applySubmenus({submenuColumns, submenuCards, cardImages, cardFiles}) {
       this.settings = {...this.settings, submenuColumns, submenuCards, cardImages};
-      this.cardUploads = cardUploads;
+      this.cardFiles = cardFiles;
     },
     close() {
       this.$refs.drawer.close();
     },
+    // The chosen images, uploaded at each save: a save uses its uploads up, even one that fails. Null when one is not
+    // uploaded, nothing being saved then
+    async uploadImages() {
+      try {
+        return Object.fromEntries(await Promise.all(Object.entries(this.cardFiles).map(async ([pageName, file]) => {
+          const uploadId = file ? await this.$uploadService.upload(file) : '';
+          if (file && !uploadId) {
+            throw new Error('upload refused');
+          }
+          return [pageName, String(uploadId)];
+        })));
+      } catch (e) {
+        document.dispatchEvent(new CustomEvent('alert-message', {detail: {
+          alertType: 'error',
+          alertMessage: this.$t('topBar.navigation.settings.card.imageUploadError'),
+        }}));
+        return null;
+      }
+    },
     async save() {
       this.saving = true;
+      const images = await this.uploadImages();
+      if (!images) {
+        this.saving = false;
+        return;
+      }
       const params = new URLSearchParams({
         siteType: this.$root.siteKeyType,
         siteName: this.$root.siteKeyName,
@@ -243,7 +267,7 @@ export default {
           },
           body: JSON.stringify({
             preferences: toPreferences(this.settings),
-            images: this.cardUploads,
+            images,
           }),
         });
         if (!response.ok) {

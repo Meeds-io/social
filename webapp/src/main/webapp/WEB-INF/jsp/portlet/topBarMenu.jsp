@@ -63,7 +63,7 @@
             .append(URLEncoder.encode(submenuCards, "UTF-8").replace("+", "%20"))
             .append("')");
     String menuName = preferences.getValue("menuName", null);
-    PortalConfig cardsSite = menuName == null ? null : ExoContainerContext.getService(LayoutService.class).getPortalConfig(siteKey);
+    PortalConfig cardsSite = menuName == null || !menuName.matches("^[A-Za-z0-9_-]{1,64}$") ? null : ExoContainerContext.getService(LayoutService.class).getPortalConfig(siteKey);
     if (cardsSite != null) {
       AttachmentService attachmentService = ExoContainerContext.getService(AttachmentService.class);
       JSONObject cardImages = new JSONObject();
