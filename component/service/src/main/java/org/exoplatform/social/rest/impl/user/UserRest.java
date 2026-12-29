@@ -107,7 +107,6 @@ import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.MembershipEntry;
 import org.exoplatform.services.thumbnail.ImageThumbnailService;
 import org.exoplatform.services.user.UserStateService;
-import org.exoplatform.social.common.Utils;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.identity.model.Profile.UpdateType;
@@ -1135,7 +1134,7 @@ public class UserRest implements ResourceContainer, Startable {
                                     @Parameter(description = "The value of lastModified parameter will determine whether the query should be cached by browser or not. If not set, no 'expires HTTP Header will be sent'")
                                     @QueryParam("lastModified")
                                     String lastModified,
-                                    @Parameter(description = "Resized avatar size. Use 0x0 for original size.")
+                                    @Parameter(description = "Resized avatar size, as <width>x<height>. The original is answered when a side is 0. Each side is rounded up to 50, 100, 192, 250, 400, 600, 800, 1200 or 1600, 1600 at most. A smaller image is answered as it is.")
                                     @DefaultValue("100x100")
                                     @QueryParam("size")
                                     String size,
@@ -1187,7 +1186,10 @@ public class UserRest implements ResourceContainer, Startable {
           return Response.status(Status.NOT_FOUND).build();
         }
 
-        int[] dimension = Utils.parseDimension(size);
+        int[] dimension = RestUtils.parseImageSize(size);
+        if (dimension == null) {
+          return Response.status(Status.BAD_REQUEST).entity(RestUtils.SIZE_INVALID).build();
+        }
         byte[] avatarContent = null;
         try {
           FileItem avatarFile = identityManager.getAvatarFile(identity);

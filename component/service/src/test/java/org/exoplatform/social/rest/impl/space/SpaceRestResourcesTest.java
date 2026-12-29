@@ -505,6 +505,48 @@ public class SpaceRestResourcesTest extends AbstractResourceTest {
     assertEquals(595, receivedImage.getHeight());
   }
 
+  public void testGetSpaceAvatarAtAListedSize() throws Exception {
+    String user = "john";
+
+    Space space = getSpaceInstance(1, user);
+    uploadSpaceAvatar(user, space.getId(), "hr-avatar.png");
+
+    space = spaceService.getSpaceById(space.getId());
+    assertNotNull(space.getAvatarUrl());
+
+    startSessionAs("mary");
+
+    String avatarUrl = space.getAvatarUrl().replace("/portal/rest", "");
+
+    ContainerResponse response = service("GET", avatarUrl + "&size=35x35", "", null, null);
+    assertNotNull(response);
+    assertEquals(200, response.getStatus());
+
+    BufferedImage receivedImage = ImageIO.read(new ByteArrayInputStream((byte[]) response.getEntity()));
+    assertEquals(50, receivedImage.getWidth());
+    assertEquals(50, receivedImage.getHeight());
+  }
+
+  public void testGetSpaceAvatarWithAnUnusableSize() throws Exception {
+    String user = "john";
+
+    Space space = getSpaceInstance(1, user);
+    uploadSpaceAvatar(user, space.getId(), "hr-avatar.png");
+
+    space = spaceService.getSpaceById(space.getId());
+    assertNotNull(space.getAvatarUrl());
+
+    startSessionAs("mary");
+
+    String avatarUrl = space.getAvatarUrl().replace("/portal/rest", "");
+
+    for (String size : new String[] { "-100x100", "100x-100", "0x-1", "-1x0", "axb", "100x" + "9".repeat(20) }) {
+      ContainerResponse response = service("GET", avatarUrl + "&size=" + size, "", null, null);
+      assertNotNull(response);
+      assertEquals(size, 400, response.getStatus());
+    }
+  }
+
   public void testGetSpaceBannerForAnonymous() throws Exception {
     String user = "john";
 
