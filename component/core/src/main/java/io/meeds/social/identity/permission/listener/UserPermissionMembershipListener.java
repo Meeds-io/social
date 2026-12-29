@@ -38,8 +38,9 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 
 /**
- * Keeps {@code SOC_USER_PERMISSION} (direct + inherited rows) and the
- * {@code social_user_permission} ES index in sync with every membership change,
+ * Keeps {@code SOC_USER_PERMISSION} (direct + inherited rows) in sync with every
+ * membership change, and queues the indexing of the user's profile, whose
+ * document holds these permissions.
  */
 @Component
 public class UserPermissionMembershipListener extends MembershipEventListener {
@@ -98,7 +99,6 @@ public class UserPermissionMembershipListener extends MembershipEventListener {
                                                           userName,
                                                           organizationService.getMembershipHandler()
                                                                              .findMembershipsByUser(userName, true));
-      indexingService.reindex(UserPermissionService.INDEX_CONNECTOR_NAME, userName);
       indexingService.reindex(ProfileIndexingServiceConnector.TYPE, String.valueOf(identityId));
       identityStorage.updateIdentityMembership(userName);
     } catch (Exception e) {
