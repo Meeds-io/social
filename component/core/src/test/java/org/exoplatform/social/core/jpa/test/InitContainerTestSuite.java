@@ -48,6 +48,7 @@ import org.exoplatform.social.core.jpa.storage.dao.SpaceDAOTest;
 import org.exoplatform.social.core.jpa.storage.dao.SpaceExternalInvitationDAOTest;
 import org.exoplatform.social.core.jpa.storage.dao.SpaceMemberDAOTest;
 import org.exoplatform.social.core.jpa.storage.dao.StreamItemDAOTest;
+import org.exoplatform.social.core.jpa.storage.dao.jpa.ActivityStreamPageTest;
 import org.exoplatform.social.core.listeners.ActivityMetadataListenerTest;
 import org.exoplatform.social.core.listeners.ActivityTagMetadataListenerTest;
 import org.exoplatform.social.core.listeners.GroupSynchronizationSocialProfileListenerTest;
@@ -93,6 +94,7 @@ import io.meeds.social.translation.storage.cache.CachedTranslationStorageCacheTe
 
 @SuiteClasses({
   ActivityDAOTest.class,
+  ActivityStreamPageTest.class,
   IdentityDAOTest.class,
   IdentityKeysetQueriesTest.class,
   StreamItemDAOTest.class,
