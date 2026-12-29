@@ -202,4 +202,16 @@
     </createIndex>
   </changeSet>
 
+  <!-- Read when an activity is deleted, to delete the items of its children -->
+  <changeSet author="metadata" id="1.0.0-exo-98247-01">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="SOC_METADATA_ITEMS" columnNames="PARENT_OBJECT_ID" />
+      </not>
+    </preConditions>
+    <createIndex tableName="SOC_METADATA_ITEMS" indexName="IDX_SOC_METADATA_ITEMS_PARENT_01">
+      <column name="PARENT_OBJECT_ID" type="NVARCHAR(255)"></column>
+    </createIndex>
+  </changeSet>
+
 </databaseChangeLog>
