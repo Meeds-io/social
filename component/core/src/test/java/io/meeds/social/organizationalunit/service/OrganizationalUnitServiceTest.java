@@ -22,6 +22,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
@@ -29,10 +30,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.Before;
@@ -43,10 +47,14 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.organization.Group;
 import org.exoplatform.services.organization.GroupHandler;
 import org.exoplatform.services.organization.NestedMembership;
 import org.exoplatform.services.organization.OrganizationService;
+import org.exoplatform.services.security.Identity;
+import org.exoplatform.social.core.manager.IdentityManager;
+import org.exoplatform.social.core.space.spi.SpaceService;
 
 import io.meeds.social.organizationalunit.model.OrganizationalUnit;
 import io.meeds.social.organizationalunit.storage.OrganizationalUnitStorage;
@@ -58,6 +66,8 @@ public class OrganizationalUnitServiceTest {
 
   private static final String LABEL    = "Test Group";
 
+  private static final List<String> COUNTED_GROUP_IDS = List.of("/organization/a", "/organization/b");
+
   @Mock
   private OrganizationalUnitStorage organizationalUnitStorage;
 
@@ -66,6 +76,15 @@ public class OrganizationalUnitServiceTest {
 
   @Mock
   private GroupHandler              groupHandler;
+
+  @Mock
+  private UserACL                   userACL;
+
+  @Mock
+  private SpaceService              spaceService;
+
+  @Mock
+  private IdentityManager           identityManager;
 
   @InjectMocks
   private OrganizationalUnitService organizationalUnitService;
@@ -305,6 +324,62 @@ public class OrganizationalUnitServiceTest {
 
     verify(organizationalUnitStorage, times(1)).setOrganizationalUnit(GROUP_ID, null, false);
     verify(groupHandler, never()).findGroupById(anyString());
+  }
+
+  @Test
+  public void testAdministratorIsGivenEveryCountWithOneRead() {
+    Identity identity = unrestricted();
+    when(userACL.isAdministrator(identity)).thenReturn(true);
+    when(identityManager.countUsersByGroupIds(COUNTED_GROUP_IDS)).thenReturn(Map.of("/organization/a", 3L));
+
+    assertEquals(Map.of("/organization/a", 3L, "/organization/b", 0L),
+                 organizationalUnitService.countListableGroupMembers(List.of("/organization/a",
+                                                                             "/organization/b",
+                                                                             "/organization/a"),
+                                                                     identity));
+    verify(identityManager).countUsersByGroupIds(any());
+    verify(userACL, never()).hasPermission(any(), any(), any(), any(Identity.class));
+  }
+
+  @Test
+  public void testOnlyTheGroupsWhoseMembersTheUserListsAreCounted() {
+    Identity identity = unrestricted();
+    when(userACL.hasPermission("group", "/organization/b", "listMembers", identity)).thenReturn(true);
+    when(identityManager.countUsersByGroupIds(List.of("/organization/b"))).thenReturn(Map.of("/organization/b", 2L));
+
+    assertEquals(Map.of("/organization/b", 2L),
+                 organizationalUnitService.countListableGroupMembers(COUNTED_GROUP_IDS, identity));
+  }
+
+  @Test
+  public void testNothingIsReadWhenNoGroupIsListable() {
+    assertEquals(Collections.emptyMap(),
+                 organizationalUnitService.countListableGroupMembers(COUNTED_GROUP_IDS, unrestricted()));
+    verifyNoInteractions(identityManager);
+  }
+
+  @Test
+  public void testGuestIsGivenNoCount() {
+    Identity identity = new Identity("john");
+    // Even one who lists the members of a group: the users list shows a guest
+    // only the members of their own spaces
+    lenient().when(userACL.hasPermission("group", "/organization/a", "listMembers", identity)).thenReturn(true);
+    when(spaceService.getUsersListGroupIds("john", null, COUNTED_GROUP_IDS)).thenReturn(Collections.emptyList());
+
+    assertEquals(Collections.emptyMap(),
+                 organizationalUnitService.countListableGroupMembers(COUNTED_GROUP_IDS, identity));
+    verifyNoInteractions(identityManager);
+  }
+
+  @Test
+  public void testNoCountWithoutAUser() {
+    assertEquals(Collections.emptyMap(), organizationalUnitService.countListableGroupMembers(COUNTED_GROUP_IDS, null));
+    verifyNoInteractions(identityManager);
+  }
+
+  private Identity unrestricted() {
+    lenient().when(spaceService.getUsersListGroupIds(any(), any(), any())).thenReturn(null);
+    return new Identity("john");
   }
 
 }

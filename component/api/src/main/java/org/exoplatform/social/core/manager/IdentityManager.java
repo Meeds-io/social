@@ -38,6 +38,7 @@ import org.exoplatform.social.core.storage.api.IdentityStorage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Provides APIs to manage identities.
@@ -190,6 +191,18 @@ public interface IdentityManager {
    * @param value its new value, null to clear it
    */
   default void updateProfileProperty(Identity identity, String propertyName, String value) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
+   * Counts the enabled users of several groups at once, the members of their
+   * nested groups included
+   *
+   * @param groupIds ids of the groups
+   * @return the number of users of each group, a group without any user being
+   *         absent
+   */
+  default Map<String, Long> countUsersByGroupIds(List<String> groupIds) {
     throw new UnsupportedOperationException();
   }
 

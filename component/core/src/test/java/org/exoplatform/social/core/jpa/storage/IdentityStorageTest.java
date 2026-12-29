@@ -47,6 +47,7 @@ import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.identity.provider.SpaceIdentityProvider;
 import org.exoplatform.social.core.jpa.test.AbstractCoreTest;
+import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.model.AvatarAttachment;
 import org.exoplatform.social.core.model.BannerAttachment;
 import org.exoplatform.social.core.profile.ProfileFilter;
@@ -1013,6 +1014,53 @@ public class IdentityStorageTest extends AbstractCoreTest {
     includingInheritedFilter.setGroupIds(groupIds);
     includingInheritedFilter.setIncludeInheritedMemberships(true);
     assertEquals(2, identityStorage.getIdentitiesByProfileFilterCount("organization", includingInheritedFilter));
+  }
+
+  /**
+   * Tests {@link IdentityStorage#countUsersByGroupIds(List)}: for each group,
+   * the number the users list counts for it, the members of its nested groups
+   * included, with one query for all the groups
+   */
+  public void testCountUsersByGroupIds() throws Exception {
+    Identity direct = createProfiledIdentity("countdirect");
+    Identity inherited = createProfiledIdentity("countinherited");
+    Identity disabled = createProfiledIdentity("countdisabled");
+    Identity deleted = createProfiledIdentity("countdeleted");
+    Identity external = createProfiledIdentity("countexternal");
+    external.getProfile().setProperty("external", "true");
+    identityStorage.saveProfile(external.getProfile());
+    seedUserPermission(Long.parseLong(external.getId()), "countexternal", "/count/one", "member");
+    seedUserPermission(Long.parseLong(direct.getId()), "countdirect", "/count/one", "member");
+    seedUserPermission(Long.parseLong(direct.getId()), "countdirect", "/count/one", "manager");
+    seedUserPermission(Long.parseLong(direct.getId()), "countdirect", "/count/two", "member");
+    seedUserPermission(Long.parseLong(inherited.getId()), "countinherited", "/count/one", "member", false);
+    seedUserPermission(Long.parseLong(disabled.getId()), "countdisabled", "/count/two", "member");
+    seedUserPermission(Long.parseLong(deleted.getId()), "countdeleted", "/count/two", "member");
+    seedUserPermission(Long.parseLong(disabled.getId()), "countdisabled", "/count/off", "member");
+    // A space named as the disabled user isn't counted for them
+    Identity space = new Identity(SpaceIdentityProvider.NAME, "countdisabled");
+    identityStorage.saveIdentity(space);
+    tearDownIdentityList.add(space);
+    identityStorage.processEnabledIdentity(disabled, false);
+    identityStorage.deleteIdentity(deleted);
+
+    List<String> groupIds = List.of("/count/one", "/count/two", "/count/off", "/count/none");
+    Map<String, Long> counts = identityStorage.countUsersByGroupIds(groupIds);
+
+    assertEquals(Map.of("/count/one", 3L, "/count/two", 1L), counts);
+    assertEquals(counts, getService(IdentityManager.class).countUsersByGroupIds(groupIds));
+    for (String groupId : groupIds) {
+      // The filter of the users list, whose size the table showed
+      ProfileFilter filter = new ProfileFilter();
+      filter.setName("");
+      filter.setUserType("");
+      filter.setGroupIds(List.of(groupId));
+      filter.setIncludeInheritedMemberships(true);
+      assertEquals(groupId,
+                   identityStorage.getIdentitiesByProfileFilterCount("organization", filter),
+                   counts.getOrDefault(groupId, 0L).intValue());
+    }
+    assertEquals(Collections.emptyMap(), identityStorage.countUsersByGroupIds(Collections.emptyList()));
   }
 
   private Identity createProfiledIdentity(String userName) {

@@ -208,6 +208,16 @@ public interface IdentityDAO extends GenericDAO<IdentityEntity, Long> {
   }
 
   /**
+   * Counts the enabled users of several groups with one query, the members of
+   * their nested groups included
+   *
+   * @param groupIds ids of the groups
+   * @return the number of users of each group, a group without any user being
+   *         absent
+   */
+  Map<String, Long> countUsersByGroupIds(List<String> groupIds);
+
+  /**
    * Count identities by providerId
    *
    * @param providerId

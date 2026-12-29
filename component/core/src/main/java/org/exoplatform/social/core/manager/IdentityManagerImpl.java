@@ -157,6 +157,11 @@ public class IdentityManagerImpl implements IdentityManager {
     return getRelationshipManager().getConnections(identity);
   }
 
+  @Override
+  public Map<String, Long> countUsersByGroupIds(List<String> groupIds) {
+    return identityStorage.countUsersByGroupIds(groupIds);
+  }
+
   /**
    * {@inheritDoc}
    */
