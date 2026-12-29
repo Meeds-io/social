@@ -23,12 +23,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import org.exoplatform.services.cache.CacheService;
-import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
 
-import lombok.Getter;
+import io.meeds.web.security.service.AttemptCountService;
+
 import lombok.Setter;
 
 /**
@@ -40,9 +39,8 @@ import lombok.Setter;
  * {@link EmailOtpPlugin} (the {@code meeds.apiKey.otp.email.*} settings), as
  * are its caches, under the purpose-bound key of this method. The send lock
  * is taken first, on every request, refused ones included, and holds per
- * user whatever the address; a wrong code keeps it. Wrong guesses are
- * bounded as the OTP service bounds them, per user over
- * {@code meeds.apiKey.otp.maxTentatives.ttl}
+ * user whatever the address; a wrong code keeps it. The attempts at the code
+ * are counted per user by {@link AttemptCountService}, in the settings store
  * ({@link #validateOtp(String, String)}). Once the change is
  * written, the former address is told of it
  * ({@link #sendChangeNotice(String, String)}).
@@ -50,33 +48,15 @@ import lombok.Setter;
 @Service
 public class EmailChangeEmailOtpPlugin extends EmailOtpPlugin implements EmailChangeOtpPlugin {
 
-  private static final Log    LOG                 = ExoLogger.getLogger(EmailChangeEmailOtpPlugin.class);
-
-  private static final String TENTATIVES_CACHE_NAME = "otp.emailChange.tentatives";
-
-  private static final char   EXPIRY_SEPARATOR      = ':';
+  private static final Log    LOG                   = ExoLogger.getLogger(EmailChangeEmailOtpPlugin.class);
 
   /**
-   * Serializes the read, increment and write of the wrong-guess count:
-   * concurrent guesses would otherwise count as one
+   * Name under which the attempts at the code of an email change are counted
    */
-  private final Object        attemptsLock          = new Object();
+  private static final String EMAIL_CHANGE_ATTEMPTS = "otp.emailChange";
 
   @Autowired
-  private CacheService        tentativesCacheService;
-
-  @Value("${meeds.apiKey.otp.maxTentatives.count:5}")
-  @Getter
-  @Setter
-  private long                maxAttempts;
-
-  /** Minutes a wrong-guess count lives after the last wrong guess */
-  @Value("${meeds.apiKey.otp.maxTentatives.ttl:5}")
-  @Getter
-  @Setter
-  private long                attemptsTtl;
-
-  private ExoCache<String, String> tentativesCache;
+  private AttemptCountService attemptCountService;
 
   @Value("${meeds.emailChange.otp.email.templatePath:assets/email-change-otp-email-content.html}")
   @Setter
@@ -117,36 +97,27 @@ public class EmailChangeEmailOtpPlugin extends EmailOtpPlugin implements EmailCh
   }
 
   /**
-   * Bounds the wrong guesses at the user's code as the OTP service bounds the
-   * other methods: per user, {@code meeds.apiKey.otp.maxTentatives.count} of
-   * them, in a count that lives {@code meeds.apiKey.otp.maxTentatives.ttl}
-   * minutes after the last one and that a valid code clears. At the limit the
-   * code is dropped, and every code is refused until the count expires: a new
-   * send does not start it again. The OTP service's own count does not bound
-   * this code: it is cleared by any valid code, and the email change checks the
-   * code of the current address in the same request. Guesses are counted one
-   * at a time on a server, so concurrent requests never count as one.
+   * Counts the attempt before the code is checked:
+   * {@code meeds.apiKey.otp.maxTentatives.count} of them are allowed per user,
+   * in a count that lives {@code meeds.apiKey.otp.maxTentatives.ttl} minutes
+   * after the last one and that a valid code clears. At the limit the code is
+   * dropped, and every code is refused until the count expires: a new send does
+   * not start it again. This code has a count of its own, as the OTP service's
+   * count is cleared by any valid code and the email change checks the code of
+   * the current address in the same request.
    */
   @Override
   public boolean validateOtp(String userName, String otpCode) {
-    synchronized (attemptsLock) {
-      long attempts = getAttempts(userName);
-      if (attempts >= maxAttempts) {
-        return false;
-      }
-      boolean valid = super.validateOtp(userName, otpCode);
-      if (valid) {
-        getTentativesCache().remove(userName);
-      } else {
-        getTentativesCache().put(userName,
-                                 String.valueOf(System.currentTimeMillis() + attemptsTtl * 60000) + EXPIRY_SEPARATOR
-                                     + (attempts + 1));
-        if (attempts + 1 >= maxAttempts) {
-          getOtpCache().remove(getCacheKey(userName));
-        }
-      }
-      return valid;
+    if (!attemptCountService.countAttempt(userName, EMAIL_CHANGE_ATTEMPTS)) {
+      return false;
     }
+    boolean valid = super.validateOtp(userName, otpCode);
+    if (valid) {
+      attemptCountService.resetAttempts(userName, EMAIL_CHANGE_ATTEMPTS);
+    } else if (!attemptCountService.hasAttemptsLeft(userName, EMAIL_CHANGE_ATTEMPTS)) {
+      getOtpCache().remove(getCacheKey(userName));
+    }
+    return valid;
   }
 
   /**
@@ -178,32 +149,6 @@ public class EmailChangeEmailOtpPlugin extends EmailOtpPlugin implements EmailCh
   @Override
   protected String getStoredCode(String otpCode, String recipientEmail) {
     return EmailChangeOtpPlugin.bindCode(otpCode, recipientEmail);
-  }
-
-  /**
-   * The count carries its expiry, as the OTP service's own count does: the
-   * attempts window is {@code meeds.apiKey.otp.maxTentatives.ttl} whatever
-   * lifetime the declaration of the cache gives its entries, and an entry the
-   * cache drops sooner counts no attempt
-   */
-  private long getAttempts(String userName) {
-    String storedCount = getTentativesCache().get(userName);
-    if (storedCount == null) {
-      return 0;
-    }
-    int separator = storedCount.indexOf(EXPIRY_SEPARATOR);
-    if (separator < 0) {
-      return 0;
-    }
-    long expiry = Long.parseLong(storedCount.substring(0, separator));
-    return expiry > System.currentTimeMillis() ? Long.parseLong(storedCount.substring(separator + 1)) : 0;
-  }
-
-  private ExoCache<String, String> getTentativesCache() {
-    if (tentativesCache == null) {
-      tentativesCache = tentativesCacheService.getCacheInstance(TENTATIVES_CACHE_NAME);
-    }
-    return tentativesCache;
   }
 
 }
