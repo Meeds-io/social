@@ -5,6 +5,7 @@ export function getNestedGroups(groupId, limit, offset) {
   form.append('limit', limit);
   form.append('offset', offset);
   form.append('returnSize', true);
+  form.append('returnMembersCount', true);
   const params= new URLSearchParams(form).toString();
   return fetch(`${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/groups/nested?${params}`, {
     method: 'GET',

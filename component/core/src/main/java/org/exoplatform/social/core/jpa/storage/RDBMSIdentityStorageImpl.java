@@ -773,6 +773,11 @@ public class RDBMSIdentityStorageImpl implements IdentityStorage {
                                                      profileFilter.isIncludeInheritedMemberships());
   }
 
+  @Override
+  public Map<String, Long> countUsersByGroupIds(List<String> groupIds) {
+    return getIdentityDAO().countUsersByGroupIds(groupIds);
+  }
+
   public List<Identity> getIdentitiesForUnifiedSearch(final String providerId,
                                                       final ProfileFilter profileFilter,
                                                       long offset, long limit) throws IdentityStorageException {

@@ -18,22 +18,31 @@
  */
 package io.meeds.social.organizationalunit.service;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
 import org.exoplatform.services.organization.Group;
 import org.exoplatform.services.organization.OrganizationService;
+import org.exoplatform.services.security.Identity;
+import org.exoplatform.social.core.manager.IdentityManager;
+import org.exoplatform.social.core.space.spi.SpaceService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.meeds.social.organizationalunit.model.OrganizationalUnit;
+import io.meeds.social.organizationalunit.plugin.GroupAclPlugin;
 import io.meeds.social.organizationalunit.storage.OrganizationalUnitStorage;
 
 @Service
@@ -48,6 +57,15 @@ public class OrganizationalUnitService {
 
   @Autowired
   private OrganizationService       organizationService;
+
+  @Autowired
+  private UserACL                   userACL;
+
+  @Autowired
+  private SpaceService              spaceService;
+
+  @Autowired
+  private IdentityManager           identityManager;
 
   public boolean isOrganizationalUnit(String groupId) {
     return organizationalUnitStorage.isOrganizationalUnit(groupId);
@@ -169,6 +187,39 @@ public class OrganizationalUnitService {
     } else {
       organizationalUnitStorage.setOrganizationalUnit(groupId, null, false);
     }
+  }
+
+  /**
+   * Counts the members of groups under the rule {@code UserRest#getUsers} applies
+   * to list them: a change to one is to be made to the other.
+   *
+   * @param groupIds the groups to count the members of
+   * @param identity the user asking for the counts
+   * @return the number of members of each group whose members the user can
+   *         list, members of its nested groups included. A group the user isn't
+   *         given a count for is absent.
+   */
+  public Map<String, Long> countListableGroupMembers(List<String> groupIds, Identity identity) {
+    // A guest is listed only the members of their own spaces: the users list is
+    // left to count them
+    if (identity == null || spaceService.getUsersListGroupIds(identity.getUserId(), null, groupIds) != null) {
+      return Collections.emptyMap();
+    }
+    boolean isAdministrator = userACL.isAdministrator(identity);
+    List<String> listableGroupIds = groupIds.stream()
+                                            .distinct()
+                                            .filter(groupId -> isAdministrator
+                                                || userACL.hasPermission(GroupAclPlugin.OBJECT_TYPE,
+                                                                         groupId,
+                                                                         GroupAclPlugin.LIST_MEMBERS_PERMISSION_TYPE,
+                                                                         identity))
+                                            .toList();
+    if (listableGroupIds.isEmpty()) {
+      return Collections.emptyMap();
+    }
+    Map<String, Long> usersCounts = identityManager.countUsersByGroupIds(listableGroupIds);
+    return listableGroupIds.stream()
+                           .collect(Collectors.toMap(Function.identity(), groupId -> usersCounts.getOrDefault(groupId, 0L)));
   }
 
 }
