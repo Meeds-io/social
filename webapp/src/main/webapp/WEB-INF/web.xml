@@ -53,6 +53,7 @@
     <url-pattern>*.html</url-pattern>
     <url-pattern>/i18n/*</url-pattern>
     <url-pattern>/images/*</url-pattern>
+    <url-pattern>/json/*</url-pattern>
   </filter-mapping>
 
   <!-- ================================================================== -->
