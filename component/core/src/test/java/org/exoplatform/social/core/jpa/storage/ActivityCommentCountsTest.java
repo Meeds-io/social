@@ -164,6 +164,20 @@ public class ActivityCommentCountsTest extends AbstractCoreTest {
     assertNull(activityStorage.getActivity(number));
   }
 
+  public void testTheRepliesDeletedWithACommentLeaveTheCache() {
+    ExoSocialActivity post = createPost();
+    ExoSocialActivity comment = createComment(post, null);
+    ExoSocialActivity reply = createComment(post, comment);
+    String number = String.valueOf(entityId(reply));
+    assertNotNull(activityStorage.getActivity(reply.getId()));
+    assertNotNull(activityStorage.getActivity(number));
+
+    activityStorage.deleteComment(post.getId(), comment.getId());
+    assertNull(activityStorage.getActivity(reply.getId()));
+    assertNull(activityStorage.getActivity(number));
+    assertFalse(activityStorage.isActivityExists(reply.getId()));
+  }
+
   public void testReplyToACommentOfAnotherPostCountsThere() {
     ExoSocialActivity post = createPost();
     ExoSocialActivity otherPost = createPost();

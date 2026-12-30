@@ -371,8 +371,10 @@ public class CachedActivityStorage implements ActivityStorage {
    */
   public void deleteComment(final String activityId, final String commentId) throws ActivityStorageException {
 
-    // Read before the deletion: what it is under, not necessarily the given one
+    // Read before the deletion: what it is under, not necessarily the given one,
+    // and its replies, which are deleted with it
     ExoSocialActivity comment = getActivity(commentId);
+    List<String> replyIds = comment == null ? Collections.emptyList() : storage.getSubCommentIds(comment);
 
     //
     storage.deleteComment(activityId, commentId);
@@ -383,6 +385,7 @@ public class CachedActivityStorage implements ActivityStorage {
     addPostKey(changed, comment);
     changed.forEach(this::evictActivity);
     evictComment(commentId);
+    replyIds.forEach(this::evictComment);
   }
 
   /**
