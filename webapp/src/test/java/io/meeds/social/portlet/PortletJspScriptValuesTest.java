@@ -66,7 +66,8 @@ class PortletJspScriptValuesTest {
   private static final String              SCRIPT_FORM     = ".replace(\"<\", \"\\\\u003c\")";
 
   // printed as they are, when the page declares them as a boolean or a number
-  private static final Set<String>         TYPED_VALUES    = Set.of("allowUserHome",
+  private static final Set<String>         TYPED_VALUES    = Set.of("allowHiding",
+                                                                    "allowUserHome",
                                                                     "badge",
                                                                     "canCreateSpace",
                                                                     "canEdit",
@@ -81,6 +82,7 @@ class PortletJspScriptValuesTest {
                                                                     "displaySiteName",
                                                                     "emailEditable",
                                                                     "hasHeaderTitle",
+                                                                    "hidden",
                                                                     "isAdmin",
                                                                     "isAdministrator",
                                                                     "isExternalFeatureEnabled",
