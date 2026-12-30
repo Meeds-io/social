@@ -48,6 +48,9 @@ import jakarta.persistence.Table;
     @NamedQuery(name = "SocUserSpaceBinding.countAllUserBindingsByUserAndSpace", query = "SELECT count(*) FROM "
         + "SocUserSpaceBinding "
         + "userSpaceBinding WHERE userSpaceBinding.user = :userName and userSpaceBinding.groupSpaceBinding.space.id = :spaceId"),
+    @NamedQuery(name = "SocUserSpaceBinding.findBoundUserNamesBySpace", query = "SELECT DISTINCT userSpaceBinding.user FROM "
+        + "SocUserSpaceBinding "
+        + "userSpaceBinding WHERE userSpaceBinding.user IN (:userNames) and userSpaceBinding.groupSpaceBinding.space.id = :spaceId"),
     @NamedQuery(name = "SocUserSpaceBinding.findBoundUsersByBindingId", query = "SELECT userSpaceBinding FROM SocUserSpaceBinding "
         + "userSpaceBinding WHERE userSpaceBinding.groupSpaceBinding.id= :bindingId"),
     @NamedQuery(name = "SocUserSpaceBinding.isUserBoundAndMemberBefore", query = "SELECT userSpaceBinding FROM SocUserSpaceBinding "

@@ -42,6 +42,7 @@ import io.meeds.social.space.template.listener.SpaceTemplateMembershipListenerTe
 import io.meeds.social.space.template.plugin.decorator.SpaceTemplateGroupDecoratorPluginTest;
 import org.exoplatform.social.core.profilelabel.CachedProfileLabelStorageTest;
 import org.exoplatform.social.core.space.spi.SpaceServiceMockTest;
+import org.exoplatform.social.core.binding.spi.GroupSpaceBindingBoundUsersTest;
 import io.meeds.social.core.profileproperty.service.ProfileFormFieldServiceTest;
 import io.meeds.social.core.profileproperty.service.ProfileFormFieldServiceWiringTest;
 import io.meeds.social.core.profileproperty.storage.CachedProfileSettingStorageClusterTest;
@@ -207,6 +208,7 @@ import io.meeds.social.upgrade.ProfileIndexVisibilityUpgradePluginTest;
     SpaceDirectoryServiceTest.class,
     SpaceDirectoryStorageTest.class,
     SpaceServiceMockTest.class,
+    GroupSpaceBindingBoundUsersTest.class,
     DatabindServiceTest.class,
     SiteAttachmentPluginTest.class,
     UserExportServiceTest.class,

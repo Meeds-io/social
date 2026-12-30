@@ -30,11 +30,13 @@ import java.nio.charset.Charset;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -43,6 +45,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -305,6 +308,14 @@ public class EntityBuilder {
   }
 
   public static ProfileEntity buildEntityProfile(Space space, Profile profile, String path, String expand) {
+    return buildEntityProfile(space, profile, path, expand, getGroupBoundPredicate(space));
+  }
+
+  private static ProfileEntity buildEntityProfile(Space space,
+                                                  Profile profile,
+                                                  String path,
+                                                  String expand,
+                                                  Predicate<String> groupBound) {
     ProfileEntity entity = buildEntityProfile(profile, path, expand);
     String userId = profile.getIdentity().getRemoteId();
     entity.setIsManager(getSpaceService().isManager(space, userId));
@@ -313,13 +324,48 @@ public class EntityBuilder {
     entity.setIsMember(getSpaceService().isMember(space, userId));
     entity.setIsInvited(getSpaceService().isInvitedUser(space, userId));
     entity.setIsPending(getSpaceService().isPendingUser(space, userId));
-    String[] expandArray = StringUtils.split(expand, ",");
-    List<String> expandAttributes = expandArray == null ? Collections.emptyList() : Arrays.asList(expandArray);
-    if (expandAttributes.contains("binding") || expandAttributes.contains("all")) {
-      GroupSpaceBindingService spaceBindingService = CommonsUtils.getService(GroupSpaceBindingService.class);
-      entity.setIsGroupBound(spaceBindingService.countUserBindings(space.getId(), userId) > 0);
+    if (isGroupBindingExpanded(expand)) {
+      entity.setIsGroupBound(groupBound.test(userId));
     }
     return entity;
+  }
+
+  private static boolean isGroupBindingExpanded(String expand) {
+    String[] expandArray = StringUtils.split(expand, ",");
+    return ArrayUtils.contains(expandArray, "binding") || ArrayUtils.contains(expandArray, "all");
+  }
+
+  /**
+   * Whether a group brought a user into the space, asked for that user alone
+   */
+  private static Predicate<String> getGroupBoundPredicate(Space space) {
+    return username -> CommonsUtils.getService(GroupSpaceBindingService.class)
+                                   .countUserBindings(space.getId(), username) > 0;
+  }
+
+  /**
+   * Whether a group brought a user into the space, asked once for all the listed
+   * users when the expand asks for it, and alone for a user the list doesn't
+   * name as written
+   */
+  private static Predicate<String> getGroupBoundPredicate(Space space, Collection<String> usernames, String expand) {
+    Predicate<String> askedAlone = getGroupBoundPredicate(space);
+    if (!isGroupBindingExpanded(expand)) {
+      return askedAlone;
+    }
+    Set<String> listedUsernames = new LinkedHashSet<>(usernames);
+    Set<String> boundUsernames = CommonsUtils.getService(GroupSpaceBindingService.class)
+                                             .getBoundUsers(space.getId(), listedUsernames);
+    return username -> listedUsernames.contains(username) ? boundUsernames.contains(username) : askedAlone.test(username);
+  }
+
+  /**
+   * Same as {@link #getGroupBoundPredicate(Space, Collection, String)} for
+   * memberships, which carry a profile only when their user is expanded
+   */
+  private static Predicate<String> getMembershipGroupBoundPredicate(Space space, Collection<String> usernames, String expand) {
+    return ArrayUtils.contains(StringUtils.split(expand, ","), USERS_TYPE) ? getGroupBoundPredicate(space, usernames, expand)
+                                                                           : getGroupBoundPredicate(space);
   }
 
   public static ProfileEntity buildEntityProfile(Profile profile, String expand) {
@@ -929,6 +975,25 @@ public class EntityBuilder {
     return userEntities;
   }
 
+  /**
+   * Builds the REST entities of users listed for a space, asking once which of
+   * them a group brought into it.
+   *
+   * @param space the space the users are listed for
+   * @param identities the identities of the listed users
+   * @param restPath the REST path the entity links are built from
+   * @param expand the comma-separated fields to expand
+   * @return the profile entities, in the order of the identities
+   */
+  public static List<DataEntity> buildEntityProfiles(Space space, Identity[] identities, String restPath, String expand) {
+    Predicate<String> groupBound = getGroupBoundPredicate(space,
+                                                          Arrays.stream(identities).map(Identity::getRemoteId).toList(),
+                                                          expand);
+    return Arrays.stream(identities)
+                 .map(identity -> buildEntityProfile(space, identity.getProfile(), restPath, expand, groupBound).getDataEntity())
+                 .toList();
+  }
+
   public static CollectionEntity buildEntityFromSpaces(List<Space> spaces,
                                                        String username,
                                                        int offset,
@@ -1148,7 +1213,8 @@ public class EntityBuilder {
                                                       userId,
                                                       membershipType,
                                                       path,
-                                                      expand))
+                                                      expand,
+                                                      getGroupBoundPredicate(space)))
                    .skip(offset)
                    .filter(Objects::nonNull)
                    .toList();
@@ -1171,16 +1237,21 @@ public class EntityBuilder {
                                                        MembershipType membershipType,
                                                        UriInfo uriInfo,
                                                        String expand) {
-    return identities.stream()
-                     .filter(Objects::nonNull)
-                     .filter(Identity::isUser)
-                     .map(identity -> buildSpaceMembership(spaceService,
-                             space,
-                             identity.getRemoteId(),
-                             membershipType,
-                             uriInfo.getPath(),
-                             expand))
-                     .toList();
+    List<String> usernames = identities.stream()
+                                       .filter(Objects::nonNull)
+                                       .filter(Identity::isUser)
+                                       .map(Identity::getRemoteId)
+                                       .toList();
+    Predicate<String> groupBound = getMembershipGroupBoundPredicate(space, usernames, expand);
+    return usernames.stream()
+                    .map(username -> buildSpaceMembership(spaceService,
+                                                          space,
+                                                          username,
+                                                          membershipType,
+                                                          uriInfo.getPath(),
+                                                          expand,
+                                                          groupBound))
+                    .toList();
   }
 
   private static DataEntity buildSpaceMembership(SpaceService spaceService,
@@ -1188,14 +1259,16 @@ public class EntityBuilder {
                                                  String userId,
                                                  MembershipType membershipType,
                                                  String restPath,
-                                                 String expand) {
+                                                 String expand,
+                                                 Predicate<String> groupBound) {
     if (SpaceUtils.DISABLED.equals(membershipType.getRole()) ||
             getMembershipTypePredicate(spaceService, membershipType).test(space, userId)) {
       return buildSpaceMembershipEntity(space,
                                         userId,
                                         membershipType.getRole(),
                                         restPath,
-                                        expand);
+                                        expand,
+                                        groupBound);
     } else {
       return null; // NOSONAR
     }
@@ -1205,12 +1278,15 @@ public class EntityBuilder {
                                                         MembershipType membershipType,
                                                         String restPath,
                                                         String expand) {
-    return Arrays.stream(getUsersSupplier(space, membershipType).get())
+    String[] usernames = getUsersSupplier(space, membershipType).get();
+    Predicate<String> groupBound = getMembershipGroupBoundPredicate(space, Arrays.asList(usernames), expand);
+    return Arrays.stream(usernames)
                  .map(user -> buildSpaceMembershipEntity(space,
                                                          user,
                                                          membershipType.getRole(),
                                                          restPath,
-                                                         expand))
+                                                         expand,
+                                                         groupBound))
                  .toList();
   }
 
@@ -1218,8 +1294,9 @@ public class EntityBuilder {
                                                        String user,
                                                        String role,
                                                        String restPath,
-                                                       String expand) {
-    SpaceMembershipEntity membershipEntity = buildEntityFromSpaceMembership(space, user, role, restPath, expand);
+                                                       String expand,
+                                                       Predicate<String> groupBound) {
+    SpaceMembershipEntity membershipEntity = buildEntityFromSpaceMembership(space, user, role, restPath, expand, groupBound);
     return membershipEntity.getDataEntity();
   }
 
@@ -1278,6 +1355,15 @@ public class EntityBuilder {
                                                                      String type,
                                                                      String restPath,
                                                                      String expand) {
+    return buildEntityFromSpaceMembership(space, username, type, restPath, expand, getGroupBoundPredicate(space));
+  }
+
+  private static SpaceMembershipEntity buildEntityFromSpaceMembership(Space space,
+                                                                      String username,
+                                                                      String type,
+                                                                      String restPath,
+                                                                      String expand,
+                                                                      Predicate<String> groupBound) {
     updateCachedEtagValue(getEtagValue(type));
 
     String id = space.getPrettyName() + ":" + username + ":" + type;
@@ -1295,7 +1381,8 @@ public class EntityBuilder {
     if (expandFields.contains(USERS_TYPE)) {
       Identity identity = getIdentityManager().getOrCreateUserIdentity(username);
       Profile profile = identity == null ? null : identity.getProfile();
-      userEntity = profile == null ? null : new LinkEntity(buildEntityProfile(space, profile, restPath, expand));
+      userEntity = profile == null ? null
+                                   : new LinkEntity(buildEntityProfile(space, profile, restPath, expand, groupBound));
     } else {
       userEntity = new LinkEntity(RestUtils.getRestUrl(USERS_TYPE, username, restPath));
     }

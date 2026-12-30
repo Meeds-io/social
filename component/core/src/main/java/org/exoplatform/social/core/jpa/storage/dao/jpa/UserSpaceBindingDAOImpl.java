@@ -18,6 +18,8 @@
  */
 package org.exoplatform.social.core.jpa.storage.dao.jpa;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 import org.exoplatform.commons.persistence.impl.GenericDAOJPAImpl;
@@ -28,6 +30,8 @@ import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 
 public class UserSpaceBindingDAOImpl extends GenericDAOJPAImpl<UserSpaceBindingEntity, Long> implements UserSpaceBindingDAO {
+
+  private static final int MAX_ITEMS_PER_IN_CLAUSE = 1000;
 
   @Override
   public List<UserSpaceBindingEntity> findUserBindingsByGroup(String group, String userName) {
@@ -79,6 +83,19 @@ public class UserSpaceBindingDAOImpl extends GenericDAOJPAImpl<UserSpaceBindingE
                                     .setParameter("userName", userName)
                                     .setParameter("spaceId", spaceId)
                                     .getSingleResult();
+  }
+
+  @Override
+  public List<String> findBoundUserNames(Long spaceId, Collection<String> userNames) {
+    List<String> names = new ArrayList<>(userNames);
+    TypedQuery<String> query = getEntityManager().createNamedQuery("SocUserSpaceBinding.findBoundUserNamesBySpace", String.class);
+    query.setParameter("spaceId", spaceId);
+    List<String> boundNames = new ArrayList<>();
+    for (int start = 0; start < names.size(); start += MAX_ITEMS_PER_IN_CLAUSE) {
+      query.setParameter("userNames", names.subList(start, Math.min(start + MAX_ITEMS_PER_IN_CLAUSE, names.size())));
+      boundNames.addAll(query.getResultList());
+    }
+    return boundNames;
   }
 
   @Override

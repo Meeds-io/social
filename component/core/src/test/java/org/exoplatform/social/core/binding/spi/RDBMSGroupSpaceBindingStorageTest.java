@@ -18,13 +18,22 @@
  */
 package org.exoplatform.social.core.binding.spi;
 
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.IntStream;
 
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
+
+import org.exoplatform.commons.persistence.impl.EntityManagerService;
 import org.exoplatform.container.component.RequestLifeCycle;
 import org.exoplatform.social.core.binding.model.*;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.jpa.storage.SpaceStorage;
+import org.exoplatform.social.core.jpa.storage.dao.UserSpaceBindingDAO;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.storage.api.GroupSpaceBindingStorage;
 import org.exoplatform.social.core.storage.api.IdentityStorage;
@@ -438,6 +447,71 @@ public class RDBMSGroupSpaceBindingStorageTest extends AbstractCoreTest {
     assertEquals("groupSpaceBindingStorage.countUserBindings(" + spaceId + ",'mary') must return 0 ",
                  0,
                  groupSpaceBindingStorage.countUserBindings(spaceId, "mary"));
+  }
+
+  public void testGetBoundUsersAnswersAsCountUserBindingsWithOneStatement() throws Exception {
+    spaceStorage.saveSpace(this.getSpaceInstance(2), true);
+    String otherSpaceId = spaceStorage.getSpaceByPrettyName("myspacetestbinding2").getId();
+    GroupSpaceBinding administrators =
+                                     groupSpaceBindingStorage.saveGroupSpaceBinding(getGroupSpaceBindingInstance(spaceId,
+                                                                                                                 "/platform/administrators"));
+    GroupSpaceBinding developers =
+                                 groupSpaceBindingStorage.saveGroupSpaceBinding(getGroupSpaceBindingInstance(spaceId,
+                                                                                                             "/platform/developers"));
+    GroupSpaceBinding otherSpaceBinding =
+                                        groupSpaceBindingStorage.saveGroupSpaceBinding(getGroupSpaceBindingInstance(otherSpaceId,
+                                                                                                                    "/platform/users"));
+    // john: two groups, mary: one, root: another space only, demo: none
+    groupSpaceBindingStorage.saveUserBinding(getUserBindingInstance("john", administrators));
+    groupSpaceBindingStorage.saveUserBinding(getUserBindingInstance("john", developers));
+    groupSpaceBindingStorage.saveUserBinding(getUserBindingInstance("mary", administrators));
+    groupSpaceBindingStorage.saveUserBinding(getUserBindingInstance("root", otherSpaceBinding));
+
+    List<String> usernames = List.of("john", "mary", "root", "demo");
+    Set<String> boundUsers = groupSpaceBindingStorage.getBoundUsers(spaceId, usernames);
+    assertEquals(Set.of("john", "mary"), boundUsers);
+    for (String username : usernames) {
+      assertEquals(username, groupSpaceBindingStorage.countUserBindings(spaceId, username) > 0, boundUsers.contains(username));
+    }
+    // each name once, whatever its number of bindings
+    UserSpaceBindingDAO userSpaceBindingDAO = getService(UserSpaceBindingDAO.class);
+    assertEquals(List.of("john", "mary"),
+                 userSpaceBindingDAO.findBoundUserNames(Long.parseLong(spaceId), usernames).stream().sorted().toList());
+
+    assertEquals(1, countStatements(() -> groupSpaceBindingStorage.getBoundUsers(spaceId, usernames)));
+    assertEquals(1, countStatements(() -> groupSpaceBindingStorage.getBoundUsers(spaceId, List.of("john"))));
+    assertEquals(Set.of("john"), groupSpaceBindingStorage.getBoundUsers(spaceId, List.of("john")));
+    assertEquals(Collections.emptySet(), groupSpaceBindingStorage.getBoundUsers(spaceId, List.of("demo")));
+    assertEquals(0, countStatements(() -> groupSpaceBindingStorage.getBoundUsers(spaceId, Collections.emptyList())));
+  }
+
+  public void testGetBoundUsersReadsALongListInSlicesOfOneThousand() throws Exception {
+    GroupSpaceBinding groupSpaceBinding =
+                                        groupSpaceBindingStorage.saveGroupSpaceBinding(getGroupSpaceBindingInstance(spaceId,
+                                                                                                                    "/platform/administrators"));
+    List<String> usernames = IntStream.range(0, 2500).mapToObj(i -> "user" + i).toList();
+    // the first and last names of the slices
+    List<String> boundNames = List.of("user0", "user999", "user1000", "user1999", "user2000", "user2499");
+    boundNames.forEach(name -> groupSpaceBindingStorage.saveUserBinding(getUserBindingInstance(name, groupSpaceBinding)));
+
+    assertEquals(new HashSet<>(boundNames), groupSpaceBindingStorage.getBoundUsers(spaceId, usernames));
+    assertEquals(3, countStatements(() -> groupSpaceBindingStorage.getBoundUsers(spaceId, usernames)));
+  }
+
+  private long countStatements(Runnable read) {
+    RequestLifeCycle.restartTransaction();
+    Statistics statistics = getService(EntityManagerService.class).getEntityManager()
+                                                                  .getEntityManagerFactory()
+                                                                  .unwrap(SessionFactory.class)
+                                                                  .getStatistics();
+    statistics.setStatisticsEnabled(true);
+    try {
+      statistics.clear();
+      read.run();
+      return statistics.getPrepareStatementCount();
+    } finally {
+      statistics.setStatisticsEnabled(false);
+    }
   }
 
   /**

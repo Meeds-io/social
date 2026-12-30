@@ -973,13 +973,7 @@ public class SpaceRest implements ResourceContainer {
     if (spaceIdentities == null || spaceIdentities.length == 0) {
       profileInfos = Collections.emptyList();
     } else {
-      profileInfos = Arrays.stream(spaceIdentities)
-                           .map(identity -> EntityBuilder.buildEntityProfile(space,
-                                                                             identity.getProfile(),
-                                                                             uriInfo.getPath(),
-                                                                             expand)
-                                                         .getDataEntity())
-                           .toList();
+      profileInfos = EntityBuilder.buildEntityProfiles(space, spaceIdentities, uriInfo.getPath(), expand);
     }
 
     CollectionEntity collectionUser = new CollectionEntity(profileInfos, EntityBuilder.USERS_TYPE, offset, limit);

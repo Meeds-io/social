@@ -18,6 +18,7 @@
  */
 package org.exoplatform.social.core.jpa.storage.dao;
 
+import java.util.Collection;
 import java.util.List;
 
 import org.exoplatform.commons.api.persistence.GenericDAO;
@@ -74,6 +75,16 @@ public interface UserSpaceBindingDAO extends GenericDAO<UserSpaceBindingEntity, 
    * @return number UserSpaceBindingEntity
    */
   long countUserBindings(Long spaceId, String userName);
+
+  /**
+   * Get the names of the users, among the given ones, that have at least one
+   * binding with this space, in one query for each slice of 1,000 names
+   *
+   * @param spaceId The space Id.
+   * @param userNames The user names to look for.
+   * @return the names as the bindings store them, each one once in a slice
+   */
+  List<String> findBoundUserNames(Long spaceId, Collection<String> userNames);
 
   /**
    * Get bound users by a binding.
