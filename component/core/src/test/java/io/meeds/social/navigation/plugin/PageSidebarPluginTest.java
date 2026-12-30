@@ -33,12 +33,16 @@ import static org.junit.Assert.assertTrue;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.junit.Test;
 
+import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteKey;
+import org.exoplatform.portal.mop.State;
 import org.exoplatform.portal.mop.navigation.NodeContext;
+import org.exoplatform.portal.mop.service.DescriptionService;
 
 import io.meeds.portal.navigation.constant.SidebarItemType;
 import io.meeds.portal.navigation.model.SidebarItem;
@@ -115,6 +119,48 @@ public class PageSidebarPluginTest extends AbstractNavigationConfigurationTest {
     assertEquals(siteKey.getName(), item.getProperties().get(SITE_NAME_PROP_NAME));
     assertEquals("a-icon", item.getProperties().get(SITE_ICON_PROP_NAME));
     assertEquals(SITE_NAME, item.getProperties().get(SITE_DISPLAY_NAME_PROP_NAME));
+  }
+
+  /**
+   * A language that stores a page description and no name does not stand for
+   * the page's label
+   */
+  @Test
+  public void testResolvePropertiesIgnoresADescriptionOnlyLanguage() {
+    NodeContext<NodeContext<Object>> node = navigationService.loadNode(SiteKey.portal(SITE_NAME));
+    String nodeId = node.get("d").getId();
+    DescriptionService descriptionService = ExoContainerContext.getService(DescriptionService.class);
+    descriptionService.setDescriptions(nodeId, Collections.singletonMap(Locale.ENGLISH, new State(null, "About d")));
+    try {
+      SidebarItem item = new SidebarItem(SidebarItemType.PAGE);
+      item.setProperties(Collections.singletonMap(NODE_ID_PROP_NAME, nodeId));
+      pageSidebarPlugin.resolveProperties(item, userAcl.getSuperUser(), Locale.ENGLISH);
+      assertEquals("d", item.getName());
+
+      // names stored in other languages only: the first, by tag (a map of cs and ar iterates cs first)
+      descriptionService.setDescriptions(nodeId,
+                                         Map.of(Locale.forLanguageTag("cs"),
+                                                new State("Týmy", null),
+                                                Locale.forLanguageTag("ar"),
+                                                new State("Fira", null)));
+      item = new SidebarItem(SidebarItemType.PAGE);
+      item.setProperties(Collections.singletonMap(NODE_ID_PROP_NAME, nodeId));
+      pageSidebarPlugin.resolveProperties(item, userAcl.getSuperUser(), Locale.ENGLISH);
+      assertEquals("Fira", item.getName());
+
+      // a regional language reads its base language's name
+      descriptionService.setDescriptions(nodeId,
+                                         Map.of(Locale.FRENCH,
+                                                new State("Équipes", null),
+                                                Locale.forLanguageTag("ar"),
+                                                new State("Fira", null)));
+      item = new SidebarItem(SidebarItemType.PAGE);
+      item.setProperties(Collections.singletonMap(NODE_ID_PROP_NAME, nodeId));
+      pageSidebarPlugin.resolveProperties(item, userAcl.getSuperUser(), Locale.CANADA_FRENCH);
+      assertEquals("Équipes", item.getName());
+    } finally {
+      descriptionService.setDescriptions(nodeId, null);
+    }
   }
 
 }
