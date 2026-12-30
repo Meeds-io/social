@@ -54,6 +54,8 @@ import org.exoplatform.commons.utils.HTMLSanitizer;
 import org.exoplatform.groovyscript.GroovyTemplate;
 import org.exoplatform.portal.application.PortalRequestContext;
 import org.exoplatform.portal.branding.BrandingService;
+import org.exoplatform.portal.config.UserPortalConfig;
+import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.services.organization.OrganizationService;
 import org.exoplatform.services.organization.UserProfile;
 import org.exoplatform.services.organization.UserProfileHandler;
@@ -243,6 +245,25 @@ class UISocialPortalApplicationHeadTest {
   }
 
   @Test
+  void consentScriptIsLoadedOnlyOnASiteWithConsentRules() throws Exception {
+    String output = render();
+    assertStringValue(assignments(output), "siteConsent", "");
+    assertFalse(output.contains("/social/js/consent.js"), output);
+
+    PortalConfig site = givenSite();
+    assertFalse(render().contains("/social/js/consent.js"));
+
+    String rules = "{\"hash\":\"a</script>\",\"months\":6,\"categories\":[]}";
+    site.setProperty("consent", rules);
+    output = render();
+
+    assertStringValue(assignments(output), "siteConsent", rules);
+    assertEquals(2, output.split("</script>", -1).length - 1, output);
+    int script = output.indexOf("<script type=\"text/javascript\" src=\"/social/js/consent.js?v=");
+    assertTrue(script > output.indexOf("eXo.env.portal.siteConsent"), output);
+  }
+
+  @Test
   void anonymousPageOutsideSpacesPrintsDefaultValues() throws Exception {
     Map<String, String> assignments = assignments(render());
 
@@ -358,6 +379,14 @@ class UISocialPortalApplicationHeadTest {
     utils.when(Utils::getOwnerRemoteId).thenReturn(owner);
     utils.when(Utils::getViewerIdentityId).thenReturn(viewerIdentityId);
     return spy;
+  }
+
+  private PortalConfig givenSite() {
+    PortalConfig site = new PortalConfig("portal", "site");
+    UserPortalConfig userPortalConfig = mock(UserPortalConfig.class);
+    when(userPortalConfig.getPortalConfig()).thenReturn(site);
+    when(requestContext.getUserPortalConfig()).thenReturn(userPortalConfig);
+    return site;
   }
 
   private void givenUserTimezone(String timezone) throws Exception {
