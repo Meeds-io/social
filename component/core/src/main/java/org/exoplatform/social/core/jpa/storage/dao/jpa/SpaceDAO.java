@@ -185,8 +185,30 @@ public class SpaceDAO extends GenericDAOJPAImpl<SpaceEntity, Long> {
    *         an empty {@link Optional} when the space has no row
    */
   public Optional<Map<String, String>> findExtendedProperties(long id) {
+    return findExtendedProperties(id, false);
+  }
+
+  /**
+   * Locks the space's row for the current transaction and reads its extended
+   * properties column. Unlike {@link #findForUpdate(long)}, the entity the
+   * persistence context may hold is left as it is, its members and group
+   * bindings included.
+   *
+   * @param id space technical identifier
+   * @return the stored extended properties, empty when the column is NULL, or
+   *         an empty {@link Optional} when the space has no row
+   */
+  public Optional<Map<String, String>> findExtendedPropertiesForUpdate(long id) {
+    return findExtendedProperties(id, true);
+  }
+
+  private Optional<Map<String, String>> findExtendedProperties(long id, boolean forUpdate) {
     TypedQuery<Tuple> query = getEntityManager().createNamedQuery("SpaceEntity.getExtendedPropertiesById", Tuple.class);
     query.setParameter("id", id);
+    if (forUpdate) {
+      query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
+      query.setHint(LOCK_TIMEOUT_HINT, LOCK_TIMEOUT_MILLIS);
+    }
     List<Tuple> rows = query.getResultList();
     if (rows.isEmpty()) {
       return Optional.empty();
