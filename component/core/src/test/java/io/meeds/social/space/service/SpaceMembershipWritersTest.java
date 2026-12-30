@@ -691,7 +691,8 @@ public class SpaceMembershipWritersTest extends AbstractCoreTest {
 
   /**
    * A role revoked from a user whose only membership of the space's group is
-   * "*" leaves them a member, of the space and of its group.
+   * "*" leaves them a member with their other roles, each with its own
+   * membership of the group.
    */
   public void testARoleRevocationFromAnAnyMembershipAloneLeavesAMember() throws Exception {
     Space space = createSpace();
@@ -701,22 +702,62 @@ public class SpaceMembershipWritersTest extends AbstractCoreTest {
       BiConsumer<Space, String> noOtherRole = (read, username) -> {
       };
       BiConsumer<Space, String> revokeManager = (read, username) -> spaceService.setManager(read, username, false);
-      assertOneRevocation(space, recorder, "anyManager", false, noOtherRole, revokeManager, "REVOKED_LEAD");
+      List<String> any = List.of("*");
+      Set<SpaceMembershipStatus> member = Set.of(SpaceMembershipStatus.MEMBER);
+      Set<SpaceMembershipStatus> manager = Set.of(SpaceMembershipStatus.MEMBER, SpaceMembershipStatus.MANAGER);
+      assertOneRevocation(space, recorder, "anyManager", any, false, noOtherRole, revokeManager, "REVOKED_LEAD", member);
       assertOneRevocation(space,
                           recorder,
                           "anyRedactor",
+                          any,
                           false,
                           spaceService::addRedactor,
                           spaceService::removeRedactor,
-                          "REMOVE_REDACTOR_USER");
+                          "REMOVE_REDACTOR_USER",
+                          manager);
       assertOneRevocation(space,
                           recorder,
                           "anyPublisher",
+                          any,
                           false,
                           spaceService::addPublisher,
                           spaceService::removePublisher,
-                          "REMOVE_PUBLISHER_USER");
-      assertOneRevocation(space, recorder, "anyNotFound", true, noOtherRole, revokeManager, "REVOKED_LEAD");
+                          "REMOVE_PUBLISHER_USER",
+                          manager);
+      assertOneRevocation(space, recorder, "anyNotFound", any, true, noOtherRole, revokeManager, "REVOKED_LEAD", member);
+    } finally {
+      spaceService.unregisterSpaceLifeCycleListener(recorder);
+    }
+  }
+
+  /**
+   * A manager role revoked from a user who holds a second role leaves that role,
+   * whether the user lacks the "member" membership or holds "*".
+   */
+  public void testAManagerRevocationLeavesTheOtherRole() throws Exception {
+    Space space = createSpace();
+    Recorder recorder = new Recorder();
+    spaceService.registerSpaceLifeCycleListener(recorder);
+    try {
+      BiConsumer<Space, String> revokeManager = (read, username) -> spaceService.setManager(read, username, false);
+      assertOneRevocation(space,
+                          recorder,
+                          "noMemberRedactor",
+                          List.of("manager", "redactor"),
+                          false,
+                          spaceService::addRedactor,
+                          revokeManager,
+                          "REVOKED_LEAD",
+                          Set.of(SpaceMembershipStatus.MEMBER, SpaceMembershipStatus.REDACTOR));
+      assertOneRevocation(space,
+                          recorder,
+                          "anyManagerPublisher",
+                          List.of("*"),
+                          false,
+                          spaceService::addPublisher,
+                          revokeManager,
+                          "REVOKED_LEAD",
+                          Set.of(SpaceMembershipStatus.MEMBER, SpaceMembershipStatus.PUBLISHER));
     } finally {
       spaceService.unregisterSpaceLifeCycleListener(recorder);
     }
@@ -725,15 +766,17 @@ public class SpaceMembershipWritersTest extends AbstractCoreTest {
   private void assertOneRevocation(Space space,
                                    Recorder recorder,
                                    String username,
+                                   List<String> groupBefore,
                                    boolean notFound,
                                    BiConsumer<Space, String> grant,
                                    BiConsumer<Space, String> revocation,
-                                   String call) throws Exception {
+                                   String call,
+                                   Set<SpaceMembershipStatus> kept) throws Exception {
     Identity identity = createUserAndIdentity(username);
     spaceService.addMember(read(space), username);
     spaceService.setManager(read(space), username, true);
     grant.accept(read(space), username);
-    setGroupMemberships(space, username, List.of("*"));
+    setGroupMemberships(space, username, groupBefore);
     if (notFound) {
       makeTheOrganizationNotFind(identity);
     }
@@ -743,13 +786,14 @@ public class SpaceMembershipWritersTest extends AbstractCoreTest {
     revocation.accept(read(space), username);
 
     assertEquals(username, List.of(call), recorder.calls.stream().map(recorded -> recorded.split(" ")[0]).toList());
-    assertEquals(username, Set.of(SpaceMembershipStatus.MEMBER), statuses(space, username));
+    assertEquals(username, kept, statuses(space, username));
     assertEquals(username,
-                 List.of("member"),
+                 kept.stream().map(status -> status.name().toLowerCase()).sorted().toList(),
                  getService(OrganizationService.class).getMembershipHandler()
                                                       .findMembershipsByUserAndGroup(username, space.getGroupId())
                                                       .stream()
                                                       .map(Membership::getMembershipType)
+                                                      .sorted()
                                                       .toList());
   }
 
