@@ -90,6 +90,7 @@ import io.meeds.social.richeditor.RichEditorConfigurationServiceTest;
 import io.meeds.social.usercard.service.UserCardSettingServiceTransactionTest;
 import io.meeds.social.translation.service.TranslationServiceTest;
 import io.meeds.social.translation.storage.cache.CachedTranslationStorageCacheTest;
+import io.meeds.social.space.security.service.SpaceSecurityServiceTest;
 
 @SuiteClasses({
   ActivityDAOTest.class,
@@ -154,6 +155,7 @@ import io.meeds.social.translation.storage.cache.CachedTranslationStorageCacheTe
   ProfilePropertySettingOptionTranslationTest.class,
   ProfilePropertySettingOptionTranslationListenerTest.class,
   GroupSynchronizationSocialProfileListenerTest.class,
+  SpaceSecurityServiceTest.class
 })
 @ConfigTestCase(AbstractCoreTest.class)
 public class InitContainerTestSuite extends BaseExoContainerTestSuite {
