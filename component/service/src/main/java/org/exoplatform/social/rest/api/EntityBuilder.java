@@ -580,7 +580,8 @@ public class EntityBuilder {
     if (expandAttributes.contains(SETTINGS)) {
       userEntity.setProperties(buildProperties(profile, isCurrentUser, isAdmin));
     }
-    if (expandAttributes.contains(MANAGER) && profile.getProperty(MANAGER) != null) {
+    if (expandAttributes.contains(MANAGER) && profile.getProperty(MANAGER) != null
+        && (canViewProperties || isShownToOtherViewers(MANAGER, hiddenPropertyIds))) {
       buildListManagers(userEntity, profile, restPath);
     }
     if (expandAttributes.contains("managedUsersCount")) {

@@ -25,6 +25,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -59,6 +60,7 @@ import org.exoplatform.commons.api.settings.SettingValue;
 import org.exoplatform.commons.api.settings.data.Context;
 import org.exoplatform.commons.api.settings.data.Scope;
 import org.exoplatform.commons.utils.CommonsUtils;
+import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.organization.OrganizationService;
@@ -66,6 +68,8 @@ import org.exoplatform.services.organization.UserHandler;
 import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
+import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
+import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.profilelabel.ProfileLabelService;
 import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
 import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
@@ -94,6 +98,8 @@ public class EntityBuilderHiddenProfilePropertyTest {
   private static final String    TEAM                = "Core";
 
   private static final long      EMAIL_SETTING_ID    = 4L;
+
+  private static final long      MANAGER_SETTING_ID  = 5L;
 
   private static final String    EMAIL               = "alice@example.com";
 
@@ -157,6 +163,7 @@ public class EntityBuilderHiddenProfilePropertyTest {
     setStaticField("settingService", null);
     setStaticField("userACL", null);
     setStaticField("organizationService", null);
+    setStaticField("identityManager", null);
     ConversationState.setCurrent(null);
     containerContext.close();
   }
@@ -664,6 +671,41 @@ public class EntityBuilderHiddenProfilePropertyTest {
 
     when(profilePropertyService.isPropertyShown(Long.parseLong(OWNER_IDENTITY_ID), Profile.EMAIL)).thenReturn(true);
     assertTrue(EntityBuilder.isEmailShown(Long.parseLong(OWNER_IDENTITY_ID)));
+  }
+
+  @Test
+  public void testHiddenManagerIsSentToItsOwnerAndAdministratorsOnly() throws Exception {
+    ProfilePropertySetting managerSetting = setting(MANAGER_SETTING_ID, EntityBuilder.MANAGER);
+    when(profilePropertyService.getProfileSettingByName(EntityBuilder.MANAGER)).thenReturn(managerSetting);
+    IdentityManager identityManager = mock(IdentityManager.class);
+    setStaticField("identityManager", identityManager);
+    Identity manager = new Identity("8");
+    manager.setRemoteId("carol");
+    manager.setProfile(new Profile(manager));
+    when(identityManager.getOrCreateIdentity(OrganizationIdentityProvider.NAME, "carol")).thenReturn(manager);
+    @SuppressWarnings("unchecked")
+    ListAccess<Identity> managedUsers = mock(ListAccess.class);
+    when(identityManager.getIdentitiesByProfileFilter(any(), any(), anyBoolean())).thenReturn(managedUsers);
+    profile.setProperty(EntityBuilder.MANAGER, "carol");
+
+    // another field hidden leaves the managers
+    when(profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(OWNER_IDENTITY_ID))).thenReturn(List.of(TEAM_SETTING_ID));
+    assertEquals(1, managersSeenBy("bob", false).size());
+
+    when(profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(OWNER_IDENTITY_ID))).thenReturn(List.of(MANAGER_SETTING_ID));
+    assertNull(managersSeenBy("bob", false));
+    assertEquals(1, managersSeenBy(OWNER, false).size());
+    assertEquals(1, managersSeenBy("root", true).size());
+
+    when(profilePropertyService.getHiddenProfilePropertyIds(Long.parseLong(OWNER_IDENTITY_ID))).thenReturn(List.of());
+    managerSetting.setVisible(false);
+    assertNull(managersSeenBy("bob", false));
+    assertEquals(1, managersSeenBy(OWNER, false).size());
+  }
+
+  private List<?> managersSeenBy(String viewer, boolean administrator) {
+    buildAs(viewer, administrator);
+    return EntityBuilder.buildEntityProfile(profile, null, EntityBuilder.MANAGER).getManagers();
   }
 
   private void assertContactFieldsSentToItsOwnerAndAdministratorsOnly() {
