@@ -18,6 +18,7 @@
  */
 package org.exoplatform.social.core.binding.spi;
 
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 
@@ -824,4 +825,32 @@ public class RDBMSGroupSpaceBindingStorageTest extends AbstractCoreTest {
 
     
   }
+
+  /**
+   * Removing a group binding whose user has to leave the space removes the user,
+   * the binding and its entry in the queue, in one request as the job does.
+   * Mutation: load the space's bindings when the user's removal saves it, and
+   * this test fails.
+   */
+  public void testDeleteGroupSpaceBindingOfAUserWhoLeavesTheSpace() {
+    GroupSpaceBindingService groupSpaceBindingService = getContainer().getComponentInstanceOfType(GroupSpaceBindingService.class);
+    GroupSpaceBinding binding =
+                              groupSpaceBindingStorage.saveGroupSpaceBinding(getGroupSpaceBindingInstance(spaceId,
+                                                                                                          "/platform/administrators"));
+    UserSpaceBinding userBinding = new UserSpaceBinding("john", binding);
+    userBinding.setIsMemberBefore(false);
+    groupSpaceBindingStorage.saveUserBinding(userBinding);
+    groupSpaceBindingStorage.createGroupSpaceBindingQueue(new GroupSpaceBindingQueue(binding,
+                                                                                     GroupSpaceBindingQueue.ACTION_REMOVE));
+    restartTransaction();
+
+    groupSpaceBindingService.deleteGroupSpaceBinding(groupSpaceBindingService.findFirstGroupSpaceBindingQueue()
+                                                                             .getGroupSpaceBinding());
+
+    assertNull(groupSpaceBindingService.findFirstGroupSpaceBindingQueue());
+    restartTransaction();
+    assertEquals(0, groupSpaceBindingStorage.findAllGroupSpaceBinding().size());
+    assertFalse(Arrays.asList(spaceStorage.getSpaceByPrettyName("myspacetestbinding1").getMembers()).contains("john"));
+  }
+
 }

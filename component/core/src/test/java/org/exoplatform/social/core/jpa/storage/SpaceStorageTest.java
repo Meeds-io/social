@@ -38,6 +38,9 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.springframework.data.domain.Pageable;
 
 import org.exoplatform.commons.utils.ListAccess;
+import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.container.PortalContainer;
+import org.exoplatform.container.component.RequestLifeCycle;
 import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
@@ -66,6 +69,8 @@ import org.exoplatform.social.core.storage.cache.model.key.SpaceFilterKey;
 
 import io.meeds.social.space.constant.SpaceRegistration;
 import io.meeds.social.space.constant.SpaceVisibility;
+import io.meeds.social.space.security.model.SpaceSecuritySettings;
+import io.meeds.social.space.security.service.SpaceSecurityService;
 import io.meeds.social.space.service.SubspacesServiceTest;
 import io.meeds.social.space.template.entity.SpaceTemplateEntity;
 import io.meeds.social.space.template.model.SpaceTemplate;
@@ -2191,4 +2196,89 @@ public class SpaceStorageTest extends AbstractCoreTest {
     }
     restartTransaction();
   }
+
+  /**
+   * A run that saves one space several times, as an invitation of many users
+   * does, keeps a member who joined between two saves, and so does a renaming.
+   * Mutation: reload the space's members in either and this test fails.
+   */
+  public void testSaveAndRenameKeepAMemberWhoJoinedMeanwhile() throws Exception {
+    long spaceId = createStoredSpace();
+    Space heldSpace = spaceStorage.getSpaceById(spaceId);
+    spaceStorage.saveSpace(heldSpace, false);
+    inAnotherRequest(() -> join(spaceId, "newcomer"));
+    spaceStorage.saveSpace(heldSpace, false);
+    inAnotherRequest(() -> join(spaceId, "latecomer"));
+    spaceStorage.renameSpace(heldSpace);
+    restartTransaction();
+
+    assertNotNull(getService(SpaceMemberDAO.class).getSpaceMemberShip("newcomer", spaceId, SpaceMembershipStatus.MEMBER));
+    assertNotNull(getService(SpaceMemberDAO.class).getSpaceMemberShip("latecomer", spaceId, SpaceMembershipStatus.MEMBER));
+  }
+
+  private void join(long spaceId, String username) {
+    SpaceMemberEntity member = new SpaceMemberEntity();
+    member.setSpace(getService(SpaceDAO.class).find(spaceId));
+    member.setUserId(username);
+    member.setStatus(SpaceMembershipStatus.MEMBER);
+    member.setCreatedDate(Instant.now());
+    getService(SpaceMemberDAO.class).create(member);
+  }
+
+  /**
+   * Saving or renaming a space whose entity was loaded before its security
+   * settings changed keeps the settings stored since. Mutation: keep those of
+   * the entity, in either, and this test fails.
+   */
+  public void testSaveAndRenameKeepTheSettingsStoredMeanwhile() throws Exception {
+    SpaceSecurityService spaceSecurityService = getService(SpaceSecurityService.class);
+    long spaceId = createStoredSpace();
+    Space heldSpace = spaceStorage.getSpaceById(spaceId);
+    assertNotNull(getService(SpaceDAO.class).find(spaceId));
+    inAnotherRequest(() -> spaceSecurityService.updateSettings(spaceId, new SpaceSecuritySettings(true, null, null), "demo"));
+
+    spaceStorage.saveSpace(heldSpace, false);
+    assertTrue(spaceSecurityService.getSettings(spaceId).isLimitAccessManagementOn());
+
+    inAnotherRequest(() -> spaceSecurityService.updateSettings(spaceId, new SpaceSecuritySettings(false, null, null), "demo"));
+    spaceStorage.renameSpace(heldSpace);
+    restartTransaction();
+    assertFalse(spaceSecurityService.getSettings(spaceId).isLimitAccessManagementOn());
+  }
+
+  private long createStoredSpace() {
+    Space space = getSpaceInstance(1);
+    spaceStorage.saveSpace(space, true);
+    restartTransaction();
+    return space.getSpaceId();
+  }
+
+  /**
+   * Runs a change on a thread of its own, with its own persistence context, as
+   * another user's request does.
+   */
+  private void inAnotherRequest(Callable change) throws Exception {
+    PortalContainer container = getContainer();
+    Throwable[] failure = new Throwable[1];
+    Thread request = new Thread(() -> {
+      ExoContainerContext.setCurrentContainer(container);
+      RequestLifeCycle.begin(container);
+      try {
+        change.call();
+      } catch (Exception | AssertionError e) {
+        failure[0] = e;
+      } finally {
+        RequestLifeCycle.end();
+      }
+    });
+    request.start();
+    request.join(20000);
+    assertFalse("The other request waits for this one", request.isAlive());
+    assertNull(failure[0]);
+  }
+
+  private interface Callable {
+    void call() throws Exception; // NOSONAR a test's change may throw anything
+  }
+
 }

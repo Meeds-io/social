@@ -512,14 +512,14 @@ public class SpaceStorage {
 
   @ContainerTransactional(atomic = true)
   public void renameSpace(Space space) throws SpaceStorageException {
-    SpaceEntity entity = spaceDAO.findForUpdate(Long.parseLong(space.getId()));
+    SpaceEntity entity = spaceDAO.find(Long.parseLong(space.getId()));
     if (entity == null) {
       throw new SpaceStorageException(SpaceStorageException.Type.FAILED_TO_RENAME_SPACE, "Space not found: " + space.getId());
     }
     // Retrieve identity before saving
     Identity identitySpace = identityStorage.findIdentity(SpaceIdentityProvider.NAME, entity.getPrettyName());
 
-    Map<String, String> storedProperties = entity.getExtendedProperties();
+    Map<String, String> storedProperties = getStoredProperties(entity);
     EntityConverterUtils.buildFrom(space, entity);
     keepSecuritySettings(entity, storedProperties);
     entity.setUpdatedDate(new Date());
@@ -552,6 +552,17 @@ public class SpaceStorage {
   }
 
   /**
+   * Reads the stored extended properties of a space about to be saved, never
+   * those of its entity, which the persistence context may hold since before a
+   * settings change. The entity isn't refreshed: its members would be reloaded,
+   * and those added or removed meanwhile undone by the save, and its group
+   * bindings loaded, which would make the deletion of one of them fail.
+   */
+  private Map<String, String> getStoredProperties(SpaceEntity entity) {
+    return spaceDAO.findExtendedProperties(entity.getId()).orElse(null);
+  }
+
+  /**
    * Puts back the stored values of the space security keys, which only
    * {@link #applySettingsChange(long, SpaceSettingsChange)} writes, whatever
    * the space being saved carries.
@@ -579,11 +590,11 @@ public class SpaceStorage {
   @ExoTransactional
   public Space saveSpace(Space space, Long parentSpaceId, boolean isNew) throws SpaceStorageException {
     try {
-      SpaceEntity entity = isNew ? new SpaceEntity() : spaceDAO.findForUpdate(Long.parseLong(space.getId()));
+      SpaceEntity entity = isNew ? new SpaceEntity() : spaceDAO.find(Long.parseLong(space.getId()));
       if (!isNew && entity == null) {
         throw new SpaceStorageException(SpaceStorageException.Type.FAILED_TO_SAVE_SPACE);
       }
-      Map<String, String> storedProperties = isNew ? null : entity.getExtendedProperties();
+      Map<String, String> storedProperties = isNew ? null : getStoredProperties(entity);
       EntityConverterUtils.buildFrom(space, entity);
       if (!isNew) {
         keepSecuritySettings(entity, storedProperties);
