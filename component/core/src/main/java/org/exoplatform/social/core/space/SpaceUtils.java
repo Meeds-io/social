@@ -473,13 +473,14 @@ public class SpaceUtils {
   }
 
   /**
-   * Links "member" and the space roles the user holds, but the removed one.
+   * Links "member" and the space roles the user holds, but the removed one. The
+   * roles are those the space lists, so an enabled user's only.
    */
   private static void linkKeptMemberships(OrganizationService organizationService,
                                           String remoteId,
                                           String groupId,
                                           String removedMembership) throws Exception {
-    // a disabled user's memberships are linked too
+    // "member" alone is linked for a disabled user
     User user = organizationService.getUserHandler().findUserByName(remoteId, UserStatus.ANY);
     if (user == null) {
       return;
