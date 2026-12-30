@@ -20,16 +20,24 @@ package org.exoplatform.social.rest.impl.activity;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntFunction;
 
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 
+import org.springframework.test.util.ReflectionTestUtils;
+
 import org.exoplatform.commons.persistence.impl.EntityManagerService;
+import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.services.cache.CacheService;
 import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.services.rest.impl.ContainerResponse;
+import org.exoplatform.social.core.BaseActivityProcessorPlugin;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivityImpl;
 import org.exoplatform.social.core.identity.model.Identity;
@@ -38,7 +46,11 @@ import org.exoplatform.social.core.jpa.storage.dao.ActivityDAO;
 import org.exoplatform.social.core.jpa.storage.entity.ActivityEntity;
 import org.exoplatform.social.core.manager.ActivityManager;
 import org.exoplatform.social.core.space.spi.SpaceService;
+import org.exoplatform.social.core.storage.api.ActivityStorage;
 import org.exoplatform.social.core.storage.api.IdentityStorage;
+import org.exoplatform.social.metadata.favorite.FavoriteService;
+import org.exoplatform.social.metadata.favorite.model.Favorite;
+import org.exoplatform.social.rest.api.EntityBuilder;
 import org.exoplatform.social.rest.entity.CollectionEntity;
 import org.exoplatform.social.rest.entity.DataEntity;
 import org.exoplatform.social.service.test.AbstractResourceTest;
@@ -67,6 +79,9 @@ public class ActivityCommentsPreviewRestTest extends AbstractResourceTest {
 
     IdentityStorage identityStorage = getContainer().getComponentInstanceOfType(IdentityStorage.class);
     activityManager = getContainer().getComponentInstanceOfType(ActivityManager.class);
+    // EntityBuilder keeps the first ActivityManager it uses, which another test
+    // class may have given it
+    ReflectionTestUtils.setField(EntityBuilder.class, "activityManager", activityManager);
     rootIdentity = new Identity("organization", "root");
     johnIdentity = new Identity("organization", "john");
     maryIdentity = new Identity("organization", "mary");
@@ -88,6 +103,7 @@ public class ActivityCommentsPreviewRestTest extends AbstractResourceTest {
   @Override
   public void tearDown() throws Exception {
     removeResource(activityRest.getClass());
+    ReflectionTestUtils.setField(EntityBuilder.class, "activityManager", null);
     super.tearDown();
   }
 
@@ -204,6 +220,115 @@ public class ActivityCommentsPreviewRestTest extends AbstractResourceTest {
     // database again
     countStatements(fewRepliesActivity);
     assertEquals(longNextCall, countStatements(fewRepliesActivity));
+  }
+
+  public void testFirstPreviewReadsTheDisplayedRepliesTogether() throws Exception {
+    ExoSocialActivity oneReplyActivity = createActivityWithTwoRepliedComments(1);
+    ExoSocialActivity fiveRepliesActivity = createActivityWithTwoRepliedComments(5);
+    ExoSocialActivity fortyRepliesActivity = createActivityWithTwoRepliedComments(40);
+    ExoSocialActivity otherActivity = createActivityWithTwoRepliedComments(0);
+
+    long oneReplyRead = countFirstRead(oneReplyActivity, otherActivity);
+    long fiveRepliesRead = countFirstRead(fiveRepliesActivity, otherActivity);
+    long fortyRepliesRead = countFirstRead(fortyRepliesActivity, otherActivity);
+    log.info("Statements of the first preview of 2 comments: {} with 1 reply each, {} with 5, {} with 40",
+             oneReplyRead,
+             fiveRepliesRead,
+             fortyRepliesRead);
+
+    assertTrue("Statements: " + oneReplyRead, oneReplyRead <= 26);
+    // Ten replies are sent with 5 replies as with 40
+    assertTrue("Statements: " + fiveRepliesRead, fiveRepliesRead <= 50);
+    assertEquals(fiveRepliesRead, fortyRepliesRead);
+  }
+
+  public void testRepliesReadTogetherKeepWhatTheyHold() throws Exception {
+    ExoSocialActivity activity = createActivity();
+    ExoSocialActivity comment = createComment(activity);
+    Thread.sleep(10); // NOSONAR Make sure that the comments have different dates
+    ExoSocialActivity secondComment = createComment(activity);
+    ExoSocialActivity reply = createReply(activity, comment, "hello @john", Map.of("key", "value"));
+    ExoSocialActivity deletedReply = createReply(activity, comment, "deleted", Map.of());
+    ExoSocialActivity secondReply = createReply(activity, secondComment, "reply", Map.of("secondKey", "secondValue"));
+    // As another request does it
+    restartTransaction();
+    activityManager.saveLike(activityManager.getActivity(secondReply.getId()), johnIdentity);
+    getContainer().getComponentInstanceOfType(FavoriteService.class)
+                  .createFavorite(new Favorite(ExoSocialActivityImpl.DEFAULT_ACTIVITY_METADATA_OBJECT_TYPE,
+                                               reply.getId(),
+                                               null,
+                                               Long.parseLong(rootIdentity.getId())));
+    activityManager.deleteComment(activity, deletedReply);
+    clearCaches();
+    restartTransaction();
+
+    List<DataEntity> comments = getPreview(activity);
+
+    assertEquals(List.of(secondComment.getId(), secondReply.getId(), comment.getId(), reply.getId()),
+                 comments.stream().map(entity -> (String) entity.get("id")).toList());
+    DataEntity replyEntity = comments.get(3);
+    assertEquals("0", replyEntity.get("likesCount"));
+    assertEquals(1, ((List<?>) replyEntity.get("mentions")).size());
+    assertEquals("value", ((Map<?, ?>) replyEntity.get("templateParams")).get("key"));
+    assertNull(((Map<?, ?>) replyEntity.get("templateParams")).get("secondKey"));
+    assertTrue(((Map<?, ?>) replyEntity.get("metadatas")).containsKey("favorites"));
+    DataEntity secondReplyEntity = comments.get(1);
+    assertEquals("1", secondReplyEntity.get("likesCount"));
+    assertEquals("false", secondReplyEntity.get("hasLiked"));
+    assertEquals(0, ((List<?>) secondReplyEntity.get("mentions")).size());
+    assertEquals("secondValue", ((Map<?, ?>) secondReplyEntity.get("templateParams")).get("secondKey"));
+    assertNull(secondReplyEntity.get("metadatas"));
+  }
+
+  public void testAReplyInCacheIsNotReadAgain() throws Exception {
+    ExoSocialActivity activity = createActivity();
+    ExoSocialActivity comment = createComment(activity);
+    List<ExoSocialActivity> replies = createReplies(activity, comment, 2, i -> maryIdentity);
+    clearCaches();
+    restartTransaction();
+    getContainer().getComponentInstanceOfType(ActivityStorage.class).getActivity(replies.get(0).getId());
+
+    // What is read from the database is processed
+    Set<String> readFromDatabase = ConcurrentHashMap.newKeySet();
+    BaseActivityProcessorPlugin processor = new BaseActivityProcessorPlugin(new InitParams()) {
+      @Override
+      public void processActivity(ExoSocialActivity read) {
+        readFromDatabase.add(read.getId());
+      }
+    };
+    processor.setName("recordingProcessor");
+    RDBMSActivityStorageImpl databaseStorage = getContainer().getComponentInstanceOfType(RDBMSActivityStorageImpl.class);
+    databaseStorage.getActivityProcessors().add(processor);
+    try {
+      assertReplies(getPreview(activity).subList(1, 3), replies);
+    } finally {
+      databaseStorage.getActivityProcessors().remove(processor);
+    }
+    assertTrue(readFromDatabase.contains(replies.get(1).getId()));
+    assertFalse(readFromDatabase.contains(replies.get(0).getId()));
+  }
+
+  /**
+   * Counts the statements of a preview read from the database, once what any
+   * first read loads has been loaded by the preview of another activity
+   */
+  private long countFirstRead(ExoSocialActivity activity, ExoSocialActivity otherActivity) throws Exception {
+    clearCaches();
+    countStatements(otherActivity);
+    return countStatements(activity);
+  }
+
+  private ExoSocialActivity createReply(ExoSocialActivity activity,
+                                        ExoSocialActivity comment,
+                                        String title,
+                                        Map<String, String> templateParams) {
+    ExoSocialActivity reply = new ExoSocialActivityImpl();
+    reply.setTitle(title);
+    reply.setUserId(maryIdentity.getId());
+    reply.setParentCommentId(comment.getId());
+    reply.setTemplateParams(new HashMap<>(templateParams));
+    activityManager.saveComment(activity, reply);
+    return reply;
   }
 
   /**

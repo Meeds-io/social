@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.DynamicUpdate;
 import org.json.JSONObject;
 
@@ -73,9 +74,15 @@ import lombok.Setter;
                     + " WHERE a.id = :activityId AND a.publicationStartTime IS NOT NULL"),
 
         @NamedQuery(name = "SocActivity.getAllActivities", query = "SELECT a FROM SocActivity a WHERE a.isComment = false AND a.parent IS NULL"),
-        @NamedQuery(name = "SocActivity.findCommentsOfActivity", query = "SELECT a FROM SocActivity a WHERE a.parent.id = :activityId ORDER BY a.posted ASC"),
-        @NamedQuery(name = "SocActivity.findLastCommentsOfActivity", query = "SELECT a FROM SocActivity a WHERE a.parent.id = :activityId ORDER BY a.posted DESC"),
-        @NamedQuery(name = "SocActivity.findActivities", query = "SELECT a FROM SocActivity a WHERE a.id IN (:ids)"),
+        @NamedQuery(name = "SocActivity.findCommentsOfActivity", query = "SELECT a FROM SocActivity a WHERE a.parent.id = :activityId ORDER BY a.posted ASC, a.id ASC"),
+        @NamedQuery(name = "SocActivity.findLastCommentsOfActivity", query = "SELECT a FROM SocActivity a WHERE a.parent.id = :activityId ORDER BY a.posted DESC, a.id DESC"),
+        @NamedQuery(name = "SocActivity.findCommentKeysOfActivity",
+                query = "SELECT a.parent.id, a.id, a.posted FROM SocActivity a WHERE a.parent.id = :activityId ORDER BY a.posted ASC, a.id ASC"),
+        @NamedQuery(name = "SocActivity.findLastCommentKeysOfActivity",
+                query = "SELECT a.parent.id, a.id, a.posted FROM SocActivity a WHERE a.parent.id = :activityId ORDER BY a.posted DESC, a.id DESC"),
+        @NamedQuery(name = "SocActivity.findCommentKeysOfActivities",
+                query = "SELECT a.parent.id, a.id, a.posted FROM SocActivity a WHERE a.parent.id IN (:ids) ORDER BY a.posted ASC, a.id ASC"),
+        @NamedQuery(name = "SocActivity.findActivities", query = "SELECT a FROM SocActivity a LEFT JOIN FETCH a.parent WHERE a.id IN (:ids)"),
         @NamedQuery(name = "SocActivity.findCommentsOfActivities", query = "SELECT a FROM SocActivity a "
             + " WHERE a.parent.id IN (:ids) "
             + " ORDER BY a.posted ASC"),
@@ -379,6 +386,7 @@ public class ActivityEntity implements Serializable {
     joinColumns=@JoinColumn(name = "ACTIVITY_ID")
   )
   @OrderBy("createdDate desc")
+  @BatchSize(size = 100)
   private List<LikerEntity> likers = new ArrayList<>();
 
   @ElementCollection
@@ -388,6 +396,7 @@ public class ActivityEntity implements Serializable {
   )
   @MapKeyColumn(name="TEMPLATE_PARAM_KEY")
   @Column(name="TEMPLATE_PARAM_VALUE")
+  @BatchSize(size = 100)
   private Map<String, String> templateParams = new LinkedHashMap<String, String>();
 
   @Column(name = "IS_COMMENT")
@@ -401,6 +410,7 @@ public class ActivityEntity implements Serializable {
   private List<ActivityEntity> comments;
 
   @OneToMany(cascade=CascadeType.ALL, orphanRemoval=true, mappedBy="activity", fetch=FetchType.LAZY)
+  @BatchSize(size = 100)
   private Set<MentionEntity> mentions;
 
   /** */
@@ -416,6 +426,7 @@ public class ActivityEntity implements Serializable {
   @ElementCollection
   @CollectionTable(name = "SOC_ACTIVITY_CATEGORIES", joinColumns = @JoinColumn(name = "ACTIVITY_ID"))
   @OrderBy("createdDate asc")
+  @BatchSize(size = 100)
   private List<ActivityCategoryEntity> categories       = new ArrayList<>();                  // NOSONAR
 
   /** */

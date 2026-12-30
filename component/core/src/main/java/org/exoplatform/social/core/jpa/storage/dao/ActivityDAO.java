@@ -460,6 +460,28 @@ public interface ActivityDAO extends GenericDAO<ActivityEntity, Long> {
   List<ActivityEntity> getComments(long activityId, int offset, int limit, boolean sortDescending);
 
   /**
+   * Reads the keys of the comments of an activity, or of the replies of a
+   * comment, without loading them
+   *
+   * @param activityId the technical identifier of the activity or of the comment
+   * @param offset the start index
+   * @param limit max comments to read, all of them when 0 or less
+   * @param sortDescending whether the newest come first
+   * @return for each comment, the identifier of its parent, its identifier and
+   *         its posting time
+   */
+  List<Tuple> findCommentKeys(long activityId, int offset, int limit, boolean sortDescending);
+
+  /**
+   * Reads the keys of the replies of several comments, without loading them
+   *
+   * @param activityIds technical identifiers of the comments
+   * @return for each reply, the identifier of its comment, its identifier and
+   *         its posting time, oldest first
+   */
+  List<Tuple> findCommentKeys(List<Long> activityIds);
+
+  /**
    *
    * @param activityId the id of activity
    * @param sinceTime the start time

@@ -32,6 +32,7 @@ import org.exoplatform.social.core.binding.spi.RDBMSGroupSpaceBindingStorageTest
 import org.exoplatform.social.core.jpa.search.ComplementaryFilterSearchConnectorTest;
 import org.exoplatform.social.core.jpa.search.ProfileIndexingServiceConnectorTest;
 import org.exoplatform.social.core.jpa.search.ProfileSearchConnectorTest;
+import org.exoplatform.social.core.jpa.storage.ActivityCommentsReadTest;
 import org.exoplatform.social.core.jpa.storage.ActivityStorageTest;
 import org.exoplatform.social.core.jpa.storage.IdentityStorageTest;
 import io.meeds.social.identity.permission.entity.UserPermissionEntityContainerTest;
@@ -115,6 +116,7 @@ import io.meeds.social.translation.storage.cache.CachedTranslationStorageCacheTe
   I18NActivityProcessorTest.class,
   SearchServiceTest.class,
   ActivityStorageTest.class,
+  ActivityCommentsReadTest.class,
   ActivityManagerTest.class,
   IdentityManagerTest.class,
   SpaceServiceTest.class,

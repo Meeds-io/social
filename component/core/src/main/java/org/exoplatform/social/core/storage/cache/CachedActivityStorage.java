@@ -586,7 +586,23 @@ public class CachedActivityStorage implements ActivityStorage {
                                              final int offset,
                                              final int limit,
                                              boolean sortDescending) {
-    return buildActivities(buildIds(storage.getComments(existingActivity, loadSubComments, offset, limit, sortDescending)));
+    return getActivities(getCommentIds(existingActivity, loadSubComments, offset, limit, sortDescending));
+  }
+
+  @Override
+  public List<String> getCommentIds(ExoSocialActivity existingActivity,
+                                    boolean loadSubComments,
+                                    int offset,
+                                    int limit,
+                                    boolean sortDescending) {
+    // No list cache: the ids are read from the store, the comments from the
+    // activity cache
+    return storage.getCommentIds(existingActivity, loadSubComments, offset, limit, sortDescending);
+  }
+
+  @Override
+  public List<String> getSubCommentIds(ExoSocialActivity comment) {
+    return storage.getSubCommentIds(comment);
   }
 
   /**
@@ -941,13 +957,13 @@ public class CachedActivityStorage implements ActivityStorage {
    * {@inheritDoc}
    */
   public List<ExoSocialActivity> getSubComments(ExoSocialActivity comment) {
-    return buildActivities(buildIds(storage.getSubComments(comment)));
+    return getActivities(getSubCommentIds(comment));
   }
 
   @Override
   public Map<String, SubCommentsPreview> getSubCommentsPreviews(List<String> commentIds, int limit) {
-    // No list cache: the store reads the reply keys, then each reply from the
-    // activity cache
+    // No list cache: the store reads the reply keys, then the replies together,
+    // from the activity cache those it holds
     return storage.getSubCommentsPreviews(commentIds, limit);
   }
 
@@ -974,10 +990,18 @@ public class CachedActivityStorage implements ActivityStorage {
     List<ExoSocialActivity> activitiesGotFromStore = storage.getActivities(activityIdsToGetFromStore);
     if (activitiesGotFromStore != null && !activitiesGotFromStore.isEmpty()) {
       for (ExoSocialActivity exoSocialActivity : activitiesGotFromStore) {
-        // Update local cache by found value
-        activityCache.putOnly(new ActivityKey(exoSocialActivity.getId()), new ActivityData(exoSocialActivity));
-        // Add found activity to list of results
-        resultMap.put(exoSocialActivity.getId(), exoSocialActivity);
+        ActivityKey key = new ActivityKey(exoSocialActivity.getId());
+        // Update local cache by found value, unless cached since the storage read
+        ActivityData activityData = exoActivityCache.get(key);
+        if (activityData == null) {
+          activityData = new ActivityData(exoSocialActivity);
+          activityCache.putOnly(key, activityData);
+        }
+        // A copy, as the caller changes what it reads (translated template params)
+        ExoSocialActivity copy = activityData.build();
+        resultMap.put(exoSocialActivity.getId(), copy);
+        // A comment may be asked by its number, without the comment prefix
+        resultMap.put(StringUtils.removeStart(exoSocialActivity.getId(), RDBMSActivityStorageImpl.COMMENT_PREFIX), copy);
       }
     }
     List<ExoSocialActivity> result = new ArrayList<>();

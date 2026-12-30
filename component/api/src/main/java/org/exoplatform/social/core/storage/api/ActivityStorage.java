@@ -618,6 +618,41 @@ public interface ActivityStorage {
   }
 
   /**
+   * Gets the identifiers of the comments of an activity, without loading the
+   * comments
+   *
+   * @param activity {@link ExoSocialActivity} the comments are on
+   * @param loadSubComments whether the replies of the comments are listed too
+   * @param offset index of the first comment, replies not counted
+   * @param limit maximum number of comments, replies not counted, all of them
+   *          when 0 or less
+   * @param sortDescending whether the newest comments come first
+   * @return the identifiers, as given by {@link ExoSocialActivity#getId()}, of
+   *         the comments that
+   *         {@link #getComments(ExoSocialActivity, boolean, int, int, boolean)}
+   *         gives, in the same order
+   */
+  default List<String> getCommentIds(ExoSocialActivity activity,
+                                     boolean loadSubComments,
+                                     int offset,
+                                     int limit,
+                                     boolean sortDescending) {
+    return getComments(activity, loadSubComments, offset, limit, sortDescending).stream().map(ExoSocialActivity::getId).toList();
+  }
+
+  /**
+   * Gets the identifiers of the replies of a comment, without loading the
+   * replies
+   *
+   * @param comment {@link ExoSocialActivity} the replies are on
+   * @return the identifiers of the replies that
+   *         {@link #getSubComments(ExoSocialActivity)} gives, in the same order
+   */
+  default List<String> getSubCommentIds(ExoSocialActivity comment) {
+    return getSubComments(comment).stream().map(ExoSocialActivity::getId).toList();
+  }
+
+  /**
    * Gets the number of comments of an activity.
    *
    * @param existingActivity
