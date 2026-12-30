@@ -86,7 +86,9 @@ public class SpaceCategorySidebarPlugin extends AbstractSpaceSidebarPlugin {
     List<Long> categoryIds = new ArrayList<>();
     categoryIds.add(categoryId);
     if (CollectionUtils.isNotEmpty(subCategoryIds)) {
-      categoryIds.addAll(subCategoryIds);
+      // The search gives them in no fixed order, which would change the
+      // sidebar's answer, hence its ETag, between two identical requests
+      subCategoryIds.stream().sorted().forEach(categoryIds::add);
     }
     item.setProperties(new HashMap<>(item.getProperties()));
     item.getProperties().put(SPACE_CATEGORY_IDS_PROP_NAME, JsonUtils.toJsonString(categoryIds));

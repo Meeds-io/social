@@ -18,12 +18,15 @@
  */
 package io.meeds.social.navigation.plugin;
 
+import static io.meeds.social.navigation.plugin.SpaceCategorySidebarPlugin.SPACE_CATEGORY_IDS_PROP_NAME;
 import static io.meeds.social.navigation.plugin.SpaceCategorySidebarPlugin.SPACE_CATEGORY_ID_PROP_NAME;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.Collections;
 import java.util.List;
@@ -31,7 +34,9 @@ import java.util.Locale;
 
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import org.exoplatform.social.core.space.SpaceFilter;
 import org.exoplatform.social.core.space.model.Space;
 
 import io.meeds.portal.navigation.constant.SidebarItemType;
@@ -39,6 +44,7 @@ import io.meeds.portal.navigation.model.SidebarItem;
 import io.meeds.social.category.AbstractCategoryConfigurationTest;
 import io.meeds.social.category.model.CategoryFilter;
 import io.meeds.social.category.model.CategoryTree;
+import io.meeds.social.category.service.CategoryService;
 
 import lombok.SneakyThrows;
 
@@ -81,6 +87,20 @@ public class SpaceCategorySidebarPluginTest extends AbstractCategoryConfiguratio
     categoryService.updateCategory(subCategory1, JOHN_USER);
     assertTrue(spaceCategorySidebarPlugin.itemExists(item, ROOT_USER));
     assertTrue(spaceCategorySidebarPlugin.itemExists(item, MARY_USER));
+  }
+
+  @Test
+  public void testSubCategoryIdsAreListedInOrder() {
+    CategoryService unorderedCategoryService = mock(CategoryService.class);
+    SpaceCategorySidebarPlugin plugin = new SpaceCategorySidebarPlugin();
+    ReflectionTestUtils.setField(plugin, "categoryService", unorderedCategoryService);
+    when(unorderedCategoryService.getSubcategoryIds(ROOT_USER, 7L, 0, -1, -1)).thenReturn(List.of(12L, 9L, 11L));
+    SidebarItem item = new SidebarItem(SidebarItemType.SPACE_CATEGORY);
+    item.setProperties(Collections.singletonMap(SPACE_CATEGORY_ID_PROP_NAME, "7"));
+
+    plugin.buildSpaceFilter(ROOT_USER, item, new SpaceFilter());
+
+    assertEquals("[7,9,11,12]", item.getProperties().get(SPACE_CATEGORY_IDS_PROP_NAME));
   }
 
   @Test
