@@ -29,6 +29,8 @@ import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.jpa.storage.entity.ActivityEntity;
 import org.exoplatform.social.core.storage.ActivityStorageException;
 
+import jakarta.persistence.Tuple;
+
 public interface ActivityDAO extends GenericDAO<ActivityEntity, Long> {
   
   /**
@@ -503,6 +505,15 @@ public interface ActivityDAO extends GenericDAO<ActivityEntity, Long> {
    * @return
    */
   List<ActivityEntity> findCommentsOfActivities(List<Long> ids);
+
+  /**
+   * Reads the keys of the replies of comments, without loading the replies
+   *
+   * @param commentIds technical identifiers of the comments
+   * @return for each reply, the identifier of its comment, its identifier and
+   *         the identity identifier of its poster, oldest reply first
+   */
+  List<Tuple> findSubCommentKeys(List<Long> commentIds);
   
   /**
    * Finds the comments of an activity and the replies to them

@@ -38,6 +38,7 @@ import org.exoplatform.social.core.ActivityProcessor;
 import org.exoplatform.social.core.activity.ActivityFilter;
 import org.exoplatform.social.core.activity.model.ActivityShareAction;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
+import org.exoplatform.social.core.activity.model.SubCommentsPreview;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.jpa.storage.RDBMSActivityStorageImpl;
 import org.exoplatform.social.core.storage.ActivityStorageException;
@@ -941,6 +942,13 @@ public class CachedActivityStorage implements ActivityStorage {
    */
   public List<ExoSocialActivity> getSubComments(ExoSocialActivity comment) {
     return buildActivities(buildIds(storage.getSubComments(comment)));
+  }
+
+  @Override
+  public Map<String, SubCommentsPreview> getSubCommentsPreviews(List<String> commentIds, int limit) {
+    // No list cache: the store reads the reply keys, then each reply from the
+    // activity cache
+    return storage.getSubCommentsPreviews(commentIds, limit);
   }
 
   @Override

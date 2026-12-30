@@ -311,30 +311,23 @@ export function updateComment(id, parentCommentId, commentId, message, files, te
 export function computeParentCommentsList(comments) {
   const commentsList = [];
   if (comments && comments.length) {
-    const commentsPerId = {};
+    // A preview gives the number of all the replies of a comment and sends only the last ones,
+    // the other comments lists send all the replies, which are counted here
+    const countedComments = new Set();
     comments.forEach(comment => {
       if (comment.parentCommentId) {
-        let parentComment = commentsPerId[comment.parentCommentId];
+        const parentComment = commentsList.find(tmpComment => tmpComment.id === comment.parentCommentId);
         if (parentComment) {
-          parentComment.subCommentsSize++;
-          if (!parentComment.subComments) {
-            parentComment.subComments = [];
-          }
           parentComment.subComments.push(comment);
-        } else {
-          parentComment = commentsList.find(tmpComment => tmpComment.id === comment.parentCommentId);
-          if (!parentComment) {
-            return;
+          if (countedComments.has(parentComment)) {
+            parentComment.subCommentsSize++;
           }
-          commentsPerId[comment.parentCommentId] = parentComment;
-          parentComment.subCommentsSize = 1;
-          parentComment.subComments = [comment];
         }
       } else {
-        commentsPerId[comment.parentCommentId] = comment;
-        if (!comment.subCommentsSize) {
+        comment.subComments = [];
+        if (!Number.isInteger(comment.subCommentsSize)) {
           comment.subCommentsSize = 0;
-          comment.subComments = [];
+          countedComments.add(comment);
         }
         commentsList.push(comment);
       }

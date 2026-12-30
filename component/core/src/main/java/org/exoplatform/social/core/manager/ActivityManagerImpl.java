@@ -56,6 +56,7 @@ import org.exoplatform.social.core.activity.model.ActivityShareAction;
 import org.exoplatform.social.core.activity.model.ActivityStream;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivityImpl;
+import org.exoplatform.social.core.activity.model.SubCommentsPreview;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.relationship.model.Relationship;
 import org.exoplatform.social.core.relationship.model.Relationship.Type;
@@ -392,6 +393,14 @@ public class ActivityManagerImpl implements ActivityManager {
   @Override
   public List<ExoSocialActivity> getSubComments(ExoSocialActivity comment) {
     return activityStorage.getSubComments(comment);
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public Map<String, SubCommentsPreview> getSubCommentsPreviews(List<String> commentIds, int limit) {
+    return activityStorage.getSubCommentsPreviews(commentIds, limit);
   }
 
 

@@ -24,6 +24,7 @@ import org.exoplatform.social.core.ActivityProcessor;
 import org.exoplatform.social.core.activity.ActivityFilter;
 import org.exoplatform.social.core.activity.model.ActivityShareAction;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
+import org.exoplatform.social.core.activity.model.SubCommentsPreview;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.storage.ActivityStorageException;
 
@@ -1117,6 +1118,20 @@ public interface ActivityStorage {
    * @return
    */
   public List<ExoSocialActivity> getSubComments(ExoSocialActivity comment);
+
+  /**
+   * Gets, for each of the given comments, its newest replies, the number of all
+   * its replies and their authors. The older replies are not loaded.
+   *
+   * @param commentIds identifiers of comments, as given by
+   *          {@link ExoSocialActivity#getId()}
+   * @param limit maximum number of replies loaded for each comment
+   * @return the {@link SubCommentsPreview} of each comment having replies, by
+   *         comment identifier
+   */
+  default Map<String, SubCommentsPreview> getSubCommentsPreviews(List<String> commentIds, int limit) {
+    throw new UnsupportedOperationException();
+  }
 
   /**
    * Load activities switch list of IDs

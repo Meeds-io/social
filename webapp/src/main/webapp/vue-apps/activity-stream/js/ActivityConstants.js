@@ -5,5 +5,6 @@ export default {
   FULL_ACTIVITY_EXPAND: 'identity,likes,shared,commentsPreview,subComments,favorite,totalCommentsCount,viewersCount',
   ACTIVITY_EXPAND: 'identity,likes,shared,viewersCount',
   FULL_COMMENT_EXPAND: 'identity,likes,subComments,totalCommentsCount,viewersCount',
+  COMMENTS_PREVIEW_EXPAND: 'identity,likes,commentsPreview,subComments,totalCommentsCount',
   COMMENT_MAX_LENGTH: 1300,
 };
