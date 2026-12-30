@@ -57,6 +57,7 @@ public class ActivityData implements CacheData<ExoSocialActivity> {
   private final Long lastUpdated;
   private final Long cacheTime;
   private final String[] replyIds;
+  private final Integer directCommentsCount;
   private final String userId;
   private final String spaceId;
   private final String appId;
@@ -106,6 +107,7 @@ public class ActivityData implements CacheData<ExoSocialActivity> {
     this.lastUpdated = activity.getUpdated().getTime();
     this.cacheTime = System.currentTimeMillis();
     this.replyIds = activity.getReplyToId();
+    this.directCommentsCount = activity.getDirectCommentsCount();
     this.userId = activity.getUserId();
     this.spaceId = activity.getSpaceId();
     this.appId = activity.getAppId();
@@ -161,6 +163,7 @@ public class ActivityData implements CacheData<ExoSocialActivity> {
     activity.setBody(body);
     if (likes != null) { activity.setLikeIdentityIds(likes); }
     activity.setReplyToId(replyIds);
+    activity.setDirectCommentsCount(directCommentsCount);
     activity.isComment(isComment);
     activity.isHidden(isHidden);
     activity.isLocked(isLocked);
@@ -210,6 +213,22 @@ public class ActivityData implements CacheData<ExoSocialActivity> {
 
   public String getId() {
     return id;
+  }
+
+  /**
+   * @return the number of comments of the activity itself, replies excluded, or
+   *         null when it wasn't counted
+   */
+  public Integer getDirectCommentsCount() {
+    return directCommentsCount;
+  }
+
+  /**
+   * @return the number of comments and replies of the activity, or null when
+   *         they weren't counted
+   */
+  public Integer getAllCommentsCount() {
+    return directCommentsCount == null || replyIds == null ? null : replyIds.length;
   }
 
   public String getUserId() {
@@ -281,6 +300,7 @@ public class ActivityData implements CacheData<ExoSocialActivity> {
             Objects.equals(postedTime, that.postedTime) &&
             Objects.equals(lastUpdated, that.lastUpdated) &&
             Arrays.equals(replyIds, that.replyIds) &&
+            Objects.equals(directCommentsCount, that.directCommentsCount) &&
             Objects.equals(userId, that.userId) &&
             Objects.equals(spaceId, that.spaceId) &&
             Objects.equals(appId, that.appId) &&
@@ -314,6 +334,6 @@ public class ActivityData implements CacheData<ExoSocialActivity> {
     return Objects.hash(id, title, body, likes, isComment, isHidden, isLocked, postedTime, lastUpdated, replyIds,
             userId, spaceId, appId, titleId, bodyId, type, templateParams, externalId, url, streamId, streamOwner, streamFaviconUrl,
             streamSourceUrl, streamTitle, streamUrl, mentioners, commenters, streamType, posterId, parentId, parentCommentId,
-            shareActions, files, pinned, pinDate, pinAuthorId, publicationStartTime, categoryIds);
+            shareActions, files, pinned, pinDate, pinAuthorId, publicationStartTime, categoryIds, directCommentsCount);
   }
 }

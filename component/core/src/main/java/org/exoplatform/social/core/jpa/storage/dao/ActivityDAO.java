@@ -20,7 +20,6 @@ package org.exoplatform.social.core.jpa.storage.dao;
 
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import org.exoplatform.commons.api.persistence.GenericDAO;
@@ -538,13 +537,16 @@ public interface ActivityDAO extends GenericDAO<ActivityEntity, Long> {
   List<Tuple> findSubCommentKeys(List<Long> commentIds);
   
   /**
-   * Finds the comments of an activity and the replies to them
+   * Reads the keys of the comments and replies of an activity, without loading
+   * them
    *
-   * @param activityId technical id of the activity
-   * @return the poster identity id of each comment and reply, keyed by its
-   *         technical id, ordered by posting time then by technical id
+   * @param activityId technical identifier of the activity, or of a comment to
+   *          read its replies
+   * @return for each comment or reply, its identifier, the identifier of its
+   *         author and the identifier of what it replies to, ordered by posting
+   *         time then by identifier
    */
-  Map<Long, String> findCommentsAndSubCommentsPosters(Long activityId);
+  List<Tuple> findCommentAndSubCommentKeys(Long activityId);
   
   
   /**

@@ -170,6 +170,10 @@ public class ExoSocialActivityImpl implements ExoSocialActivity {
   @Setter
   private List<Long>                      categoryIds;
 
+  @Getter
+  @Setter
+  private Integer                         directCommentsCount;
+
   /**
    * constructor.
    */

@@ -514,4 +514,23 @@ public interface ExoSocialActivity extends CacheEntry {
    */
   void setCategoryIds(List<Long> categoryIds);
 
+  /**
+   * @return the number of comments of the activity itself, replies excluded, as
+   *         counted when it was read, or null when it wasn't counted, as for a
+   *         comment
+   */
+  default Integer getDirectCommentsCount() {
+    return null;
+  }
+
+  /**
+   * Sets the number of comments of the activity itself, replies excluded, as
+   * counted when it was read
+   *
+   * @param directCommentsCount the number of comments, or null when not counted
+   */
+  default void setDirectCommentsCount(Integer directCommentsCount) {
+    // Not kept by default
+  }
+
 }
