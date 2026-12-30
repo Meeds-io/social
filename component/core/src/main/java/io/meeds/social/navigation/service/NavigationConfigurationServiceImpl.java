@@ -22,7 +22,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.stream.Stream;
 
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
@@ -106,23 +108,17 @@ public class NavigationConfigurationServiceImpl implements NavigationConfigurati
   @Override
   public NavigationConfiguration getConfiguration(String username, Locale locale, boolean resolve) {
     NavigationConfiguration configuration = navigationConfigurationStorage.getConfiguration(defaultTopbarApplications);
-    if (configuration == null) {
-      return null;
-    } else {
-      configuration.getSidebar()
-                   .setItems(configuration.getSidebar()
-                                          .getItems()
-                                          .stream()
-                                          .filter(item -> !resolve || getPlugin(item.getType()).itemExists(item, username))
-                                          .map(item -> resolve ? expandSidebarItem(item, username, locale) : item)
-                                          .toList());
-      return configuration;
+    if (configuration != null && resolve) {
+      SidebarConfiguration sidebarConfiguration = configuration.getSidebar();
+      sidebarConfiguration.setItems(resolveSidebarItems(sidebarConfiguration, username, locale).toList());
     }
+    return configuration;
   }
 
   @Override
   public TopbarConfiguration getTopbarConfiguration(String username, Locale locale) {
-    return getConfiguration(username, locale, true).getTopbar();
+    // Only the Sidebar items depend on the user and on the locale
+    return getConfiguration(username, locale, false).getTopbar();
   }
 
   @Override
@@ -133,6 +129,13 @@ public class NavigationConfigurationServiceImpl implements NavigationConfigurati
       sidebarConfiguration.setUserMode(mode);
     }
     return sidebarConfiguration;
+  }
+
+  @Override
+  public Stream<SidebarItem> getSidebarItems(String username, Locale locale, SidebarItemType... types) {
+    NavigationConfiguration configuration = getConfiguration(username, locale, false);
+    return configuration == null ? Stream.empty() :
+                                 resolveSidebarItems(configuration.getSidebar(), username, locale, types);
   }
 
   @Override
@@ -212,6 +215,17 @@ public class NavigationConfigurationServiceImpl implements NavigationConfigurati
       mode = sidebarConfiguration.getDefaultMode();
     }
     return mode;
+  }
+
+  private Stream<SidebarItem> resolveSidebarItems(SidebarConfiguration sidebarConfiguration,
+                                                  String username,
+                                                  Locale locale,
+                                                  SidebarItemType... types) {
+    return sidebarConfiguration.getItems()
+                               .stream()
+                               .filter(item -> types.length == 0 || ArrayUtils.contains(types, item.getType()))
+                               .filter(item -> getPlugin(item.getType()).itemExists(item, username))
+                               .map(item -> expandSidebarItem(item, username, locale));
   }
 
   @SneakyThrows

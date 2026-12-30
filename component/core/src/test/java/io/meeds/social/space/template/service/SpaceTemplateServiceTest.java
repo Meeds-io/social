@@ -64,6 +64,7 @@ import io.meeds.social.space.constant.SpaceRegistration;
 import io.meeds.social.space.constant.SpaceVisibility;
 import io.meeds.social.space.template.model.SpaceTemplate;
 import io.meeds.social.space.template.model.SpaceTemplateFilter;
+import io.meeds.social.space.template.plugin.translation.SpaceTemplateTranslationPlugin;
 import io.meeds.social.space.template.storage.SpaceTemplateStorage;
 import io.meeds.social.translation.service.TranslationService;
 
@@ -146,6 +147,22 @@ public class SpaceTemplateServiceTest {
     when(groupHandler.findGroupById(parentGroupId)).thenReturn(parentGroup);
     when(groupHandler.createGroupInstance()).thenReturn(new GroupImpl());
     when(localeConfigService.getDefaultLocaleConfig()).thenReturn(new LocaleConfigImpl());
+  }
+
+  @Test
+  public void testGetSpaceTemplateNameReadsNeitherTheDescriptionNorTheBanner() {
+    when(translationService.getTranslationLabelOrDefault(SpaceTemplateTranslationPlugin.OBJECT_TYPE,
+                                                         2l,
+                                                         SpaceTemplateTranslationPlugin.NAME_FIELD_NAME,
+                                                         Locale.FRENCH)).thenReturn("Projet");
+
+    assertEquals("Projet", spaceTemplateService.getSpaceTemplateName(2l, Locale.FRENCH));
+    verify(translationService).getTranslationLabelOrDefault(SpaceTemplateTranslationPlugin.OBJECT_TYPE,
+                                                            2l,
+                                                            SpaceTemplateTranslationPlugin.NAME_FIELD_NAME,
+                                                            Locale.FRENCH);
+    verifyNoMoreInteractions(translationService);
+    verifyNoInteractions(attachmentService);
   }
 
   @Test

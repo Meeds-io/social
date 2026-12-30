@@ -60,8 +60,10 @@ String spaceId = null;
   UserSettingService userSettingService = CommonsUtils.getService(UserSettingService.class);
   UserSetting userSetting = authenticatedUser == null ? null : userSettingService.get(authenticatedUser);
   NavigationConfigurationService navigationConfigurationService = ExoContainerContext.getService(NavigationConfigurationService.class);
-  TopbarConfiguration topbarConfiguration = navigationConfigurationService.getTopbarConfiguration(request.getRemoteUser(), request.getLocale());
-  SidebarConfiguration sidebarConfiguration = navigationConfigurationService.getSidebarConfiguration(request.getRemoteUser(), request.getLocale());
+  // The sidebar items aren't resolved here: the sites are, below, up to the displayed one
+  NavigationConfiguration navigationConfiguration = navigationConfigurationService.getConfiguration();
+  TopbarConfiguration topbarConfiguration = navigationConfiguration.getTopbar();
+  SidebarConfiguration sidebarConfiguration = navigationConfiguration.getSidebar();
 
   String defaultHomePath = "/portal/" + requestContext.getPortalOwner();
 
@@ -115,9 +117,8 @@ String spaceId = null;
   boolean displayCompanyName = topbarConfiguration.isDisplayCompanyName();
   boolean displayMobileCompanyLogo = topbarConfiguration.isDisplayMobileCompanyLogo();
   boolean displaySiteName = topbarConfiguration.isDisplaySiteName();
-  SidebarMode sidebarMode = sidebarConfiguration.getUserMode();
-  SidebarItem sidebarItem = space == null ? sidebarConfiguration.getItems().stream().filter(item -> item.getUrl() != null
-  && item.getType() == SidebarItemType.SITE
+  SidebarMode sidebarMode = authenticatedUser == null ? sidebarConfiguration.getUserMode() : navigationConfigurationService.getSidebarUserMode(authenticatedUser);
+  SidebarItem sidebarItem = space == null ? navigationConfigurationService.getSidebarItems(authenticatedUser, request.getLocale(), SidebarItemType.SITE).filter(item -> item.getUrl() != null
   && requestContext.getRequest().getRequestURI().toString().startsWith(item.getUrl()))
     .findFirst()
     .orElse(null)

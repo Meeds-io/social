@@ -237,6 +237,21 @@ public class SpaceTemplateService {
     return spaceTemplate;
   }
 
+  /**
+   * Retrieves the name of a space template without reading its description nor
+   * its banner.
+   *
+   * @param templateId Space template identifier
+   * @param locale {@link Locale} of the name
+   * @return the name of the space template in the given locale
+   */
+  public String getSpaceTemplateName(long templateId, Locale locale) {
+    return translationService.getTranslationLabelOrDefault(SpaceTemplateTranslationPlugin.OBJECT_TYPE,
+                                                           templateId,
+                                                           SpaceTemplateTranslationPlugin.NAME_FIELD_NAME,
+                                                           locale);
+  }
+
   public SpaceTemplate getSpaceTemplateByLayout(String layout) {
     return spaceTemplateStorage.getSpaceTemplateByLayout(layout);
   }
@@ -453,10 +468,7 @@ public class SpaceTemplateService {
   }
 
   private void computeSpaceTemplateAttributes(SpaceTemplate spaceTemplate, Locale locale) {
-    spaceTemplate.setName(translationService.getTranslationLabelOrDefault(SpaceTemplateTranslationPlugin.OBJECT_TYPE,
-                                                                          spaceTemplate.getId(),
-                                                                          SpaceTemplateTranslationPlugin.NAME_FIELD_NAME,
-                                                                          locale));
+    spaceTemplate.setName(getSpaceTemplateName(spaceTemplate.getId(), locale));
     spaceTemplate.setDescription(translationService.getTranslationLabelOrDefault(SpaceTemplateTranslationPlugin.OBJECT_TYPE,
                                                                                  spaceTemplate.getId(),
                                                                                  SpaceTemplateTranslationPlugin.DESCRIPTION_FIELD_NAME,

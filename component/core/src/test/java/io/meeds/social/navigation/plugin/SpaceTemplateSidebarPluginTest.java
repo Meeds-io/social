@@ -88,7 +88,7 @@ public class SpaceTemplateSidebarPluginTest extends AbstractNavigationConfigurat
     item.setProperties(Collections.singletonMap(SPACE_TEMPLATE_ID_PROP_NAME, String.valueOf(spaceTemplate.getId())));
     spaceTemplateSidebarPlugin.resolveProperties(item, userAcl.getSuperUser(), Locale.ENGLISH);
 
-    assertEquals(spaceTemplate.getName(), item.getName());
+    assertEquals(spaceTemplateService.getSpaceTemplate(spaceTemplate.getId(), Locale.ENGLISH, true).getName(), item.getName());
     assertEquals(spaceTemplate.getIcon(), item.getIcon());
     assertNull(item.getUrl());
     assertNull(item.getTarget());
