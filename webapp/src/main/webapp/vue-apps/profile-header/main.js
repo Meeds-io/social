@@ -18,7 +18,8 @@ const lang = eXo && eXo.env.portal.language || 'en';
 //should expose the locale ressources as REST API 
 const urls = [
   `/social/i18n/locale.portlet.social.ProfileHeader?lang=${lang}`,
-  `/social/i18n/locale.portlet.Portlets?lang=${lang}`
+  `/social/i18n/locale.portlet.Portlets?lang=${lang}`,
+  `/social/i18n/locale.portlet.social.PeopleListApplication?lang=${lang}`
 ];
 
 const appId = 'ProfileHeader';
