@@ -1192,19 +1192,22 @@ public class UserRest implements ResourceContainer, Startable {
         }
         byte[] avatarContent = null;
         try {
-          FileItem avatarFile = identityManager.getAvatarFile(identity);
-          if (identityManager.getAvatarFile(identity) != null) {
-            if (dimension[0] == 0 || dimension[1] == 0) {
-              avatarContent = avatarFile.getAsByte();
-            } else {
-              FileInfo fileInfo = avatarFile.getFileInfo();
-              FileItem file = imageThumbnailService.getOrCreateThumbnail(FileThumbnailPlugin.FILE_TYPE,
-                                                                         Long.toString(fileInfo.getId()),
-                                                                         fileInfo.getUpdater(),
-                                                                         dimension[0],
-                                                                         dimension[1]);
-              avatarContent = file != null ? file.getAsByte() : avatarFile.getAsByte();
+          // the description only: the original is read when its content is sent
+          FileInfo fileInfo = identityManager.getAvatarFileInfo(identity);
+          if (fileInfo != null) {
+            FileItem file = null;
+            if (dimension[0] != 0 && dimension[1] != 0) {
+              file = imageThumbnailService.getOrCreateThumbnail(FileThumbnailPlugin.FILE_TYPE,
+                                                                Long.toString(fileInfo.getId()),
+                                                                fileInfo.getUpdater(),
+                                                                dimension[0],
+                                                                dimension[1]);
             }
+            if (file == null) {
+              // the original size is asked, or there is no small picture
+              file = identityManager.getAvatarFile(identity);
+            }
+            avatarContent = file == null ? null : file.getAsByte();
           }
         } catch (Exception e) {
           LOG.error("Error while resizing avatar of user identity with Id {}, original Image will be returned",
@@ -1218,7 +1221,19 @@ public class UserRest implements ResourceContainer, Startable {
     }
 
     if (builder == null) {
-      InputStream stream = identityManager.getAvatarInputStream(identity);
+      InputStream stream = null;
+      try {
+        stream = identityManager.getAvatarInputStream(identity);
+      } catch (Exception e) {
+        LOG.warn("Error while reading avatar of user identity with Id {}, default avatar will be returned",
+                 identity.getId(),
+                 e);
+      }
+      if (stream == null) {
+        // in place of a picture that can't be read: not stored, so that the
+        // picture is sent as soon as it can be read
+        return getDefaultAvatarBuilder().cacheControl(NO_STORE_CACHE_CONTROL).build();
+      }
       builder = Response.ok(stream, IMAGE_PNG_MEDIA_TYPE);
     }
     builder.lastModified(lastUpdated == null ? DEFAULT_IMAGES_LAST_MODIFED : new Date(lastUpdated));

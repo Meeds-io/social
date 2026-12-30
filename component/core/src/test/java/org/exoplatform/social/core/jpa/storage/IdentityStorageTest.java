@@ -30,8 +30,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
+import org.exoplatform.commons.file.services.FileService;
 import org.exoplatform.commons.persistence.impl.EntityManagerService;
+import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.services.organization.Group;
 import org.exoplatform.services.organization.GroupHandler;
 import org.exoplatform.services.organization.Membership;
@@ -59,6 +62,8 @@ import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.storage.api.IdentityStorage;
 import org.exoplatform.social.core.storage.cache.CachedSpaceStorage;
+import org.exoplatform.social.core.storage.cache.SocialStorageCacheService;
+import org.exoplatform.social.core.storage.cache.model.key.IdentityKey;
 
 import io.meeds.social.identity.permission.entity.UserPermissionEntity;
 import jakarta.persistence.EntityManager;
@@ -1398,6 +1403,57 @@ public class IdentityStorageTest extends AbstractCoreTest {
     assertTrue(profile.isDefaultAvatar());
   }
 
+  public void testGetAvatarFileInfo() throws Exception {
+    Identity identity = populateIdentity("avatarFileInfoUser", true);
+
+    ExoCache<IdentityKey, Long> avatarIds = getService(SocialStorageCacheService.class).getProfileAvatarCache();
+    avatarIds.remove(new IdentityKey(identity.getId()));
+
+    // the default picture is created at the first read, once
+    FileInfo defaultAvatar = identityStorage.getAvatarFileInfo(identity);
+    assertNotNull(defaultAvatar);
+    assertEquals(EntityConverterUtils.DEFAULT_AVATAR, defaultAvatar.getName());
+    // the id of the file is kept in the cache of ids
+    assertEquals(defaultAvatar.getId(), avatarIds.get(new IdentityKey(identity.getId())));
+    assertEquals(defaultAvatar.getId(), identityStorage.getAvatarFileInfo(identity).getId());
+    assertEquals(defaultAvatar.getId(), identityStorage.getAvatarFile(identity).getFileInfo().getId());
+    restartTransaction();
+
+    // a new picture is written into the same file: its description changes
+    Profile profile = identityStorage.loadProfile(new Profile(identity));
+    profile.setProperty(Profile.AVATAR,
+                        new AvatarAttachment(null,
+                                             "newAvatar.png",
+                                             "image/png",
+                                             getClass().getResourceAsStream("/eXo-Social.png"),
+                                             System.currentTimeMillis()));
+    identityStorage.updateProfile(profile);
+    restartTransaction();
+
+    FileInfo newPicture = identityStorage.getAvatarFileInfo(identity);
+    assertEquals(defaultAvatar.getId(), newPicture.getId());
+    assertEquals("newAvatar.png", newPicture.getName());
+    assertNotEquals(defaultAvatar.getChecksum(), newPicture.getChecksum());
+
+    // a profile saved without any picture deletes the file: the next read creates
+    // the default one and answers its id, not the cached one
+    profile = identityStorage.loadProfile(new Profile(identity));
+    profile.setAvatarUrl(null);
+    identityStorage.updateProfile(profile);
+    restartTransaction();
+
+    FileInfo newAvatar = identityStorage.getAvatarFileInfo(identity);
+    assertNotNull(newAvatar);
+    assertEquals(EntityConverterUtils.DEFAULT_AVATAR, newAvatar.getName());
+    assertNotEquals(defaultAvatar.getId(), newAvatar.getId());
+
+    // a deleted file has no description, as it has no file item
+    getService(FileService.class).deleteFile(newAvatar.getId());
+    restartTransaction();
+    assertNull(identityStorage.getAvatarFileInfo(identity));
+    assertNull(identityStorage.getAvatarFile(identity));
+  }
+
   public void testGroupIdentityDefaultAvatar() throws Exception {
     // We check that any identities other than user or space identity shouldn't have
     // a generated default avatar
@@ -1412,6 +1468,7 @@ public class IdentityStorageTest extends AbstractCoreTest {
 
     FileItem groupAvatarFile = identityStorage.getAvatarFile(groupIdentity);
     assertNull(groupAvatarFile);
+    assertNull(identityStorage.getAvatarFileInfo(groupIdentity));
   }
 
   public void testIdentityDefaultAvatarWhenRenameUserFirstName() throws Exception {

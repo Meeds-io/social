@@ -127,30 +127,30 @@ public class FileAttachmentStorage {
     if (fileInfo == null) {
       throw new IOException("Attached file with id " + attachmentId + " wasn't found");
     }
-    FileItem fileItem;
-    try {
-      fileItem = fileService.getFile(fileId);
-    } catch (FileStorageException e) {
-      throw new IOException("Error reading file with id " + fileId, e);
-    }
     if (StringUtils.contains(fileInfo.getMimetype(), "image/") && StringUtils.isNotBlank(imageDimensions)) {
       int[] dimension = Utils.parseDimension(imageDimensions);
-      if (dimension[0] == 0 || dimension[1] == 0) return fileItem.getAsStream();
-      try {
-        FileItem imageFileItem = imageThumbnailService.getOrCreateThumbnail(FileThumbnailPlugin.FILE_TYPE,
-                Long.toString(fileId),
-                fileInfo.getUpdater(),
-                                                                            dimension[0],
-                                                                            dimension[1]);
-        return imageFileItem != null ? imageFileItem.getAsStream() : fileItem.getAsStream();
-      } catch (Exception e) {
-        LOG.warn("Error while resizing attachment with Id {}, original Image will be returned",
-                 fileId,
-                 e);
-        return fileItem.getAsStream();
+      if (dimension[0] != 0 && dimension[1] != 0) {
+        try {
+          FileItem thumbnail = imageThumbnailService.getOrCreateThumbnail(FileThumbnailPlugin.FILE_TYPE,
+                                                                          Long.toString(fileId),
+                                                                          fileInfo.getUpdater(),
+                                                                          dimension[0],
+                                                                          dimension[1]);
+          if (thumbnail != null) {
+            return thumbnail.getAsStream();
+          }
+        } catch (Exception e) {
+          LOG.warn("Error while resizing attachment with Id {}, original Image will be returned",
+                   fileId,
+                   e);
+        }
       }
-    } else {
-      return fileItem.getAsStream();
+    }
+    // the original is read only when its content is the answer
+    try {
+      return fileService.getFile(fileId).getAsStream();
+    } catch (FileStorageException e) {
+      throw new IOException("Error reading file with id " + fileId, e);
     }
   }
 

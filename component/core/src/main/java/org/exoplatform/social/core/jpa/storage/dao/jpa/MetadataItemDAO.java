@@ -188,6 +188,9 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
    * a dialect limit: on MySQL and PostgreSQL, the databases the platform supports, an IN
    * list has no fixed maximum count. The size follows {@code IdentityDAOImpl} in this
    * package.
+   * <p>
+   * Each statement fetches the items with their metadata and the properties of both. A
+   * single object is bound with {@code =}, whose query is translated to SQL once.
    *
    * @param metadataType the metadata type id
    * @param objectType the object type, e.g. the one a category plugin registers
@@ -201,17 +204,26 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
     if (CollectionUtils.isEmpty(objectIds)) {
       return Collections.emptyList();
     }
-    TypedQuery<MetadataItemEntity> query =
-                                         getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataItemsByMetadataTypeAndObjectIds",
-                                                                             MetadataItemEntity.class);
-    query.setParameter(METADATA_TYPE, metadataType);
-    query.setParameter(OBJECT_TYPE, objectType);
     // SQL IN collapses duplicate literals, so a repeated id costs nothing inside one
     // chunk - but the chunks partition this list positionally, and a duplicate that
     // straddles a boundary is asked for twice and its rows added twice, which hands the
     // caller that object's categories doubled. Distinct once, up front; it also makes
     // the sort guard below exact rather than approximate.
     List<String> distinctIds = objectIds.stream().distinct().toList();
+    if (distinctIds.size() == 1) {
+      TypedQuery<MetadataItemEntity> singleObjectQuery =
+                                                       getEntityManager().createNamedQuery("SocMetadataItemEntity.fetchMetadataItemsByMetadataTypeAndObjectId",
+                                                                                           MetadataItemEntity.class);
+      singleObjectQuery.setParameter(METADATA_TYPE, metadataType);
+      singleObjectQuery.setParameter(OBJECT_TYPE, objectType);
+      singleObjectQuery.setParameter(OBJECT_ID, distinctIds.get(0));
+      return singleObjectQuery.getResultList();
+    }
+    TypedQuery<MetadataItemEntity> query =
+                                         getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataItemsByMetadataTypeAndObjectIds",
+                                                                             MetadataItemEntity.class);
+    query.setParameter(METADATA_TYPE, metadataType);
+    query.setParameter(OBJECT_TYPE, objectType);
     List<MetadataItemEntity> items = new ArrayList<>();
     for (int start = 0; start < distinctIds.size(); start += MAX_ITEMS_PER_IN_CLAUSE) {
       int end = Math.min(start + MAX_ITEMS_PER_IN_CLAUSE, distinctIds.size());

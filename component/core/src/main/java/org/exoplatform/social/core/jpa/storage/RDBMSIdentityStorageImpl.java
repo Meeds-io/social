@@ -41,6 +41,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import org.exoplatform.commons.api.persistence.ExoTransactional;
+import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.file.services.FileService;
 import org.exoplatform.commons.file.services.FileStorageException;
@@ -497,7 +498,6 @@ public class RDBMSIdentityStorageImpl implements IdentityStorage {
    * @throws IdentityStorageException if has any error
    */
   @ExoTransactional
-  @SneakyThrows
   public Profile loadProfile(Profile profile) throws IdentityStorageException {
     long identityId = EntityConverterUtils.parseId(profile.getIdentity().getId());    
     IdentityEntity entity = identityDAO.find(identityId);
@@ -505,12 +505,6 @@ public class RDBMSIdentityStorageImpl implements IdentityStorage {
       return null;
     } else {
       profile.setId(String.valueOf(entity.getId()));
-      if (entity.getAvatarFileId() != null && entity.getAvatarFileId() > 0) {
-        FileItem fileItem = fileService.getFile(entity.getAvatarFileId());
-        if (fileItem != null) {
-          profile.setDefaultAvatar(EntityConverterUtils.DEFAULT_AVATAR.equals(fileItem.getFileInfo().getName()));
-        }
-      }
       EntityConverterUtils.mapToProfile(entity, profile);
       profile.clearHasChanged();
       return profile;
@@ -1208,6 +1202,22 @@ public class RDBMSIdentityStorageImpl implements IdentityStorage {
       }
     }
     return file;
+  }
+
+  @Override
+  public FileInfo getAvatarFileInfo(Identity identity) {
+    IdentityEntity entity = identityDAO.findByProviderAndRemoteId(identity.getProviderId(), identity.getRemoteId());
+    if (entity == null) {
+      return null;
+    }
+    if (entity.getAvatarFileId() == null) {
+      // the default picture is created at the first read, which gives its content
+      FileItem defaultAvatar = getAvatarFile(identity);
+      return defaultAvatar == null ? null : defaultAvatar.getFileInfo();
+    }
+    FileInfo fileInfo = fileService.getFileInfo(entity.getAvatarFileId());
+    // no description where getFile gives no file: none without a checksum
+    return fileInfo == null || StringUtils.isEmpty(fileInfo.getChecksum()) ? null : fileInfo;
   }
 
   @Override

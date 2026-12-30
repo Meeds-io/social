@@ -20,6 +20,7 @@ package org.exoplatform.social.core.thumbnail;
 
 import java.io.ByteArrayInputStream;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -198,10 +199,12 @@ public class ImageThumbnailServiceImpl implements ImageThumbnailService {
    *         none
    */
   private FileItem findThumbnail(String id, int width, int height) throws Exception {
-    ThumbnailObject thumbnailObject = new ThumbnailObject(THUMBNAIL_OBJECT_TYPE, id);
+    // one statement, whatever the number of sizes recorded: the items come with
+    // their properties, in the order of the read of a single object
     List<MetadataItem> metadataItemList =
-                                        metadataService.getMetadataItemsByMetadataTypeAndObject(THUMBNAIL_METADATA_TYPE.getName(),
-                                                                                                thumbnailObject);
+                                        metadataService.getMetadataItemsByMetadataTypeAndObjectIds(THUMBNAIL_METADATA_TYPE.getName(),
+                                                                                                   THUMBNAIL_OBJECT_TYPE,
+                                                                                                   Collections.singletonList(id));
     List<MetadataItem> items = metadataItemList.stream()
                                                .filter(metadataItem -> metadataItem.getProperties() != null
                                                        && metadataItem.getProperties()

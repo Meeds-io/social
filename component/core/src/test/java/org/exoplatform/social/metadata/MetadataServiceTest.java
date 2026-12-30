@@ -32,10 +32,13 @@ import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.hibernate.Session;
+import org.hibernate.stat.Statistics;
 import org.junit.Test;
 import org.picocontainer.Startable;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.commons.persistence.impl.EntityManagerService;
 import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.container.xml.ObjectParameter;
 import org.exoplatform.portal.config.UserACL;
@@ -1973,6 +1976,77 @@ public class MetadataServiceTest extends AbstractCoreTest {
   private void createMetadataItemAt(MetadataObject object, MetadataKey metadataKey, long creatorId, long createdDate) {
     MetadataItem metadataItem = metadataService.createMetadataItem(object, metadataKey, creatorId);
     metadataItem.setCreatedDate(createdDate);
+    getContainer().getComponentInstanceOfType(MetadataStorage.class).updateMetadataItem(metadataItem);
+  }
+
+  public void testTheItemsOfSeveralObjectsReadAtOnceAreTheOnesReadOneByOne() throws Exception {
+    MetadataServiceTest.allowMultipleItemsPerObject = true;
+    long johnId = Long.parseLong(johnIdentity.getId());
+    Map<String, String> metadataProperties = Map.of("color", "blue", "icon", "star");
+    metadataService.createMetadata(newMetadataInstance(johnId, johnId, "described", metadataProperties, userMetadataType), johnId);
+    MetadataObject first = new MetadataObject("file", "objectA");
+    MetadataObject second = new MetadataObject("file", "objectB");
+    createDatedMetadataItem(first, "described", Collections.emptyMap(), johnId, 3000);
+    createDatedMetadataItem(first, "plain", Map.of("width", "50"), johnId, 1000);
+    createDatedMetadataItem(first, "other", Map.of("width", "50", "height", "50", "mode", "fit"), johnId, 2000);
+    createDatedMetadataItem(second, "described", Map.of("width", "100"), johnId, 1500);
+
+    // one statement: the items come with their properties and their metadata
+    restartTransaction();
+    long before = countPreparedStatements();
+    List<MetadataItem> items =
+                             metadataService.getMetadataItemsByMetadataTypeAndObjectIds(userMetadataType.getName(),
+                                                                                        "file",
+                                                                                        Arrays.asList(first.getId(),
+                                                                                                      second.getId()));
+    assertEquals(1, countPreparedStatements() - before);
+
+    restartTransaction();
+    before = countPreparedStatements();
+    List<MetadataItem> firstItems =
+                                  metadataService.getMetadataItemsByMetadataTypeAndObjectIds(userMetadataType.getName(),
+                                                                                             "file",
+                                                                                             Collections.singletonList(first.getId()));
+    assertEquals(1, countPreparedStatements() - before);
+
+    restartTransaction();
+    List<MetadataItem> oneByOne =
+                                new ArrayList<>(metadataService.getMetadataItemsByMetadataTypeAndObject(userMetadataType.getName(),
+                                                                                                        first));
+    assertEquals(oneByOne, firstItems);
+    oneByOne.addAll(metadataService.getMetadataItemsByMetadataTypeAndObject(userMetadataType.getName(), second));
+    assertEquals(oneByOne, items);
+    // the most recently touched first, then the next object
+    assertEquals(Arrays.asList("described", "other", "plain", "described"),
+                 items.stream().map(item -> item.getMetadata().getName()).toList());
+    assertEquals(metadataProperties, items.get(0).getMetadata().getProperties());
+    assertEquals(3, items.get(1).getProperties().size());
+  }
+
+  private long countPreparedStatements() {
+    Statistics statistics = getContainer().getComponentInstanceOfType(EntityManagerService.class)
+                                          .getEntityManager()
+                                          .unwrap(Session.class)
+                                          .getSessionFactory()
+                                          .getStatistics();
+    statistics.setStatisticsEnabled(true);
+    return statistics.getPrepareStatementCount();
+  }
+
+  @SneakyThrows
+  private void createDatedMetadataItem(MetadataObject object,
+                                       String name,
+                                       Map<String, String> properties,
+                                       long userIdentityId,
+                                       long date) {
+    MetadataItem metadataItem = metadataService.createMetadataItem(object,
+                                                                   new MetadataKey(userMetadataType.getName(),
+                                                                                   name,
+                                                                                   userIdentityId),
+                                                                   properties,
+                                                                   userIdentityId);
+    metadataItem.setCreatedDate(date);
+    metadataItem.setUpdatedDate(date);
     getContainer().getComponentInstanceOfType(MetadataStorage.class).updateMetadataItem(metadataItem);
   }
 

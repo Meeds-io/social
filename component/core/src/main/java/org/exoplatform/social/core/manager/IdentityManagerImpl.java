@@ -28,6 +28,7 @@ import java.util.Map;
 
 import org.apache.commons.lang3.StringUtils;
 
+import org.exoplatform.commons.file.model.FileInfo;
 import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.container.PortalContainer;
@@ -224,6 +225,17 @@ public class IdentityManagerImpl implements IdentityManager {
       return null;
     }
     return identityStorage.getAvatarFile(identity);
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public FileInfo getAvatarFileInfo(Identity identity) {
+    if (identity == null) {
+      return null;
+    }
+    return identityStorage.getAvatarFileInfo(identity);
   }
 
   /**
