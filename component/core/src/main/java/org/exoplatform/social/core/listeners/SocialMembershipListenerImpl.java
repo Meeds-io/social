@@ -85,7 +85,7 @@ public class SocialMembershipListenerImpl extends MembershipEventListener {
       // and 'member', except 'validator', ...so on.
       SpaceService spaceService = CommonsUtils.getService(SpaceService.class);
       Space space = spaceService.getSpaceByGroupId(m.getGroupId());
-      if (space != null) {
+      if (space != null && !SpaceUtils.isBeingDeleted(space.getId())) {
         ConversationState state = ConversationState.getCurrent();
         if (state != null && state.getIdentity() != null && space.getEditor() == null) {
           space.setEditor(state.getIdentity().getUserId());
