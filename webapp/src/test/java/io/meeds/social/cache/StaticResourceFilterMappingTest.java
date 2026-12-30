@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import javax.xml.XMLConstants;
@@ -46,9 +47,11 @@ import org.xml.sax.SAXException;
  */
 class StaticResourceFilterMappingTest {
 
-  private static final Path   WEBAPP      = Path.of("src", "main", "webapp");
+  private static final Path        WEBAPP          = Path.of("src", "main", "webapp");
 
-  private static final String FILTER_NAME = "ResourceRequestFilter";
+  private static final String      FILTER_NAME     = "ResourceRequestFilter";
+
+  private static final Set<String> FILE_EXTENSIONS = Set.of("*.css", "*.js", "*.html");
 
   /**
    * The files of the {@code json} folder are requested with an address that
@@ -71,15 +74,30 @@ class StaticResourceFilterMappingTest {
   }
 
   /**
-   * A REST answer is not a static file: no pattern may give it a lifetime, even
-   * when its path ends like a file.
+   * A REST answer is not a static file: no folder or path pattern may reach
+   * {@code /rest/}, and the only extensions mapped are those of the scripts,
+   * style sheets and pages of the webapp.
    */
   @Test
   void theRestAnswersDoNotGoThroughTheStaticResourceFilter() throws Exception {
-    List<String> patterns = filterPatterns();
+    for (String pattern : filterPatterns()) {
+      if (pattern.startsWith("*.")) {
+        assertTrue(FILE_EXTENSIONS.contains(pattern), pattern + " gives a lifetime to every path with this extension");
+      } else {
+        assertFalse(reachesRest(pattern), pattern + " gives a lifetime to REST answers");
+      }
+    }
+  }
 
-    assertFalse(isMapped(patterns, "/rest/reactions/options"), "A REST path goes through the static resource filter");
-    assertFalse(isMapped(patterns, "/rest/reactions/options.json"), "A REST path goes through the static resource filter");
+  /**
+   * Whether a folder or exact path pattern takes a path under {@code /rest/}.
+   */
+  private static boolean reachesRest(String pattern) {
+    if (pattern.endsWith("/*")) {
+      String folder = pattern.substring(0, pattern.length() - 1);
+      return "/rest/".startsWith(folder) || folder.startsWith("/rest/");
+    }
+    return pattern.startsWith("/rest/");
   }
 
   private static List<String> filterPatterns() throws ParserConfigurationException, SAXException, IOException {
