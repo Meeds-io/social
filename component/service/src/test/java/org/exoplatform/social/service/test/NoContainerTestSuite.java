@@ -36,6 +36,7 @@ import org.exoplatform.social.rest.api.EntityBuilderProfilePropertyTest;
 import org.exoplatform.social.rest.api.EntityBuilderReactionsTest;
 import org.exoplatform.social.rest.api.EntityBuilderReportsTest;
 import org.exoplatform.social.rest.api.EntityBuilderStreamOwnerTest;
+import org.exoplatform.social.rest.api.EntityBuilderUnreadMetadataTest;
 import org.exoplatform.social.rest.entity.SpaceEntityTest;
 import org.exoplatform.social.rest.impl.attachment.AttachmentRestTest;
 import org.exoplatform.social.rest.impl.complementaryfilter.ComplementaryFilterRestTest;
@@ -55,6 +56,7 @@ import io.meeds.social.report.rest.ActivityReportRestTest;
   EntityBuilderReactionsTest.class,
   EntityBuilderReportsTest.class,
   EntityBuilderStreamOwnerTest.class,
+  EntityBuilderUnreadMetadataTest.class,
   SpaceEntityTest.class,
   ReportWebSocketBroadcastListenerTest.class,
   SpaceWebNotificationWebSocketServiceTest.class,

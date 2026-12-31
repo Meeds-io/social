@@ -69,7 +69,7 @@ public class SpaceWebNotificationServiceImpl implements SpaceWebNotificationServ
 
   public static final String               APPLICATION_SUB_ITEM_IDS               = "applicationSubItemIds";
 
-  public static final String               METADATA_TYPE_NAME                     = "unread";
+  public static final String               METADATA_TYPE_NAME                     = UNREAD_METADATA_TYPE_NAME;
 
   public static final String               METADATA_ACTIVITY_ID_PROPERTY          = "activityId";
 

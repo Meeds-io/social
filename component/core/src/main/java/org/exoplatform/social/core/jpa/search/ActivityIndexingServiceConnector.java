@@ -46,6 +46,7 @@ import org.exoplatform.social.core.search.DocumentWithMetadata;
 import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.model.MetadataItem;
 import org.exoplatform.social.metadata.model.MetadataObject;
+import org.exoplatform.social.notification.service.SpaceWebNotificationService;
 
 import io.meeds.social.report.service.ActivityReportService;
 
@@ -220,7 +221,10 @@ public class ActivityIndexingServiceConnector extends ElasticIndexingServiceConn
   }
 
   private void addDocumentMetadata(DocumentWithMetadata document, MetadataObject metadataObject) {
-    List<MetadataItem> metadataItems = metadataService.getMetadataItemsByObject(metadataObject);
+    // unread markers are one reader's state, searched by nothing: not indexed
+    List<MetadataItem> metadataItems =
+                                     metadataService.getMetadataItemsByObjectExcludingType(metadataObject,
+                                                                                           SpaceWebNotificationService.UNREAD_METADATA_TYPE_NAME);
     // reports must not exist anywhere a read path, present or future, could
     // pick them up: mirror in the indexed document the exclusion the REST
     // payload applies in EntityBuilder.retrieveMetadataItems (a report item's

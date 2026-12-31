@@ -32,6 +32,12 @@ import org.exoplatform.social.notification.plugin.SpaceWebNotificationPlugin;
 
 public interface SpaceWebNotificationService {
 
+  /**
+   * Metadata type of the items marking a content as unread for one user: its
+   * audience and creator are that user
+   */
+  public static final String UNREAD_METADATA_TYPE_NAME        = "unread";
+
   public static final String NOTIFICATION_UNREAD_EVENT_NAME   = "notification.unread.item";
 
   public static final String NOTIFICATION_READ_EVENT_NAME     = "notification.read.item";
