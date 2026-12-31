@@ -375,7 +375,7 @@ public class ProfileAnswerCacheControlTest {
     activity.setActivityStream(stream);
     when(activityManager.getActivity("5")).thenReturn(activity);
     when(activityManager.isActivityViewable(any(), any())).thenReturn(true);
-    entityBuilder.when(() -> EntityBuilder.buildEntityFromActivity(any(), any(), any(), any()))
+    entityBuilder.when(() -> EntityBuilder.buildEntityFromActivity(any(), any(), any(), any(), any()))
                  .thenReturn(new ActivityEntity());
     return new ActivityRest(activityManager, identityManager, spaceService, null);
   }
