@@ -1318,6 +1318,9 @@
         <module>commonVueComponents</module>
       </depends>
       <depends>
+        <module>peopleListComponents</module>
+      </depends>
+      <depends>
         <module>vue</module>
       </depends>
       <depends>
