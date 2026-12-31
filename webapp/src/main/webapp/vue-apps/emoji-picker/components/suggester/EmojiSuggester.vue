@@ -50,6 +50,7 @@ export default {
       composerElement: null,
       shortCodeRegex: /:[a-zA-Z0-9:_-]{2,32}$/,
       focusedIndex: -1,
+      emojis: null,
     };
   },
   props: {
@@ -66,11 +67,8 @@ export default {
     menuContentClass() {
       return !this.filteredEmojis?.length && 'elevation-0';
     },
-    emojis() {
-      return this.$emojiBank;
-    },
     filteredEmojis() {
-      if (!this.query.startsWith(':') || this.query.length < 3) {
+      if (!this.emojis || !this.query.startsWith(':') || this.query.length < 3) {
         return [];
       }
       const lcQuery = this.query.toLowerCase();
@@ -115,6 +113,10 @@ export default {
       this.query = word;
 
       if (word.startsWith(':') && word.length >= 3) {
+        if (!this.emojis) {
+          this.loadEmojis();
+          return;
+        }
         const rect = range.getBoundingClientRect();
         this.position = {
           x: rect.left + window.scrollX,
@@ -124,6 +126,17 @@ export default {
       } else {
         this.hide();
       }
+    },
+    loadEmojis() {
+      return this.$emojiService.getEmojiBank()
+        .then(emojiBank => {
+          this.emojis = emojiBank;
+          // suggest for the word at the caret, when the caret is still in the composer
+          if (this.composerElement.contains(window.getSelection()?.anchorNode)) {
+            this.onInput();
+          }
+        })
+        .catch(error => console.error(error)); // eslint-disable-line no-console
     },
     onKeyDown(e) {
       if (!this.visible || !this.filteredEmojis.length) {

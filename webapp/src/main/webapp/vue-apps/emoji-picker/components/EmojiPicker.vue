@@ -45,6 +45,8 @@ export default {
         left: '0px'
       },
       showPicker: false,
+      openingRequested: false,
+      loadingEmojis: false,
       search: '',
       launcherInstance: null,
       maxHeight: 450,
@@ -76,6 +78,7 @@ export default {
       const launcherEl = this.launcherInstance?.$el;
       const menuEl = document.querySelector('.pickerMenu');
       if (!menuEl?.contains(event.target) && (!launcherEl?.contains(event.target))) {
+        this.openingRequested = false;
         this.showPicker = false;
       }
     },
@@ -98,7 +101,40 @@ export default {
         top: showAbove ? launcherTop - menuHeight - 45 : launcherTop,
         left: launcherLeft - (this.maxWidth + 32) / 2
       };
-      this.showPicker = true;
+      if (this.$root.emojiBank) {
+        this.showPicker = true;
+      } else {
+        this.openOnceEmojisAreLoaded();
+      }
+    },
+    openOnceEmojisAreLoaded() {
+      this.openingRequested = true;
+      if (this.loadingEmojis) {
+        return;
+      }
+      this.loadingEmojis = true;
+      document.dispatchEvent(new CustomEvent('displayTopBarLoading'));
+      this.$emojiService.getEmojiBank()
+        .then(emojiBank => {
+          this.$root.emojiBank = emojiBank;
+          if (this.openingRequested) {
+            this.showPicker = true;
+          }
+        })
+        .catch(error => {
+          console.error(error); // eslint-disable-line no-console
+          if (this.openingRequested) {
+            document.dispatchEvent(new CustomEvent('alert-message', {detail: {
+              alertType: 'error',
+              alertMessage: this.$t('emojiPicker.load.error'),
+            }}));
+          }
+        })
+        .finally(() => {
+          this.openingRequested = false;
+          this.loadingEmojis = false;
+          document.dispatchEvent(new CustomEvent('hideTopBarLoading'));
+        });
     },
     selectEmoji(emoji) {
       this.launcherInstance.$emit('select-emoji', emoji);
