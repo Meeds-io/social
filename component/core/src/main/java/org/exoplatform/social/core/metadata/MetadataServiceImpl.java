@@ -343,6 +343,23 @@ public class MetadataServiceImpl implements MetadataService, Startable {
   }
 
   @Override
+  public List<MetadataItem> getMetadataItemsByObjectExcludingType(MetadataObject object, String excludedMetadataType) {
+    return this.metadataStorage.getMetadataItemsByObjectExcludingType(object, excludedMetadataType);
+  }
+
+  @Override
+  public List<MetadataItem> getMetadataItemsByMetadataAndObjects(MetadataKey metadataKey, List<MetadataObject> objects) {
+    if (CollectionUtils.isEmpty(objects) || getMetadataTypeByName(metadataKey.getType()) == null) {
+      return Collections.emptyList();
+    }
+    Metadata metadata = getMetadataByKey(metadataKey);
+    if (metadata == null) {
+      return Collections.emptyList();
+    }
+    return this.metadataStorage.getMetadataItemsByMetadataAndObjects(metadata.getId(), objects);
+  }
+
+  @Override
   public List<MetadataItem> getMetadataItemsByMetadataTypeAndObject(String metadataType, MetadataObject object) {
     return this.metadataStorage.getMetadataItemsByMetadataTypeAndObject(metadataType, object);
   }
