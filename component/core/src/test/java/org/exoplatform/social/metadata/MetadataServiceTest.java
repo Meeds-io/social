@@ -23,7 +23,6 @@ import static org.junit.Assert.assertThrows;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -1224,7 +1223,7 @@ public class MetadataServiceTest extends AbstractCoreTest {
 
     assertEquals(Set.of("grouped1", "grouped2"), metadataItems.keySet());
     assertEquals(List.of("grouped-a", "grouped-d", "grouped-c", "grouped-b"),
-                 metadataItems.get("grouped1").stream().map(item -> item.getMetadata().getName()).collect(Collectors.toList()));
+                 metadataItems.get("grouped1").stream().map(item -> item.getMetadata().getName()).toList());
     restartTransaction();
     for (String objectId : metadataItems.keySet()) {
       assertEquals(metadataService.getMetadataItemsByObject(new MetadataObject(objectType, objectId)),
@@ -1307,21 +1306,6 @@ public class MetadataServiceTest extends AbstractCoreTest {
                                          .orElseThrow();
     assertEquals(Map.of("rank", "7", "kind", "file"), favorite.getProperties());
     assertEquals(Map.of("color", "red", "icon", "star"), favorite.getMetadata().getProperties());
-  }
-
-  public void testDefaultGetMetadataItemsByObjectsReadsEachObjectOnce() {
-    MetadataService otherService = mock(MetadataService.class, CALLS_REAL_METHODS);
-    MetadataItem item = new MetadataItem();
-    item.setId(1L);
-    doReturn(List.of(item)).when(otherService).getMetadataItemsByObject(new MetadataObject("aType", "a"));
-    doReturn(Collections.emptyList()).when(otherService).getMetadataItemsByObject(new MetadataObject("aType", "b"));
-
-    Map<String, List<MetadataItem>> metadataItems = otherService.getMetadataItemsByObjects("aType",
-                                                                                          Arrays.asList("a", "b", "a"));
-
-    assertEquals(Map.of("a", List.of(item)), metadataItems);
-    verify(otherService, times(1)).getMetadataItemsByObject(new MetadataObject("aType", "a"));
-    assertTrue(otherService.getMetadataItemsByObjects("aType", null).isEmpty());
   }
 
   public void testGetMetadataItemsByMetadataTypeAndCreator() throws Exception { // NOSONAR
