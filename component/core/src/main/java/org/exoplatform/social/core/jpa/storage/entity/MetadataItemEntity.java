@@ -46,6 +46,19 @@ import jakarta.persistence.Table;
         + " mi.objectId = :objectId"
         + " ORDER BY mi.createdDate DESC, mi.id DESC"
 )
+// The read above for several objects at once, within each object in the same order.
+// The metadata and both collections of properties are fetched by the same statement,
+// which would otherwise be followed by reads for each item and each metadata.
+@NamedQuery(
+    name = "SocMetadataItemEntity.getMetadataItemsByObjects",
+    query = "SELECT mi FROM SocMetadataItemEntity mi"
+        + " INNER JOIN FETCH mi.metadata m"
+        + " LEFT JOIN FETCH m.properties"
+        + " LEFT JOIN FETCH mi.properties"
+        + " WHERE mi.objectType = :objectType AND"
+        + " mi.objectId IN (:objectIds)"
+        + " ORDER BY mi.objectId ASC, mi.createdDate DESC, mi.id DESC"
+)
 @NamedQuery(
     name = "SocMetadataItemEntity.getMetadataItemsByObjectExcludingType",
     query = "SELECT mi FROM SocMetadataItemEntity mi WHERE "

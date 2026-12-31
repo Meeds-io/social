@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -532,6 +533,22 @@ public class MetadataStorage {
                                                                                               entity.getObjectId())))
                                .map(this::fromEntity)
                                .toList();
+  }
+
+  /**
+   * The read of {@link #getMetadataItemsByObject} for several objects of one
+   * type, so a caller listing rows asks once instead of once per row.
+   *
+   * @param objectType the objects' type
+   * @param objectIds the object ids to read, as stored
+   * @return the items of each object by its stored id, an object without item
+   *         being absent
+   */
+  public Map<String, List<MetadataItem>> getMetadataItemsByObjects(String objectType, List<String> objectIds) {
+    return metadataItemDAO.getMetadataItemsByObjects(objectType, objectIds)
+                          .stream()
+                          .map(this::fromEntity)
+                          .collect(Collectors.groupingBy(MetadataItem::getObjectId, LinkedHashMap::new, Collectors.toList()));
   }
 
   public List<MetadataItem> getMetadataItemsByMetadataTypeAndObject(String metadataTypeName, MetadataObject object) {
