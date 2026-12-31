@@ -229,7 +229,7 @@ public class AttachmentRest implements ResourceContainer {
                                 @Parameter(description = "Optional value the client changes when the file changes, so that its URL changes with the content. The answer is private and revalidated at each request, whatever its value")
                                 @QueryParam("lastModified")
                                 String lastModified,
-                                @Parameter(description = "Resized avatar size. Use 0x0 for original size.")
+                                @Parameter(description = "Resized image size, as <width>x<height>. The original is answered when a side is 0. Each side is rounded up to 50, 100, 192, 250, 400, 600, 800, 1200 or 1600, 1600 at most. A smaller image is answered as it is.")
                                 @DefaultValue("0x0")
                                 @QueryParam("size")
                                 String size,
@@ -244,6 +244,9 @@ public class AttachmentRest implements ResourceContainer {
     }
     if (StringUtils.isBlank(fileId)) {
       return rejection(Status.BAD_REQUEST, ATTACHMENT_FILE_ID_REQUIRED_MESSAGE);
+    }
+    if (RestUtils.parseImageSize(size) == null) {
+      return rejection(Status.BAD_REQUEST, RestUtils.SIZE_INVALID);
     }
     Identity authenticatedUserIdentity = ConversationState.getCurrent().getIdentity();
 
