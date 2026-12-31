@@ -1866,13 +1866,32 @@ public class SpaceStorageTest extends AbstractCoreTest {
     verify(memberships, never()).getSpaceMembers(anyLong(), any(), anyInt(), anyInt());
   }
 
-  public void testSpaceMembersPageReadsTheUsernamesOnce() {
+  public void testSpaceMembersPageReadsNoUsernames() {
     SpaceMemberDAO memberships = mock(SpaceMemberDAO.class);
+    // somebody holds the status: the page is read
+    when(memberships.hasSpaceMembership(eq(42L), eq(SpaceMembershipStatus.MEMBER), any(), any())).thenReturn(true);
     Space space = new Space();
     space.setId("42");
 
     new RDBMSIdentityStorageImpl(null, memberships, null, null).getSpaceMemberIdentitiesByProfileFilter(space,
                                                                                                       new ProfileFilter(),
+                                                                                                      SpaceMemberFilterListAccess.Type.MEMBER,
+                                                                                                      0,
+                                                                                                      20);
+
+    verify(memberships).getSpaceMemberIdentityIds(eq(42L), eq(SpaceMembershipStatus.MEMBER), any(), any(), any(), eq(0), eq(20));
+    verify(memberships, never()).getSpaceMembers(anyLong(), any(), anyInt(), anyInt());
+  }
+
+  public void testSpaceMembersSearchReadsTheUsernamesOnce() {
+    SpaceMemberDAO memberships = mock(SpaceMemberDAO.class);
+    Space space = new Space();
+    space.setId("42");
+    ProfileFilter filter = new ProfileFilter();
+    filter.setName("john");
+
+    new RDBMSIdentityStorageImpl(null, memberships, null, null).getSpaceMemberIdentitiesByProfileFilter(space,
+                                                                                                      filter,
                                                                                                       SpaceMemberFilterListAccess.Type.MEMBER,
                                                                                                       0,
                                                                                                       20);

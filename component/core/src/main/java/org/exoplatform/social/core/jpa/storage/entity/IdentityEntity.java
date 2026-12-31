@@ -52,6 +52,14 @@ import jakarta.persistence.TemporalType;
                   " WHERE identity.id in (:ids) "
         ),
         @NamedQuery(
+                name = "SocIdentity.findWithPropertiesByIDs",
+                query = "SELECT identity FROM SocIdentityEntity identity LEFT JOIN FETCH identity.properties WHERE identity.id IN :ids"
+        ),
+        @NamedQuery(
+                name = "SocIdentity.findWithExperiencesByIDs",
+                query = "SELECT identity FROM SocIdentityEntity identity LEFT JOIN FETCH identity.experiences WHERE identity.id IN :ids"
+        ),
+        @NamedQuery(
                 name = "SocIdentity.countIdentitiesByProviderWithExcludedIdentity",
                 query = "SELECT count(identity) " +
                 " FROM SocIdentityEntity identity "  +

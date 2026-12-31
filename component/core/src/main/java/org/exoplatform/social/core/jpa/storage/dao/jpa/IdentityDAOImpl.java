@@ -300,6 +300,22 @@ public class IdentityDAOImpl extends GenericDAOJPAImpl<IdentityEntity, Long> imp
 
   }
 
+  @Override
+  public List<IdentityEntity> findIdentitiesWithProfileByIDs(List<Long> ids) {
+    List<IdentityEntity> identities = new ArrayList<>();
+    for (int i = 0; i < ids.size(); i += 1000) {
+      List<Long> slice = ids.subList(i, Math.min(i + 1000, ids.size()));
+      identities.addAll(getEntityManager().createNamedQuery("SocIdentity.findWithPropertiesByIDs", IdentityEntity.class)
+                                          .setParameter("ids", slice)
+                                          .getResultList());
+      // A second query, for the two collections not to multiply each other's rows
+      getEntityManager().createNamedQuery("SocIdentity.findWithExperiencesByIDs", IdentityEntity.class)
+                        .setParameter("ids", slice)
+                        .getResultList();
+    }
+    return identities;
+  }
+
   @SuppressWarnings("unchecked")
   private List<Long> getConnections(Long ownerId, Type status) {
     String queryName = null;

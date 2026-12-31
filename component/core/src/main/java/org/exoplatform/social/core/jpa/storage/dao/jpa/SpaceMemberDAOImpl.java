@@ -29,9 +29,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.exoplatform.commons.persistence.impl.GenericDAOJPAImpl;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
+import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.jpa.storage.dao.SpaceMemberDAO;
 import org.exoplatform.social.core.jpa.storage.entity.SpaceEntity;
 import org.exoplatform.social.core.jpa.storage.entity.SpaceMemberEntity;
+import org.exoplatform.social.core.search.Sorting;
 
 import io.meeds.social.space.constant.SpaceMembershipStatus;
 
@@ -56,6 +58,94 @@ public class SpaceMemberDAOImpl extends GenericDAOJPAImpl<SpaceMemberEntity, Lon
     TypedQuery<Tuple> query = getEntityManager().createNamedQuery("SpaceMember.getSpaceMemberships", Tuple.class);
     query.setParameter("spaceId", spaceId);
     return query.getResultList();
+  }
+
+  @Override
+  public List<Long> getSpaceMemberIdentityIds(Long spaceId,
+                                              SpaceMembershipStatus status,
+                                              List<String> excludedUsernames,
+                                              List<String> usernames,
+                                              Sorting sorting,
+                                              int offset,
+                                              int limit) {
+    if (spaceId == null || spaceId == 0) {
+      throw new IllegalArgumentException("spaceId is null or equals to 0");
+    }
+    StringBuilder jpql = new StringBuilder("SELECT identity.id FROM SocIdentityEntity identity");
+    if (sorting != null) {
+      jpql.append(" INNER JOIN identity.properties property");
+    }
+    jpql.append(" WHERE identity.providerId = '").append(OrganizationIdentityProvider.NAME).append('\'');
+    jpql.append(" AND identity.enabled = ").append(status == null ? "FALSE" : "TRUE");
+    if (sorting != null) {
+      jpql.append(" AND KEY(property) = :sortField");
+    }
+    // EXISTS: a user holding several memberships is listed once
+    jpql.append(" AND EXISTS (SELECT member.id FROM SocSpaceMember member")
+        .append(" WHERE member.space.id = :spaceId AND member.userId = identity.remoteId");
+    if (status != null) {
+      jpql.append(" AND member.status = :status");
+    }
+    appendUsernameConditions(jpql, excludedUsernames, usernames);
+    jpql.append(')');
+    if (sorting != null) {
+      jpql.append(" ORDER BY LOWER(VALUE(property)) ")
+          .append(sorting.orderBy == Sorting.OrderBy.DESC ? "DESC" : "ASC")
+          .append(", identity.id ASC");
+    }
+
+    TypedQuery<Long> query = getEntityManager().createQuery(jpql.toString(), Long.class);
+    query.setParameter("spaceId", spaceId);
+    if (sorting != null) {
+      query.setParameter("sortField", sorting.sortBy.getFieldName());
+    }
+    if (status != null) {
+      query.setParameter("status", status);
+    }
+    setUsernameParameters(query, excludedUsernames, usernames);
+    query.setFirstResult(offset);
+    query.setMaxResults(limit);
+    return query.getResultList();
+  }
+
+  @Override
+  public boolean hasSpaceMembership(Long spaceId,
+                                    SpaceMembershipStatus status,
+                                    List<String> excludedUsernames,
+                                    List<String> usernames) {
+    if (spaceId == null || spaceId == 0) {
+      throw new IllegalArgumentException("spaceId is null or equals to 0");
+    }
+    StringBuilder jpql = new StringBuilder("SELECT member.id FROM SocSpaceMember member");
+    jpql.append(" WHERE member.space.id = :spaceId AND member.status = :status");
+    appendUsernameConditions(jpql, excludedUsernames, usernames);
+
+    TypedQuery<Long> query = getEntityManager().createQuery(jpql.toString(), Long.class);
+    query.setParameter("spaceId", spaceId);
+    query.setParameter("status", status);
+    setUsernameParameters(query, excludedUsernames, usernames);
+    query.setMaxResults(1);
+    return !query.getResultList().isEmpty();
+  }
+
+  // The usernames of the memberships are matched: their column is case
+  // sensitive on every database
+  private void appendUsernameConditions(StringBuilder jpql, List<String> excludedUsernames, List<String> usernames) {
+    if (!excludedUsernames.isEmpty()) {
+      jpql.append(excludedUsernames.size() == 1 ? " AND member.userId <> :excluded" : " AND member.userId NOT IN :excluded");
+    }
+    if (!usernames.isEmpty()) {
+      jpql.append(usernames.size() == 1 ? " AND member.userId = :usernames" : " AND member.userId IN :usernames");
+    }
+  }
+
+  private void setUsernameParameters(Query query, List<String> excludedUsernames, List<String> usernames) {
+    if (!excludedUsernames.isEmpty()) {
+      query.setParameter("excluded", excludedUsernames.size() == 1 ? excludedUsernames.get(0) : excludedUsernames);
+    }
+    if (!usernames.isEmpty()) {
+      query.setParameter("usernames", usernames.size() == 1 ? usernames.get(0) : usernames);
+    }
   }
 
   @Override

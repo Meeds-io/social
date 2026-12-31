@@ -25,6 +25,7 @@ import org.exoplatform.commons.api.persistence.GenericDAO;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.jpa.storage.entity.SpaceEntity;
 import org.exoplatform.social.core.jpa.storage.entity.SpaceMemberEntity;
+import org.exoplatform.social.core.search.Sorting;
 import org.exoplatform.social.core.space.model.Space;
 
 import io.meeds.social.space.constant.SpaceMembershipStatus;
@@ -107,6 +108,46 @@ public interface SpaceMemberDAO extends GenericDAO<SpaceMemberEntity, Long> {
     default List<Long> getSpaceIdsByUserRole(String username, SpaceMembershipStatus status, int offset, int limit) {
         throw new UnsupportedOperationException();
     }
+
+  /**
+   * Retrieves a page of the users of a space: the enabled users holding the
+   * given membership status or, without a status, the disabled users holding any
+   * membership
+   *
+   * @param spaceId space technical identifier
+   * @param status membership status, {@code null} for the disabled users
+   * @param excludedUsernames usernames left out
+   * @param usernames usernames the list is restricted to, unless empty
+   * @param sorting profile property the users are sorted on, those without it
+   *          being left out, users of the same value being then sorted on their
+   *          identity identifier. {@code null} to list the users in no order,
+   *          whatever their properties
+   * @param offset first user of the page
+   * @param limit maximum number of users of the page
+   * @return the identity identifiers of the users
+   */
+  List<Long> getSpaceMemberIdentityIds(Long spaceId,
+                                       SpaceMembershipStatus status,
+                                       List<String> excludedUsernames,
+                                       List<String> usernames,
+                                       Sorting sorting,
+                                       int offset,
+                                       int limit);
+
+  /**
+   * Tells whether a membership of a space matches, the identities of the users
+   * not being read
+   *
+   * @param spaceId space technical identifier
+   * @param status membership status
+   * @param excludedUsernames usernames left out
+   * @param usernames usernames the search is restricted to, unless empty
+   * @return true when a user holds this status in the space
+   */
+  boolean hasSpaceMembership(Long spaceId,
+                             SpaceMembershipStatus status,
+                             List<String> excludedUsernames,
+                             List<String> usernames);
 
   /**
    * Sort user identity remote ids
