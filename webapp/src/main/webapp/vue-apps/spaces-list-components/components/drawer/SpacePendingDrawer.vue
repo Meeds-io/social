@@ -82,7 +82,7 @@ export default {
     activeSpaces: null,
     hasMore: false,
     memberships: null,
-    page: 0,
+    requestsRead: 0,
     size: 0,
     lastRead: 0,
     pendingUsersCount: 0,
@@ -109,7 +109,7 @@ export default {
     },
     reset() {
       this.pageSize = parseInt((window.innerHeight - 180) / 56);
-      this.page = 0;
+      this.requestsRead = 0;
       this.size = 0;
       this.memberships = [];
       this.loading = false;
@@ -121,40 +121,32 @@ export default {
       }
     },
     loadMore() {
-      this.page++;
       this.getSpaceMemberships();
     },
     async getSpaceMemberships(reset) {
       // opened again before the answer: only the last read counts
       const read = ++this.lastRead;
+      const count = reset ? Math.max(this.requestsRead, this.pageSize) : this.pageSize;
       this.loading = true;
       try {
         const data = await this.$spaceService.getSpacesByFilter({
-          offset: reset ? 0 : this.page * this.pageSize,
-          limit: reset ? (this.page + 1) * this.pageSize + 1 : this.pageSize + 1,
+          offset: reset ? 0 : this.requestsRead,
+          limit: count + 1,
           filter: this.filterType,
         });
         if (read !== this.lastRead) {
           return;
         }
-        const memberships = data?.spaces?.filter?.(space => space?.pending?.length)?.
-          flatMap?.(space => space.pending.map(user => ({
+        const requests = data?.spaces || [];
+        // a request is one space with one person
+        const memberships = requests.slice(0, count)
+          .flatMap(space => (space?.pending || []).map(user => ({
             user,
             space,
           })));
-        if (memberships?.length) {
-          if (reset) {
-            this.memberships = memberships.slice(0, this.pageSize);
-          } else {
-            this.memberships.push(...memberships.slice(0, this.pageSize));
-          }
-          this.hasMore = memberships.length > this.pageSize;
-        } else {
-          if (reset) {
-            this.memberships = [];
-          }
-          this.hasMore = false;
-        }
+        this.memberships = reset ? memberships : [...this.memberships, ...memberships];
+        this.requestsRead = (reset ? 0 : this.requestsRead) + Math.min(requests.length, count);
+        this.hasMore = requests.length > count;
       } catch (e) {
         if (read !== this.lastRead) {
           return;
@@ -163,8 +155,6 @@ export default {
         // an empty panel would say that nobody asks
         if (!this.memberships?.length) {
           this.close();
-        } else if (!reset && this.page) {
-          this.page--;
         }
       } finally {
         if (read === this.lastRead) {
@@ -178,6 +168,8 @@ export default {
     removeAnswered(membership, read) {
       if (read === this.lastRead) {
         this.memberships.splice(this.memberships.indexOf(membership), 1);
+        // the next ones move up by one
+        this.requestsRead--;
       } else {
         // opened again meanwhile: that list may hold the person answered
         this.getSpaceMemberships(true);
