@@ -84,6 +84,7 @@ export default {
     memberships: null,
     page: 0,
     size: 0,
+    lastRead: 0,
     pendingUsersCount: 0,
   }),
   watch: {
@@ -124,6 +125,8 @@ export default {
       this.getSpaceMemberships();
     },
     async getSpaceMemberships(reset) {
+      // opened again before the answer: only the last read counts
+      const read = ++this.lastRead;
       this.loading = true;
       try {
         const data = await this.$spaceService.getSpacesByFilter({
@@ -131,6 +134,9 @@ export default {
           limit: reset ? (this.page + 1) * this.pageSize + 1 : this.pageSize + 1,
           filter: this.filterType,
         });
+        if (read !== this.lastRead) {
+          return;
+        }
         const memberships = data?.spaces?.filter?.(space => space?.pending?.length)?.
           flatMap?.(space => space.pending.map(user => ({
             user,
@@ -150,6 +156,9 @@ export default {
           this.hasMore = false;
         }
       } catch (e) {
+        if (read !== this.lastRead) {
+          return;
+        }
         this.$root.$emit('alert-message', this.$t('spacesList.pending.error.requestsNotRead'), 'error');
         // an empty panel would say that nobody asks
         if (!this.memberships?.length) {
@@ -158,7 +167,9 @@ export default {
           this.page--;
         }
       } finally {
-        this.loading = false;
+        if (read === this.lastRead) {
+          this.loading = false;
+        }
       }
     },
     close() {
@@ -170,7 +181,7 @@ export default {
         await this.$spaceService.acceptUserRequest(membership.space.id, membership.user.username);
         this.memberships.splice(this.memberships.indexOf(membership), 1);
         this.$root.$emit('alert-message', this.$t('spacesList.pending.userAddedAsSpaceMember'), 'success');
-        this.$root.$emit('space-list-pending-updated');
+        document.dispatchEvent(new CustomEvent('space-list-pending-updated'));
       } catch (e) {
         this.$root.$emit('alert-message', this.$t('spacesList.pending.error.unknownErrorWhenSavingRoles'), 'error');
       } finally {
@@ -183,7 +194,7 @@ export default {
         await this.$spaceService.refuseUserRequest(membership.space.id, membership.user.username);
         this.memberships.splice(this.memberships.indexOf(membership), 1);
         this.$root.$emit('alert-message', this.$t('spacesList.pending.userRequestDenied'), 'success');
-        this.$root.$emit('space-list-pending-updated');
+        document.dispatchEvent(new CustomEvent('space-list-pending-updated'));
       } catch (e) {
         this.$root.$emit('alert-message', this.$t('spacesList.pending.error.unknownErrorWhenSavingRoles'), 'error');
       } finally {
