@@ -77,6 +77,7 @@ import org.exoplatform.social.core.space.SpaceLifeCycleTest;
 import org.exoplatform.social.core.space.SpaceUtilsTest;
 import org.exoplatform.social.core.space.spi.SpaceServiceTest;
 
+import io.meeds.social.space.service.SpaceMembershipWritersTest;
 import io.meeds.social.space.service.SubspacesServiceTest;
 import io.meeds.social.space.service.UserSpacesServiceTest;
 import org.exoplatform.social.core.thumbnail.ImageThumbnailServiceImplTest;
@@ -123,6 +124,7 @@ import io.meeds.social.translation.storage.cache.CachedTranslationStorageCacheTe
   IdentityManagerTest.class,
   SpaceServiceTest.class,
   UserSpacesServiceTest.class,
+  SpaceMembershipWritersTest.class,
   SubspacesServiceTest.class,
   RelationshipManagerTest.class,
   SpaceUtilsTest.class,

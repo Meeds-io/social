@@ -42,11 +42,20 @@ import io.meeds.social.space.constant.SpaceMembershipStatus;
 import io.meeds.social.space.constant.SpaceVisibility;
 import io.meeds.social.space.constant.UserSpacesScope;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TypedQuery;
 
 public class SpaceDAO extends GenericDAOJPAImpl<SpaceEntity, Long> {
+
+  public static final String LOCK_TIMEOUT_HINT   = "jakarta.persistence.lock.timeout";
+
+  /**
+   * How long a lock on a space's row is waited for, on PostgreSQL; MySQL and
+   * HSQLDB ignore it and keep their server's own limit.
+   */
+  public static final int    LOCK_TIMEOUT_MILLIS = 10000;
 
   /**
    * Statuses making a hidden space visible to a user
@@ -142,6 +151,42 @@ public class SpaceDAO extends GenericDAOJPAImpl<SpaceEntity, Long> {
                 .filter(row -> StringUtils.containsIgnoreCase((String) row[1], text))
                 .map(row -> (String) row[0])
                 .toList();
+  }
+
+  /**
+   * Locks the space's row for the current transaction, loading no entity.
+   *
+   * @param id space technical identifier
+   * @return whether the space has a row, now locked
+   */
+  public boolean lockForUpdate(long id) {
+    TypedQuery<Long> query = getEntityManager().createNamedQuery("SpaceEntity.lockById", Long.class);
+    query.setParameter("id", id);
+    query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
+    query.setHint(LOCK_TIMEOUT_HINT, LOCK_TIMEOUT_MILLIS);
+    return !query.getResultList().isEmpty();
+  }
+
+  /**
+   * Locks the space's row for the current transaction, then refreshes the
+   * entity the persistence context holds, its members included, so that a
+   * change applies to the rows as stored.
+   *
+   * @param id space technical identifier
+   * @return the locked and refreshed space, or null when it has no row
+   */
+  public SpaceEntity findForUpdate(long id) {
+    TypedQuery<SpaceEntity> query = getEntityManager().createNamedQuery("SpaceEntity.getSpaceByIdForUpdate", SpaceEntity.class);
+    query.setParameter("id", id);
+    query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
+    query.setHint(LOCK_TIMEOUT_HINT, LOCK_TIMEOUT_MILLIS);
+    List<SpaceEntity> rows = query.getResultList();
+    if (rows.isEmpty()) {
+      return null;
+    }
+    SpaceEntity entity = rows.get(0);
+    getEntityManager().refresh(entity);
+    return entity;
   }
 
   public SpaceEntity getSpaceByGroupId(String groupId) {

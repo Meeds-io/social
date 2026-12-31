@@ -23,8 +23,12 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+
+import org.apache.commons.lang3.ArrayUtils;
 
 import org.exoplatform.commons.cache.future.FutureExoCache;
+import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.container.PortalContainer;
 import org.exoplatform.services.cache.ExoCache;
 import org.exoplatform.services.log.ExoLogger;
@@ -58,7 +62,10 @@ import org.exoplatform.social.core.storage.cache.selector.LastAccessedSpacesCach
 import org.exoplatform.social.metadata.favorite.FavoriteService;
 import org.exoplatform.web.security.security.RemindPasswordTokenService;
 
+import io.meeds.social.space.constant.SpaceMembershipStatus;
 import io.meeds.social.space.constant.UserSpacesScope;
+import io.meeds.social.space.model.MembershipChange;
+import io.meeds.social.space.model.MembershipChangeResult;
 
 public class CachedSpaceStorage extends SpaceStorage {
 
@@ -229,6 +236,27 @@ public class CachedSpaceStorage extends SpaceStorage {
   }
 
   @Override
+  public MembershipChangeResult changeMembership(long spaceId,
+                                                 String userId,
+                                                 MembershipChange change) throws ObjectNotFoundException {
+    SpaceKey key = new SpaceKey(spaceId);
+    boolean evict = true;
+    try {
+      MembershipChangeResult result = super.changeMembership(spaceId, userId, change);
+      // after a change that writes nothing, only a cached space that differs
+      // from the user's statuses is evicted
+      evict = !result.isEmpty() || !isCachedAs(key, userId, result.held());
+      return result;
+    } finally {
+      if (evict) {
+        spaceCache.remove(key);
+        clearSpaceCache();
+        clearIdentityCache();
+      }
+    }
+  }
+
+  @Override
   public void renameSpace(Space space) throws SpaceStorageException {
     Space existingSpace = getSpaceById(space.getSpaceId());
     String oldPrettyName = existingSpace.getPrettyName();
@@ -280,15 +308,9 @@ public class CachedSpaceStorage extends SpaceStorage {
     try {
       super.ignoreSpace(spaceId, userId);
     } finally {
-      SpaceData spaceData = spaceCache.remove(new SpaceKey(Long.parseLong(spaceId)));
-      if (spaceData != null) {
-        Space space = spaceData.build();
-        clearSpaceCache();
-        clearIdentityCache();
-        if (space != null) {
-          cleanRef(space);
-        }
-      }
+      spaceCache.remove(new SpaceKey(Long.parseLong(spaceId)));
+      clearSpaceCache();
+      clearIdentityCache();
     }
   }
 
@@ -857,6 +879,24 @@ public class CachedSpaceStorage extends SpaceStorage {
 
     spaceRefFutureCache.remove(new SpaceRefKey(removed.getPrettyName()));
     spaceRefFutureCache.remove(new SpaceRefKey(null, removed.getGroupId()));
+  }
+
+  /**
+   * @return true when the cached space, if there is one, lists the user as the
+   *         statuses say
+   */
+  private boolean isCachedAs(SpaceKey key, String userId, Set<SpaceMembershipStatus> statuses) {
+    SpaceData data = spaceCache.get(key);
+    if (data == null) {
+      return true;
+    }
+    Space space = data.build();
+    return ArrayUtils.contains(space.getMembers(), userId) == statuses.contains(SpaceMembershipStatus.MEMBER)
+        && ArrayUtils.contains(space.getManagers(), userId) == statuses.contains(SpaceMembershipStatus.MANAGER)
+        && ArrayUtils.contains(space.getRedactors(), userId) == statuses.contains(SpaceMembershipStatus.REDACTOR)
+        && ArrayUtils.contains(space.getPublishers(), userId) == statuses.contains(SpaceMembershipStatus.PUBLISHER)
+        && ArrayUtils.contains(space.getInvitedUsers(), userId) == statuses.contains(SpaceMembershipStatus.INVITED)
+        && ArrayUtils.contains(space.getPendingUsers(), userId) == statuses.contains(SpaceMembershipStatus.PENDING);
   }
 
   private void clearIdentityCache() {

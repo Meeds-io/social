@@ -24,6 +24,7 @@ import java.util.function.Supplier;
 
 import io.meeds.social.space.template.service.SpaceTemplateService;
 import org.apache.commons.collections.CollectionUtils;
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.utils.CommonsUtils;
@@ -348,7 +349,14 @@ public class SpaceUtils {
       MembershipType membershipType = organizationService.getMembershipTypeHandler().findMembershipType(membership);
       GroupHandler groupHandler = organizationService.getGroupHandler();
       Group existingGroup = groupHandler.findGroupById(groupId);
-      membershipHandler.linkMembership(user, existingGroup, membershipType, true);
+      if (user != null) {
+        membershipHandler.linkMembership(user, existingGroup, membershipType, true);
+      } else {
+        LOG.warn("No membership '{}' of group {} is linked to user {}, whom the organization doesn't find",
+                 membership,
+                 groupId,
+                 remoteId);
+      }
     } catch (Exception e) {
       throw new IllegalStateException("Unable to add user: " + remoteId + " to group: " + groupId + " with membership: " +
           membership, e);
@@ -437,20 +445,19 @@ public class SpaceUtils {
         Membership any = memberShipHandler.findMembershipByUserGroupAndType(remoteId,
                                                                             groupId,
                                                                             MembershipTypeHandler.ANY_MEMBERSHIP_TYPE);
-        if (any != null) {
-          memberShipHandler.removeMembership(any.getId(), true);
-        }
-        if (memberShip == null) {
+        if (memberShip == null && any == null) {
           LOG.debug("User: " + remoteId + " is not a " + membership + " of group: " + groupId);
           return;
         }
-        UserHandler userHandler = organizationService.getUserHandler();
-        User user = userHandler.findUserByName(remoteId);
-        memberShipHandler.removeMembership(memberShip.getId(), true);
-
-        MembershipType mbShipTypeMember = organizationService.getMembershipTypeHandler().findMembershipType(MEMBER);
-        GroupHandler groupHandler = organizationService.getGroupHandler();
-        memberShipHandler.linkMembership(user, groupHandler.findGroupById(groupId), mbShipTypeMember, true);
+        // "member" and the other roles are linked first: the membership listener
+        // takes the space, or a role, from a user left without its membership
+        linkKeptMemberships(organizationService, remoteId, groupId, membership);
+        if (any != null) {
+          memberShipHandler.removeMembership(any.getId(), true);
+        }
+        if (memberShip != null && !MembershipTypeHandler.ANY_MEMBERSHIP_TYPE.equals(membership)) {
+          memberShipHandler.removeMembership(memberShip.getId(), true);
+        }
       }
       clearIdentityCaching(OrganizationIdentityProvider.NAME, remoteId);
       if (groupId.startsWith(SpaceUtils.SPACE_GROUP)) {
@@ -462,6 +469,41 @@ public class SpaceUtils {
       }
     } catch (Exception e) {
       LOG.warn("Failed to remove user: " + remoteId + " to group: " + groupId + " with membership: " + membership, e);
+    }
+  }
+
+  /**
+   * Links "member" and the space roles the user holds, but the removed one. The
+   * roles are those the space lists, so an enabled user's only.
+   */
+  private static void linkKeptMemberships(OrganizationService organizationService,
+                                          String remoteId,
+                                          String groupId,
+                                          String removedMembership) throws Exception {
+    // "member" alone is linked for a disabled user
+    User user = organizationService.getUserHandler().findUserByName(remoteId, UserStatus.ANY);
+    if (user == null) {
+      return;
+    }
+    Set<String> kept = new LinkedHashSet<>();
+    kept.add(MEMBER);
+    Space space = getSpaceService().getSpaceByGroupId(groupId);
+    if (space != null) {
+      if (ArrayUtils.contains(space.getManagers(), remoteId)) {
+        kept.add(MANAGER);
+      }
+      if (ArrayUtils.contains(space.getRedactors(), remoteId)) {
+        kept.add(REDACTOR);
+      }
+      if (ArrayUtils.contains(space.getPublishers(), remoteId)) {
+        kept.add(PUBLISHER);
+      }
+    }
+    kept.remove(removedMembership);
+    Group group = organizationService.getGroupHandler().findGroupById(groupId);
+    for (String membership : kept) {
+      MembershipType membershipType = organizationService.getMembershipTypeHandler().findMembershipType(membership);
+      organizationService.getMembershipHandler().linkMembership(user, group, membershipType, true);
     }
   }
 
