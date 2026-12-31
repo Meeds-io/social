@@ -254,7 +254,8 @@ public class SpaceWebNotificationServiceImpl implements SpaceWebNotificationServ
     if (userIdentityId <= 0) {
       throw new IllegalArgumentException("userIdentityId is mandatory");
     }
-    metadataService.deleteByMetadataTypeAndCreatorId(METADATA_TYPE_NAME, userIdentityId);
+    MetadataKey metadataKey = new MetadataKey(METADATA_TYPE_NAME, String.valueOf(userIdentityId), userIdentityId);
+    metadataService.deleteByMetadataKeyAndCreatorId(metadataKey, userIdentityId);
     listenerService.broadcast(NOTIFICATION_ALL_READ_EVENT_NAME,
                               new SpaceWebNotificationItem(null, null, userIdentityId, 0l),
                               userIdentityId);
@@ -268,7 +269,8 @@ public class SpaceWebNotificationServiceImpl implements SpaceWebNotificationServ
     if (userIdentityId <= 0) {
       throw new IllegalArgumentException("userIdentityId is mandatory");
     }
-    metadataService.deleteByMetadataTypeAndSpaceIdAndCreatorId(METADATA_TYPE_NAME, spaceId, userIdentityId);
+    MetadataKey metadataKey = new MetadataKey(METADATA_TYPE_NAME, String.valueOf(userIdentityId), userIdentityId);
+    metadataService.deleteByMetadataKeyAndSpaceIdAndCreatorId(metadataKey, spaceId, userIdentityId);
     listenerService.broadcast(NOTIFICATION_ALL_READ_EVENT_NAME,
                               new SpaceWebNotificationItem(null, null, userIdentityId, spaceId),
                               userIdentityId);

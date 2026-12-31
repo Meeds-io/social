@@ -552,13 +552,17 @@ public class SpaceWebNotificationServiceTest extends AbstractCoreTest {
 
   @Test
   public void testMarkAllAsRead() throws Exception {
+    MetadataKey userKey = new MetadataKey(METADATA_TYPE_NAME, String.valueOf(userIdentityId), userIdentityId);
     spaceWebNotificationService.markAllAsRead(userIdentityId, spaceId);
-    verify(metadataService,
-           times(1)).deleteByMetadataTypeAndSpaceIdAndCreatorId(SpaceWebNotificationServiceImpl.METADATA_TYPE_NAME,
-                                                                spaceId,
-                                                                userIdentityId);
+    verify(metadataService, times(1)).deleteByMetadataKeyAndSpaceIdAndCreatorId(userKey, spaceId, userIdentityId);
     verify(listenerService, times(1)).broadcast(NOTIFICATION_ALL_READ_EVENT_NAME,
                                                 new SpaceWebNotificationItem(null, null, userIdentityId, spaceId),
+                                                userIdentityId);
+
+    spaceWebNotificationService.markAllAsRead(userIdentityId);
+    verify(metadataService, times(1)).deleteByMetadataKeyAndCreatorId(userKey, userIdentityId);
+    verify(listenerService, times(1)).broadcast(NOTIFICATION_ALL_READ_EVENT_NAME,
+                                                new SpaceWebNotificationItem(null, null, userIdentityId, 0l),
                                                 userIdentityId);
   }
 

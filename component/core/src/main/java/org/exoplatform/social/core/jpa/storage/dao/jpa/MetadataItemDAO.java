@@ -31,6 +31,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.collections.MapUtils;
+import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.api.persistence.ExoTransactional;
@@ -171,14 +172,36 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
   }
 
   /**
-   * Deletes the items, inside the caller's transaction
+   * @return the items of a metadata created by a user, those of one space when
+   *         spaceId is positive, without their properties: id, object type,
+   *         object id, parent object id, space id, creation date, update date
+   */
+  public List<Tuple> getMetadataItemRows(long metadataId, long spaceId, long creatorId) {
+    String queryName = spaceId > 0 ? "SocMetadataItemEntity.getMetadataItemRowsByMetadataIdAndSpaceIdAndCreatorId" :
+                                   "SocMetadataItemEntity.getMetadataItemRowsByMetadataIdAndCreatorId";
+    TypedQuery<Tuple> query = getEntityManager().createNamedQuery(queryName, Tuple.class);
+    query.setParameter(METADATA_ID, metadataId);
+    query.setParameter(CREATOR_ID, creatorId);
+    if (spaceId > 0) {
+      query.setParameter(SPACE_ID, spaceId);
+    }
+    return query.getResultList();
+  }
+
+  /**
+   * Deletes the items, inside the caller's transaction, by one statement per
+   * {@value #MAX_ITEMS_PER_IN_CLAUSE} ids
    *
    * @return the number of deleted items
    */
   public int deleteMetadataItemsByIds(List<Long> ids) {
-    Query query = getEntityManager().createNamedQuery("SocMetadataItemEntity.deleteMetadataItemsByIds");
-    query.setParameter("ids", ids);
-    return query.executeUpdate();
+    int deletedCount = 0;
+    for (List<Long> slice : ListUtils.partition(ids, MAX_ITEMS_PER_IN_CLAUSE)) {
+      Query query = getEntityManager().createNamedQuery("SocMetadataItemEntity.deleteMetadataItemsByIds");
+      query.setParameter("ids", slice);
+      deletedCount += query.executeUpdate();
+    }
+    return deletedCount;
   }
 
   /**

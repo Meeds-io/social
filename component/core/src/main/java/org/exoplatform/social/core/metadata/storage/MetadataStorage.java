@@ -50,6 +50,7 @@ import org.exoplatform.social.metadata.model.MetadataType;
 
 import jakarta.persistence.Tuple;
 
+import io.meeds.common.ContainerTransactional;
 import io.meeds.common.TransactionCallbacks;
 
 public class MetadataStorage {
@@ -185,7 +186,7 @@ public class MetadataStorage {
   }
 
   /**
-   * Deletes the items in one statement, inside the caller's transaction
+   * Deletes the items inside the caller's transaction
    *
    * @return the number of deleted items
    */
@@ -450,6 +451,34 @@ public class MetadataStorage {
       deleteMetadataItemById(metadataItemEntity.getId());
     }
     return metadataItemEntities.stream().map(this::fromEntity).toList();
+  }
+
+  /**
+   * Deletes by bulk statements, in one transaction, the items of a metadata
+   * created by a user, those of one space when spaceId is positive. Only the
+   * items read first are deleted: an item created meanwhile is kept
+   *
+   * @return the deleted items, without their properties
+   */
+  @ContainerTransactional(atomic = true)
+  public List<MetadataItem> deleteByMetadataKeyAndCreatorId(MetadataKey metadataKey, long spaceId, long creatorId) {
+    MetadataType metadataType = getMetadataTypeWithCheck(metadataKey.getType());
+    // Read from the database: the cached key keeps the absence of a metadata,
+    // which would leave its items in place
+    MetadataEntity metadataEntity = metadataDAO.findMetadata(metadataType.getId(),
+                                                             metadataKey.getName(),
+                                                             metadataKey.getAudienceId());
+    if (metadataEntity == null) {
+      return Collections.emptyList();
+    }
+    Metadata metadata = fromEntity(metadataEntity);
+    List<MetadataItem> metadataItems = metadataItemDAO.getMetadataItemRows(metadataEntity.getId(), spaceId, creatorId)
+                                                      .stream()
+                                                      .map(row -> fromRow(row, metadata, creatorId))
+                                                      .toList();
+    List<Long> ids = metadataItems.stream().map(MetadataItem::getId).toList();
+    metadataItemDAO.deleteMetadataItemsByIds(ids);
+    return metadataItems;
   }
 
   public void deleteMetadataItemsByMetadata(long metadataType, String metadataName) {
@@ -796,6 +825,24 @@ public class MetadataStorage {
     metadataEntity.setName(StringUtils.isBlank(metadata.getName()) ? "" : metadata.getName());
     metadataEntity.setProperties(metadata.getProperties());
     return metadataEntity;
+  }
+
+  private MetadataItem fromRow(Tuple row, Metadata metadata, long creatorId) {
+    MetadataObject object = new MetadataObject(row.get(1, String.class),
+                                               row.get(2, String.class),
+                                               row.get(3, String.class),
+                                               row.get(4, Long.class));
+    MetadataItem metadataItem = new MetadataItem(row.get(0, Long.class),
+                                                 metadata,
+                                                 object,
+                                                 creatorId,
+                                                 row.get(5, Date.class).getTime(),
+                                                 null);
+    Date updatedDate = row.get(6, Date.class);
+    if (updatedDate != null) {
+      metadataItem.setUpdatedDate(updatedDate.getTime());
+    }
+    return metadataItem;
   }
 
   private MetadataItem fromEntity(MetadataItemEntity metadataItemEntity) {

@@ -276,6 +276,22 @@ import jakarta.persistence.Table;
         + " AND mi.creatorId = :creatorId"
         + " AND mi.spaceId = :spaceId"
 )
+// The columns of the items alone: their properties aren't read
+@NamedQuery(
+    name = "SocMetadataItemEntity.getMetadataItemRowsByMetadataIdAndCreatorId",
+    query = "SELECT mi.id, mi.objectType, mi.objectId, mi.parentObjectId, mi.spaceId, mi.createdDate, mi.updatedDate"
+        + " FROM SocMetadataItemEntity mi"
+        + " WHERE mi.metadata.id = :metadataId"
+        + " AND mi.creatorId = :creatorId"
+)
+@NamedQuery(
+    name = "SocMetadataItemEntity.getMetadataItemRowsByMetadataIdAndSpaceIdAndCreatorId",
+    query = "SELECT mi.id, mi.objectType, mi.objectId, mi.parentObjectId, mi.spaceId, mi.createdDate, mi.updatedDate"
+        + " FROM SocMetadataItemEntity mi"
+        + " WHERE mi.metadata.id = :metadataId"
+        + " AND mi.spaceId = :spaceId"
+        + " AND mi.creatorId = :creatorId"
+)
 @NamedQuery(
     name = "SocMetadataItemEntity.getMinMaxIdByMetadataItemsTypeAndUntilCreationDate",
     query = """
