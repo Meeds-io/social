@@ -42,9 +42,12 @@ import io.meeds.social.space.invitation.storage.SpaceInvitationLinkStorage;
 import io.meeds.social.space.service.SpaceServiceImpl;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.commons.file.model.FileItem;
+import org.exoplatform.commons.persistence.impl.EntityManagerService;
 import org.exoplatform.commons.persistence.impl.GenericDAOJPAImpl;
 import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.container.ExoContainerContext;
@@ -52,6 +55,8 @@ import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.organization.Group;
 import org.exoplatform.services.organization.GroupHandler;
 import org.exoplatform.services.organization.Membership;
+import org.exoplatform.services.organization.MembershipEventListener;
+import org.exoplatform.services.organization.MembershipHandler;
 import org.exoplatform.services.organization.MembershipType;
 import org.exoplatform.services.organization.MembershipTypeHandler;
 import org.exoplatform.services.organization.OrganizationService;
@@ -68,13 +73,16 @@ import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.identity.provider.SpaceIdentityProvider;
+import org.exoplatform.social.core.jpa.storage.entity.SpaceEntity;
 import org.exoplatform.social.core.jpa.storage.EntityConverterUtils;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.mock.SpaceListenerPluginMock;
 import org.exoplatform.social.core.model.AvatarAttachment;
 import org.exoplatform.social.core.model.SpaceExternalInvitation;
+import org.exoplatform.social.core.profile.ProfileFilter;
 import org.exoplatform.social.core.space.SpaceException;
 import org.exoplatform.social.core.space.SpaceFilter;
+import org.exoplatform.social.core.space.SpaceListenerPlugin;
 import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceLifeCycleEvent.Type;
@@ -1516,6 +1524,192 @@ public class SpaceServiceTest extends AbstractCoreTest {
     organizationService.getGroupHandler().removeGroup(group, true);
   }
 
+  public void testDeleteSpaceUpdatesTheSpaceForNoMember() throws Exception {
+    Space smallSpace = createSpaceWithMembers("deletedWithTwoMembers", RAUL_NAME, GHOST_NAME);
+    Space largeSpace = createSpaceWithMembers("deletedWithEightMembers",
+                                              RAUL_NAME,
+                                              GHOST_NAME,
+                                              DRAGON_NAME,
+                                              PAUL_NAME,
+                                              JAME_NAME,
+                                              JAMES_NAME,
+                                              TOM_NAME,
+                                              MARY_NAME);
+    Statistics statistics = getService(EntityManagerService.class).getEntityManager()
+                                                                  .getEntityManagerFactory()
+                                                                  .unwrap(SessionFactory.class)
+                                                                  .getStatistics();
+    statistics.setStatisticsEnabled(true);
+    try {
+      long smallStatements = countStatementsOfDeletion(smallSpace, statistics);
+      long largeStatements = countStatementsOfDeletion(largeSpace, statistics);
+
+      assertTrue("six more members cost " + (largeStatements - smallStatements) + " more statements: " + smallStatements + " then "
+          + largeStatements, largeStatements - smallStatements <= 6 * 5);
+      assertEquals("the deleted space is not saved for any member",
+                   0,
+                   statistics.getEntityStatistics(SpaceEntity.class.getName()).getUpdateCount());
+    } finally {
+      statistics.setStatisticsEnabled(false);
+    }
+  }
+
+  public void testDeleteSpaceRemovesEveryMembershipOfItsGroup() throws Exception {
+    Space space = createSpaceWithMembers("deletedSpaceMemberships", RAUL_NAME, GHOST_NAME, DRAGON_NAME);
+    Space otherSpace = createSpaceWithMembers("keptSpaceMemberships", RAUL_NAME);
+    spaceService.setManager(space, RAUL_NAME, true);
+    spaceService.addRedactor(space, GHOST_NAME);
+    spaceService.addPublisher(space, DRAGON_NAME);
+    // with no current user, a redactor role is granted without making its user a
+    // member of the space
+    ConversationState.setCurrent(null);
+    spaceService.addRedactor(space, MARY_NAME);
+    assertFalse(spaceService.isMember(spaceService.getSpaceById(space.getId()), MARY_NAME));
+    restartTransaction();
+
+    // the group is kept, so that only the removal of each membership empties it
+    spaceService.deleteSpace(spaceService.getSpaceById(space.getId()), false);
+    restartTransaction();
+
+    for (String username : new String[] { DEMO_NAME, RAUL_NAME, GHOST_NAME, DRAGON_NAME, MARY_NAME }) {
+      assertTrue(username + " keeps a membership of the deleted space",
+                 organizationService.getMembershipHandler()
+                                    .findMembershipsByUserAndGroup(username, space.getGroupId())
+                                    .isEmpty());
+    }
+    assertFalse("the membership of another space stays",
+                organizationService.getMembershipHandler()
+                                   .findMembershipsByUserAndGroup(RAUL_NAME, otherSpace.getGroupId())
+                                   .isEmpty());
+    assertTrue(spaceService.isMember(spaceService.getSpaceById(otherSpace.getId()), RAUL_NAME));
+    organizationService.getGroupHandler()
+                       .removeGroup(organizationService.getGroupHandler().findGroupById(space.getGroupId()), true);
+  }
+
+  public void testDeleteSpaceForgetsItsIdentityInTheListsOfSpaces() throws Exception {
+    Space space = createSpaceWithMembers("listedDeletedSpace");
+    String prettyName = space.getPrettyName();
+    identityManager.getOrCreateSpaceIdentity(prettyName);
+    restartTransaction();
+    assertTrue(listSpaceIdentities().stream().anyMatch(identity -> prettyName.equals(identity.getRemoteId())));
+
+    spaceService.deleteSpace(spaceService.getSpaceById(space.getId()));
+    restartTransaction();
+
+    assertTrue("the list of space identities still holds the deleted space",
+               listSpaceIdentities().stream()
+                                    .noneMatch(identity -> identity == null || prettyName.equals(identity.getRemoteId())));
+  }
+
+  public void testDeleteSpaceRemovesItsRowsGroupAndIdentity() throws Exception {
+    Space space = createSpaceWithMembers("deletedSpaceRows", RAUL_NAME, GHOST_NAME);
+    identityManager.getOrCreateSpaceIdentity(space.getPrettyName());
+    List<List<String>> managersOfRemovedSpaces = new ArrayList<>();
+    SpaceListenerPlugin removalListener = recordRemovedSpaces(managersOfRemovedSpaces);
+    spaceService.registerSpaceListenerPlugin(removalListener);
+    try {
+      spaceService.deleteSpace(spaceService.getSpaceById(space.getId()));
+    } finally {
+      spaceService.unregisterSpaceListenerPlugin(removalListener);
+    }
+    restartTransaction();
+
+    assertEquals(Collections.singletonList(Collections.singletonList(DEMO_NAME)), managersOfRemovedSpaces);
+    assertSpaceIsGone(space, RAUL_NAME, GHOST_NAME);
+  }
+
+  public void testMembershipRemovedOutsideADeletionUpdatesTheSpace() throws Exception {
+    Space space = createSpaceWithMembers("updatedOutsideDeletion", RAUL_NAME);
+
+    removeMemberships(RAUL_NAME, space.getGroupId());
+    restartTransaction();
+
+    assertFalse(ArrayUtils.contains(spaceService.getSpaceById(space.getId()).getMembers(), RAUL_NAME));
+  }
+
+  public void testRedactorRemovedOutsideADeletionStaysInTheGroupAsMember() throws Exception {
+    Space space = createSpaceWithMembers("redactorRemovedOutsideDeletion");
+    ConversationState.setCurrent(null);
+    spaceService.addRedactor(space, MARY_NAME);
+
+    spaceService.removeRedactor(space, MARY_NAME);
+    restartTransaction();
+
+    assertNotNull(organizationService.getMembershipHandler()
+                                     .findMembershipByUserGroupAndType(MARY_NAME, space.getGroupId(), SpaceUtils.MEMBER));
+  }
+
+  public void testDeleteSpaceUpdatesAnotherSpaceWhoseMembershipAListenerRemoves() throws Exception {
+    Space space = createSpaceWithMembers("deletedWithAListener", RAUL_NAME);
+    Space otherSpace = createSpaceWithMembers("updatedDuringADeletion", GHOST_NAME);
+    MembershipEventListener otherRemoval = new MembershipEventListener() {
+      @Override
+      public void postDelete(Membership membership) throws Exception {
+        if (space.getGroupId().equals(membership.getGroupId()) && RAUL_NAME.equals(membership.getUserName())) {
+          removeMemberships(GHOST_NAME, otherSpace.getGroupId());
+        }
+      }
+    };
+    organizationService.getMembershipHandler().addMembershipEventListener(otherRemoval);
+    try {
+      spaceService.deleteSpace(spaceService.getSpaceById(space.getId()));
+    } finally {
+      organizationService.getMembershipHandler().removeMembershipEventListener(otherRemoval);
+    }
+    restartTransaction();
+
+    assertFalse(ArrayUtils.contains(spaceService.getSpaceById(otherSpace.getId()).getMembers(), GHOST_NAME));
+  }
+
+  public void testDeleteSpaceStoppedInItsMembershipsIsDoneAgain() throws Exception {
+    Space space = createSpaceWithMembers("stoppedDeletion", RAUL_NAME, GHOST_NAME, DRAGON_NAME);
+    String groupId = space.getGroupId();
+    List<List<String>> managersOfRemovedSpaces = new ArrayList<>();
+    SpaceListenerPlugin removalListener = recordRemovedSpaces(managersOfRemovedSpaces);
+    MembershipEventListener stop = new MembershipEventListener() {
+      private int removals;
+
+      @Override
+      public void postDelete(Membership membership) {
+        if (groupId.equals(membership.getGroupId()) && ++removals == 2) {
+          throw new Error("Deletion stopped");
+        }
+      }
+    };
+    spaceService.registerSpaceListenerPlugin(removalListener);
+    try {
+      organizationService.getMembershipHandler().addMembershipEventListener(stop);
+      try {
+        Space storedSpace = spaceService.getSpaceById(space.getId());
+        assertThrows(Error.class, () -> spaceService.deleteSpace(storedSpace));
+      } finally {
+        organizationService.getMembershipHandler().removeMembershipEventListener(stop);
+      }
+      restartTransaction();
+      assertEquals(Collections.emptyList(), managersOfRemovedSpaces);
+
+      // the deletion is over: a membership removed now updates the space
+      String remainingMember = null;
+      for (String username : new String[] { RAUL_NAME, GHOST_NAME, DRAGON_NAME }) {
+        if (!organizationService.getMembershipHandler().findMembershipsByUserAndGroup(username, groupId).isEmpty()) {
+          remainingMember = username;
+        }
+      }
+      assertNotNull(remainingMember);
+      removeMemberships(remainingMember, groupId);
+      restartTransaction();
+      assertFalse(ArrayUtils.contains(spaceService.getSpaceById(space.getId()).getMembers(), remainingMember));
+
+      spaceService.deleteSpace(spaceService.getSpaceById(space.getId()));
+      restartTransaction();
+    } finally {
+      spaceService.unregisterSpaceListenerPlugin(removalListener);
+    }
+
+    assertEquals(1, managersOfRemovedSpaces.size());
+    assertSpaceIsGone(space, RAUL_NAME, GHOST_NAME, DRAGON_NAME);
+  }
+
   public void testUpdateSpacePermissions() {
     Space space = this.getSpaceInstance(0);
     try {
@@ -2756,6 +2950,59 @@ public class SpaceServiceTest extends AbstractCoreTest {
     Arrays.stream(members).forEach(u -> spaceService.addMember(createdSpace, u));
 
     return createdSpace;
+  }
+
+  private Space createSpaceWithMembers(String spaceName, String... members) {
+    Space space = createSpace(spaceName, DEMO_NAME);
+    Arrays.stream(members).forEach(username -> spaceService.addMember(space, username));
+    return space;
+  }
+
+  private long countStatementsOfDeletion(Space space, Statistics statistics) throws Exception {
+    restartTransaction();
+    Space storedSpace = spaceService.getSpaceById(space.getId());
+    statistics.clear();
+    spaceService.deleteSpace(storedSpace);
+    restartTransaction();
+    assertNull(spaceService.getSpaceById(space.getId()));
+    return statistics.getPrepareStatementCount();
+  }
+
+  private List<Identity> listSpaceIdentities() {
+    return identityStorage.getIdentitiesByProfileFilter(SpaceIdentityProvider.NAME, new ProfileFilter(), 0, 100, false);
+  }
+
+  private SpaceListenerPlugin recordRemovedSpaces(List<List<String>> managersOfRemovedSpaces) {
+    return new SpaceListenerPlugin() {
+      @Override
+      public void spaceRemoved(SpaceLifeCycleEvent event) {
+        managersOfRemovedSpaces.add(Arrays.asList(event.getSpace().getManagers()));
+      }
+    };
+  }
+
+  private void removeMemberships(String username, String groupId) throws Exception {
+    MembershipHandler membershipHandler = organizationService.getMembershipHandler();
+    for (Membership membership : new ArrayList<>(membershipHandler.findMembershipsByUserAndGroup(username, groupId))) {
+      membershipHandler.removeMembership(membership.getId(), true);
+    }
+  }
+
+  private void assertSpaceIsGone(Space space, String... members) throws Exception {
+    assertNull(spaceService.getSpaceById(space.getId()));
+    Long memberRows = getService(EntityManagerService.class).getEntityManager()
+                                                            .createQuery("SELECT COUNT(m) FROM SocSpaceMember m WHERE m.space.id = :id",
+                                                                         Long.class)
+                                                            .setParameter("id", Long.parseLong(space.getId()))
+                                                            .getSingleResult();
+    assertEquals(0, memberRows.intValue());
+    assertNull(organizationService.getGroupHandler().findGroupById(space.getGroupId()));
+    assertNull(identityStorage.findIdentity(SpaceIdentityProvider.NAME, space.getPrettyName()));
+    for (String username : members) {
+      assertTrue(organizationService.getMembershipHandler()
+                                    .findMembershipsByUserAndGroup(username, space.getGroupId())
+                                    .isEmpty());
+    }
   }
 
   private Space createSpace(String spaceName, String username) {

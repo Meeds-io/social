@@ -106,6 +106,9 @@ public class SpaceUtils {
 
   private static final String NUMBER_REG_PATTERN         = "\\d";
 
+  /** Identifier of the space whose memberships this thread removes to delete it */
+  private static final ThreadLocal<String> DELETED_SPACE_ID = new ThreadLocal<>();
+
   private static final String UNDER_SCORE_STR            = "_";
 
   private static final String SPACE_STR                  = " ";
@@ -273,6 +276,25 @@ public class SpaceUtils {
     if (space == null)
       return;
 
+    DELETED_SPACE_ID.set(space.getId());
+    try {
+      removeEveryMembership(space);
+    } finally {
+      DELETED_SPACE_ID.remove();
+    }
+  }
+
+  /**
+   * @param spaceId {@link Space} identifier
+   * @return true while this thread removes the memberships of this space in
+   *         order to delete it: the space and its member rows are removed right
+   *         after, so there is nothing to update in it for each membership
+   */
+  public static boolean isBeingDeleted(String spaceId) {
+    return spaceId != null && spaceId.equals(DELETED_SPACE_ID.get());
+  }
+
+  private static void removeEveryMembership(Space space) {
     // remove users from group with role is member
     if (space.getMembers() != null) {
       for (String userId : space.getMembers()) {
@@ -447,21 +469,35 @@ public class SpaceUtils {
         UserHandler userHandler = organizationService.getUserHandler();
         User user = userHandler.findUserByName(remoteId);
         memberShipHandler.removeMembership(memberShip.getId(), true);
-
-        MembershipType mbShipTypeMember = organizationService.getMembershipTypeHandler().findMembershipType(MEMBER);
-        GroupHandler groupHandler = organizationService.getGroupHandler();
-        memberShipHandler.linkMembership(user, groupHandler.findGroupById(groupId), mbShipTypeMember, true);
+        linkAsMember(user, groupId);
       }
       clearIdentityCaching(OrganizationIdentityProvider.NAME, remoteId);
       if (groupId.startsWith(SpaceUtils.SPACE_GROUP)) {
         Space space = getSpaceService().getSpaceByGroupId(groupId);
-        if (space != null) {
+        // a space being deleted is kept cached, else it is reloaded at each
+        // membership: its deletion clears the caches
+        if (space != null && !isBeingDeleted(space.getId())) {
           clearIdentityCaching(SpaceIdentityProvider.NAME, space.getPrettyName());
           clearSpaceCache(space.getId());
         }
       }
     } catch (Exception e) {
       LOG.warn("Failed to remove user: " + remoteId + " to group: " + groupId + " with membership: " + membership, e);
+    }
+  }
+
+  /**
+   * Links the user, who lost another role, to the group as member, unless the
+   * space of the group is being deleted: a deleted space gets no member back.
+   */
+  private static void linkAsMember(User user, String groupId) throws Exception {
+    Space space = getSpaceService().getSpaceByGroupId(groupId);
+    if (space == null || !isBeingDeleted(space.getId())) {
+      OrganizationService organizationService = getOrganizationService();
+      MembershipType mbShipTypeMember = organizationService.getMembershipTypeHandler().findMembershipType(MEMBER);
+      GroupHandler groupHandler = organizationService.getGroupHandler();
+      organizationService.getMembershipHandler()
+                         .linkMembership(user, groupHandler.findGroupById(groupId), mbShipTypeMember, true);
     }
   }
 

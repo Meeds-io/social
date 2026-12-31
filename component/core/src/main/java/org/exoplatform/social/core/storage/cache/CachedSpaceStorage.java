@@ -271,6 +271,7 @@ public class CachedSpaceStorage extends SpaceStorage {
     //
     spaceCache.remove(new SpaceKey(Long.parseLong(id)));
     clearSpaceCache();
+    clearIdentityCache();
     cleanRef(space);
 
   }
