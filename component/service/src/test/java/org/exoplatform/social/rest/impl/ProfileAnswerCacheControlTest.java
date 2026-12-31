@@ -35,6 +35,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 
 import javax.ws.rs.core.CacheControl;
@@ -59,6 +60,7 @@ import org.exoplatform.social.core.activity.model.ActivityStream;
 import org.exoplatform.social.core.activity.model.ActivityStreamImpl;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivityImpl;
+import org.exoplatform.social.core.activity.model.SubCommentsPreview;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.model.Profile;
 import org.exoplatform.social.core.manager.ActivityManager;
@@ -256,6 +258,25 @@ public class ProfileAnswerCacheControlTest {
     // a change of a liker of the comment renews the comment only
     assertNewAnswerAfter(() -> activityRest.getActivityById(uriInfo, request, "5", "likes,commentsPreview"),
                          () -> comment.setCacheTime(2L));
+  }
+
+  @Test
+  public void testActivityAnswerTagFollowsAPreviewedReply() throws Exception {
+    ActivityRest activityRest = activityRest();
+    entityBuilder.when(() -> EntityBuilder.expandSubComments(any())).thenCallRealMethod();
+    ExoSocialActivity comment = new ExoSocialActivityImpl();
+    comment.setId("comment6");
+    ExoSocialActivity reply = new ExoSocialActivityImpl();
+    reply.setCacheTime(1L);
+    @SuppressWarnings("unchecked")
+    RealtimeListAccess<ExoSocialActivity> comments = mock(RealtimeListAccess.class);
+    when(comments.loadAsList(0, EntityBuilder.COMMENTS_PREVIEW_LIMIT)).thenReturn(List.of(comment));
+    when(activityManager.getCommentsWithListAccess(any(), eq(false), eq(true))).thenReturn(comments);
+    when(activityManager.getSubCommentsPreviews(List.of("comment6"), EntityBuilder.COMMENTS_PREVIEW_REPLIES_LIMIT))
+        .thenReturn(Map.of("comment6", new SubCommentsPreview(List.of(reply), 1, Set.of("7"))));
+
+    assertNewAnswerAfter(() -> activityRest.getActivityById(uriInfo, request, "5", "commentsPreview,subComments"),
+                         () -> reply.setCacheTime(2L));
   }
 
   @Test

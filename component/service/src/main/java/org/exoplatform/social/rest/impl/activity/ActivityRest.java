@@ -65,6 +65,7 @@ import org.exoplatform.social.core.activity.model.ActivitySearchResult;
 import org.exoplatform.social.core.activity.model.ActivityStream.Type;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivityImpl;
+import org.exoplatform.social.core.activity.model.SubCommentsPreview;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.identity.provider.SpaceIdentityProvider;
@@ -1248,9 +1249,7 @@ public class ActivityRest implements ResourceContainer {
     List<String> expandFields = Arrays.asList(expand.split(","));
     List<Long> cacheTimes = new ArrayList<>();
     if (!expandFields.contains(EntityBuilder.COMMENTS_TYPE) && expandFields.contains(EntityBuilder.COMMENTS_PREVIEW_TYPE)) {
-      activityManager.getCommentsWithListAccess(activity, EntityBuilder.expandSubComments(expand), true)
-                     .loadAsList(0, EntityBuilder.COMMENTS_PREVIEW_LIMIT)
-                     .forEach(comment -> cacheTimes.add(comment.getCacheTime()));
+      getPreviewedComments(activity, expand).forEach(comment -> cacheTimes.add(comment.getCacheTime()));
     }
     String originalActivityId = expandFields.contains(RestProperties.SHARED) && activity.getTemplateParams() != null ?
         activity.getTemplateParams().get(ActivityManager.SHARED_ACTIVITY_ID_PARAM) :
@@ -1262,6 +1261,28 @@ public class ActivityRest implements ResourceContainer {
       cacheTimes.addAll(computeEmbeddedCacheTimes(originalActivity, expand.replace(RestProperties.SHARED, "")));
     }
     return cacheTimes;
+  }
+
+  /**
+   * The comments and the replies that the comments preview of an answer holds:
+   * the newest replies of a comment only, whatever their number
+   */
+  private List<ExoSocialActivity> getPreviewedComments(ExoSocialActivity activity, String expand) {
+    List<ExoSocialActivity> comments = activityManager.getCommentsWithListAccess(activity, false, true)
+                                                      .loadAsList(0, EntityBuilder.COMMENTS_PREVIEW_LIMIT);
+    if (!EntityBuilder.expandSubComments(expand)) {
+      return comments;
+    }
+    List<String> commentIds = comments.stream().map(ExoSocialActivity::getId).toList();
+    Map<String, SubCommentsPreview> previews =
+                                             activityManager.getSubCommentsPreviews(commentIds,
+                                                                                    EntityBuilder.COMMENTS_PREVIEW_REPLIES_LIMIT);
+    List<ExoSocialActivity> previewedComments = new ArrayList<>(comments);
+    commentIds.stream()
+              .map(previews::get)
+              .filter(Objects::nonNull)
+              .forEach(preview -> previewedComments.addAll(preview.lastSubComments()));
+    return previewedComments;
   }
 
   private long computeLastUpdated(ExoSocialActivity activity) {
