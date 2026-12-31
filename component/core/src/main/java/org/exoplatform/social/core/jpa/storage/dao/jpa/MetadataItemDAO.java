@@ -40,6 +40,7 @@ import org.exoplatform.services.log.Log;
 import org.exoplatform.social.core.jpa.storage.entity.MetadataItemEntity;
 import org.exoplatform.social.metadata.MetadataFilter;
 
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.FlushModeType;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.Query;
@@ -155,6 +156,41 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
     query.setParameter(OBJECT_ID, objectId);
     List<String> resultList = query.getResultList();
     return resultList == null ? Collections.emptySet() : new HashSet<>(resultList);
+  }
+
+  public List<MetadataItemEntity> getMetadataItemsByMetadataIdsAndObject(List<Long> metadataIds,
+                                                                         String objectType,
+                                                                         String objectId) {
+    TypedQuery<MetadataItemEntity> query =
+                                         getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataItemsByMetadataIdsAndSingleObject",
+                                                                             MetadataItemEntity.class);
+    query.setParameter("metadataIds", metadataIds);
+    query.setParameter(OBJECT_TYPE, objectType);
+    query.setParameter(OBJECT_ID, objectId);
+    return query.getResultList();
+  }
+
+  /**
+   * Deletes the items, inside the caller's transaction
+   *
+   * @return the number of deleted items
+   */
+  public int deleteMetadataItemsByIds(List<Long> ids) {
+    Query query = getEntityManager().createNamedQuery("SocMetadataItemEntity.deleteMetadataItemsByIds");
+    query.setParameter("ids", ids);
+    return query.executeUpdate();
+  }
+
+  /**
+   * Clears the persistence context of the thread when no transaction is
+   * active: a rollback that fails leaves in it what the transaction had to
+   * write, which the next commit would send
+   */
+  public void discardRolledBackWrites() {
+    EntityManager entityManager = getEntityManager();
+    if (!entityManager.getTransaction().isActive()) {
+      entityManager.clear();
+    }
   }
 
   public List<MetadataItemEntity> getMetadataItemsByMetadataAndObject(long metadataId, String objectType, String objectId) {

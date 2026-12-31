@@ -21,16 +21,23 @@ package org.exoplatform.social.notification.impl;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.ConcurrentModificationException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.PessimisticLockException;
 import jakarta.servlet.ServletContext;
 
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.LockAcquisitionException;
 import org.picocontainer.Startable;
 
 import org.exoplatform.commons.api.notification.model.NotificationInfo;
@@ -150,6 +157,24 @@ public class SpaceWebNotificationServiceImpl implements SpaceWebNotificationServ
     if (notificationItem != null) {
       markAsUnread(notificationItem);
     }
+  }
+
+  @Override
+  public void dispatch(NotificationInfo notification, List<String> usernames) {
+    Map<List<Object>, Map<String, SpaceWebNotificationItem>> itemsByObject = new LinkedHashMap<>();
+    for (String username : usernames) {
+      try {
+        SpaceWebNotificationItem item = getSpaceWebNotificationItem(notification.clone(true).setTo(username), username);
+        if (item != null) {
+          itemsByObject.computeIfAbsent(List.of(item.getApplicationName(), item.getApplicationItemId(), item.getSpaceId()),
+                                        key -> new LinkedHashMap<>())
+                       .put(username, item);
+        }
+      } catch (RuntimeException e) {
+        LOG.warn("Error processing notification {} for user {}", notification, username, e);
+      }
+    }
+    itemsByObject.values().forEach(items -> markAsUnread(notification, items));
   }
 
   @Override
@@ -358,6 +383,74 @@ public class SpaceWebNotificationServiceImpl implements SpaceWebNotificationServ
       activityManager = container.getComponentInstanceOfType(ActivityManager.class);
     }
     return activityManager;
+  }
+
+  /**
+   * Marks one object as unread for several users in one transaction, and for
+   * each user alone when it fails. The group takes its users in the order of
+   * their identity ids, so two groups lock their rows in the same order
+   */
+  private void markAsUnread(NotificationInfo notification, Map<String, SpaceWebNotificationItem> itemsByUsername) {
+    Map<Long, SpaceWebNotificationItem> itemsByUserId = new LinkedHashMap<>();
+    itemsByUsername.values().forEach(item -> itemsByUserId.put(item.getUserId(), item));
+    SpaceWebNotificationItem firstItem = itemsByUsername.values().iterator().next();
+    MetadataObject metadataObject = new MetadataObject(firstItem.getApplicationName(),
+                                                       firstItem.getApplicationItemId(),
+                                                       null,
+                                                       firstItem.getSpaceId());
+    try {
+      metadataService.replaceUsersMetadataItems(METADATA_TYPE_NAME,
+                                                metadataObject,
+                                                itemsByUserId.keySet().stream().sorted().toList(),
+                                                (userIdentityId, replacedItems) -> {
+                                                  SpaceWebNotificationItem item = itemsByUserId.get(userIdentityId);
+                                                  replacedItems.forEach(replaced -> appendNotificationSubItems(item,
+                                                                                                               replaced));
+                                                  return toMetadataProperties(item);
+                                                });
+    } catch (RuntimeException e) {
+      logGroupFailure(metadataObject, itemsByUsername.size(), e);
+      itemsByUsername.keySet().forEach(username -> dispatchToUser(notification, username, true));
+      return;
+    }
+    itemsByUserId.forEach((userIdentityId, item) -> listenerService.broadcast(NOTIFICATION_UNREAD_EVENT_NAME,
+                                                                              item,
+                                                                              userIdentityId));
+  }
+
+  /**
+   * Two failures of a group are expected: a user reads the object while it is
+   * marked, or another thread creates a user's first unread row. They are
+   * logged at debug level without their stack trace. Each user is then marked
+   * alone, where a failure is logged as a warning
+   */
+  private void logGroupFailure(MetadataObject metadataObject, int users, RuntimeException e) {
+    if (e instanceof ConcurrentModificationException
+        || ExceptionUtils.indexOfType(e, ConstraintViolationException.class) >= 0) {
+      LOG.debug("Error marking {} as unread for {} users, it is marked for each one: {}", metadataObject, users, e.toString());
+    } else {
+      LOG.warn("Error marking {} as unread for {} users, it is marked for each one", metadataObject, users, e);
+    }
+  }
+
+  private void dispatchToUser(NotificationInfo notification, String username, boolean retryOnLockFailure) {
+    try {
+      dispatch(notification.clone(true).setTo(username), username);
+    } catch (Exception e) {
+      if (retryOnLockFailure && isLockFailure(e)) {
+        LOG.debug("Marking again for user {} after a lock failure: {}", username, e.toString());
+        dispatchToUser(notification, username, false);
+      } else {
+        LOG.warn("Error processing notification {} for user {}", notification, username, e);
+      }
+    }
+  }
+
+  /** A deadlock or a lock wait that times out: the same write can pass later */
+  private boolean isLockFailure(Exception e) {
+    return ExceptionUtils.indexOfType(e, PessimisticLockException.class) >= 0
+        || ExceptionUtils.indexOfType(e, LockTimeoutException.class) >= 0
+        || ExceptionUtils.indexOfType(e, LockAcquisitionException.class) >= 0;
   }
 
   private void mergeExistingUnreadProperties(SpaceWebNotificationItem notificationItem,

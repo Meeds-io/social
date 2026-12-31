@@ -161,6 +161,48 @@ public class MetadataStorage {
     return fromEntity(metadataItemEntity);
   }
 
+  /**
+   * @return the metadatas of a type having one of the names, read at once from
+   *         the database
+   */
+  public List<Metadata> getMetadatasByNames(String metadataTypeName, List<String> names) {
+    MetadataType metadataType = getMetadataTypeWithCheck(metadataTypeName);
+    return metadataDAO.findByNames(metadataType.getId(), names)
+                      .stream()
+                      .map(this::fromEntity)
+                      .toList();
+  }
+
+  /**
+   * @return the items of an object under the metadatas, with their properties,
+   *         read at once from the database
+   */
+  public List<MetadataItem> getMetadataItemsByMetadataIdsAndObject(List<Long> metadataIds, MetadataObject object) {
+    return metadataItemDAO.getMetadataItemsByMetadataIdsAndObject(metadataIds, object.getType(), object.getId())
+                          .stream()
+                          .map(this::fromEntity)
+                          .toList();
+  }
+
+  /**
+   * Deletes the items in one statement, inside the caller's transaction
+   *
+   * @return the number of deleted items
+   */
+  public int deleteMetadataItemsByIds(List<Long> itemIds) {
+    return metadataItemDAO.deleteMetadataItemsByIds(itemIds);
+  }
+
+  /**
+   * Discards what the persistence context of the thread still has to write,
+   * when no transaction is active. Hibernate does it after a rollback or a
+   * failed commit, but not when the rollback itself fails, the connection being
+   * lost: the next commit of the thread would then send those rows.
+   */
+  public void discardRolledBackWrites() {
+    metadataItemDAO.discardRolledBackWrites();
+  }
+
   public MetadataItem updateMetadataItem(MetadataItem metadataItem) {
     MetadataItemEntity metadataItemEntity = toEntity(metadataItem);
     metadataItemEntity = this.metadataItemDAO.update(metadataItemEntity);

@@ -20,10 +20,14 @@ package org.exoplatform.social.core.metadata;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -48,6 +52,8 @@ import org.exoplatform.social.metadata.model.MetadataItem;
 import org.exoplatform.social.metadata.model.MetadataKey;
 import org.exoplatform.social.metadata.model.MetadataObject;
 import org.exoplatform.social.metadata.model.MetadataType;
+
+import io.meeds.common.ContainerTransactional;
 
 import lombok.Synchronized;
 
@@ -204,6 +210,34 @@ public class MetadataServiceImpl implements MetadataService, Startable {
                                          MetadataKey metadataKey,
                                          Map<String, String> properties) throws ObjectAlreadyExistsException {
     return createMetadataItem(metadataObject, metadataKey, properties, true);
+  }
+
+  @Override
+  public List<MetadataItem> replaceUsersMetadataItems(String metadataTypeName,
+                                                      MetadataObject object,
+                                                      List<Long> userIdentityIds,
+                                                      BiFunction<Long, List<MetadataItem>, Map<String, String>> propertiesProvider) {
+    validateMetadataObject(object);
+    MetadataType metadataType = validateAndGetMetadataType(metadataTypeName);
+    userIdentityIds.forEach(this::validateUserIdentityId);
+    if (userIdentityIds.isEmpty()) {
+      return Collections.emptyList();
+    }
+    List<Metadata> createdMetadatas = new ArrayList<>();
+    List<MetadataItem> createdItems;
+    try {
+      createdItems = writeUsersMetadataItems(metadataType, object, userIdentityIds, propertiesProvider, createdMetadatas);
+    } catch (RuntimeException e) {
+      // A rollback that fails leaves the rows of the group, which the next
+      // commit of the thread would send
+      metadataStorage.discardRolledBackWrites();
+      throw e;
+    }
+    createdMetadatas.forEach(metadata -> listenerService.broadcast("social.metadata.created",
+                                                                  metadata.getCreatorId(),
+                                                                  metadata));
+    createdItems.forEach(item -> listenerService.broadcast("social.metadataItem.created", item.getCreatorId(), item));
+    return createdItems;
   }
 
   @Override
@@ -726,9 +760,69 @@ public class MetadataServiceImpl implements MetadataService, Startable {
     // Nothing to stop
   }
 
-  private Metadata checkAndCreateMetadata(MetadataObject metadataObject,
-                                          MetadataKey metadataKey,
-                                          long userIdentityId) throws ObjectAlreadyExistsException {
+  @ContainerTransactional(atomic = true)
+  private List<MetadataItem> writeUsersMetadataItems(MetadataType metadataType,
+                                                     MetadataObject object,
+                                                     List<Long> userIdentityIds,
+                                                     BiFunction<Long, List<MetadataItem>, Map<String, String>> propertiesProvider,
+                                                     List<Metadata> createdMetadatas) {
+    Map<Long, Metadata> userMetadatas = getUsersMetadatas(metadataType, userIdentityIds);
+    Map<Long, List<MetadataItem>> replacedItems = removeItems(userMetadatas.values(), object);
+    long now = System.currentTimeMillis();
+    List<MetadataItem> createdItems = new ArrayList<>();
+    for (Long userIdentityId : userIdentityIds) {
+      Metadata metadata = userMetadatas.get(userIdentityId);
+      if (metadata == null) {
+        metadata = new Metadata();
+        metadata.setName(String.valueOf(userIdentityId));
+        metadata.setType(metadataType);
+        metadata.setAudienceId(userIdentityId);
+        metadata.setCreatorId(userIdentityId);
+        metadata = metadataStorage.createMetadata(metadata);
+        createdMetadatas.add(metadata);
+      }
+      Map<String, String> properties = propertiesProvider.apply(userIdentityId,
+                                                                replacedItems.getOrDefault(userIdentityId,
+                                                                                           Collections.emptyList()));
+      createdItems.add(metadataStorage.createMetadataItem(new MetadataItem(0,
+                                                                           metadata,
+                                                                           object,
+                                                                           userIdentityId,
+                                                                           now,
+                                                                           properties)));
+    }
+    return createdItems;
+  }
+
+  private Map<Long, Metadata> getUsersMetadatas(MetadataType metadataType, List<Long> userIdentityIds) {
+    List<String> names = userIdentityIds.stream().map(String::valueOf).toList();
+    return metadataStorage.getMetadatasByNames(metadataType.getName(), names)
+                          .stream()
+                          .filter(metadata -> StringUtils.equals(metadata.getName(),
+                                                                 String.valueOf(metadata.getAudienceId())))
+                          .collect(Collectors.toMap(Metadata::getAudienceId, Function.identity()));
+  }
+
+  /**
+   * Removes the items of an object under the given metadatas
+   *
+   * @return the removed items by the audience of their metadata
+   */
+  private Map<Long, List<MetadataItem>> removeItems(Iterable<Metadata> metadatas, MetadataObject object) {
+    List<Long> metadataIds = new ArrayList<>();
+    metadatas.forEach(metadata -> metadataIds.add(metadata.getId()));
+    if (metadataIds.isEmpty()) {
+      return Collections.emptyMap();
+    }
+    List<MetadataItem> items = metadataStorage.getMetadataItemsByMetadataIdsAndObject(metadataIds, object);
+    if (!items.isEmpty()
+        && metadataStorage.deleteMetadataItemsByIds(items.stream().map(MetadataItem::getId).toList()) != items.size()) {
+      throw new ConcurrentModificationException("Metadata items of " + object + " have been deleted meanwhile");
+    }
+    return items.stream().collect(Collectors.groupingBy(item -> item.getMetadata().getAudienceId()));
+  }
+
+  private void validateMetadataObject(MetadataObject metadataObject) {
     if (metadataObject == null) {
       throw new IllegalArgumentException("Metadata Item Object is mandatory");
     }
@@ -738,6 +832,12 @@ public class MetadataServiceImpl implements MetadataService, Startable {
     if (StringUtils.isBlank(metadataObject.getId())) {
       throw new IllegalArgumentException("Metadata Item Object Id is mandatory");
     }
+  }
+
+  private Metadata checkAndCreateMetadata(MetadataObject metadataObject,
+                                          MetadataKey metadataKey,
+                                          long userIdentityId) throws ObjectAlreadyExistsException {
+    validateMetadataObject(metadataObject);
     if (metadataKey == null) {
       throw new IllegalArgumentException("Metadata Key is mandatory");
     }

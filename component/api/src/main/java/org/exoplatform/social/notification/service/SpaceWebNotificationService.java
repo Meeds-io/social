@@ -61,6 +61,20 @@ public interface SpaceWebNotificationService {
   void dispatch(NotificationInfo notification, String username) throws Exception; // NOSONAR
 
   /**
+   * Dispatches a notification sent to several users, one by one unless the
+   * implementation handles them at once
+   *
+   * @param notification {@link NotificationInfo} to dispatch
+   * @param usernames the receivers
+   * @throws Exception when the notification can't be dispatched
+   */
+  default void dispatch(NotificationInfo notification, List<String> usernames) throws Exception { // NOSONAR
+    for (String username : usernames) {
+      dispatch(notification, username);
+    }
+  }
+
+  /**
    * Mark a space notification item as unread
    * 
    * @param notificationItem

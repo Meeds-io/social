@@ -81,6 +81,21 @@ import jakarta.persistence.Table;
         + " mi.objectId = :objectId"
         + " ORDER BY mi.createdDate DESC, mi.id DESC"
 )
+// The items of one object under several metadatas, their properties fetched too
+@NamedQuery(
+    name = "SocMetadataItemEntity.getMetadataItemsByMetadataIdsAndSingleObject",
+    query = "SELECT mi FROM SocMetadataItemEntity mi"
+        + " JOIN FETCH mi.metadata"
+        + " LEFT JOIN FETCH mi.properties"
+        + " WHERE mi.metadata.id IN (:metadataIds) AND"
+        + " mi.objectType = :objectType AND"
+        + " mi.objectId = :objectId"
+        + " ORDER BY mi.id ASC"
+)
+@NamedQuery(
+    name = "SocMetadataItemEntity.deleteMetadataItemsByIds",
+    query = "DELETE FROM SocMetadataItemEntity mi WHERE mi.id IN (:ids)"
+)
 @NamedQuery(
     name = "SocMetadataItemEntity.getMetadataNamesByObject",
     query = "SELECT mi.metadata.name FROM SocMetadataItemEntity mi WHERE "

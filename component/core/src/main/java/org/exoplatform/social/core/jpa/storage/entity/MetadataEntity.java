@@ -45,6 +45,12 @@ import jakarta.persistence.Table;
       + " sm.audienceId = :audienceId"
 )
 @NamedQuery(
+  name = "SocMetadataEntity.findByNames",
+  query = "SELECT sm FROM SocMetadataEntity sm LEFT JOIN FETCH sm.properties WHERE"
+      + " sm.type = :type AND"
+      + " sm.name IN ( :names )"
+)
+@NamedQuery(
   name = "SocMetadataEntity.getMetadataNamesByAudiences",
   query = "SELECT sm.name FROM SocMetadataEntity sm WHERE"
       + " sm.type = :type AND"
