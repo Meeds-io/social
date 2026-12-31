@@ -52,6 +52,13 @@ public class SpaceMemberDAOImpl extends GenericDAOJPAImpl<SpaceMemberEntity, Lon
   }
 
   @Override
+  public List<Tuple> getSpaceMemberships(Long spaceId) {
+    TypedQuery<Tuple> query = getEntityManager().createNamedQuery("SpaceMember.getSpaceMemberships", Tuple.class);
+    query.setParameter("spaceId", spaceId);
+    return query.getResultList();
+  }
+
+  @Override
   public List<String> sortSpaceMembers(List<String> userNames,
                                        String sortField,
                                        String sortDirection,
@@ -137,20 +144,6 @@ public class SpaceMemberDAOImpl extends GenericDAOJPAImpl<SpaceMemberEntity, Lon
     query.setFirstResult(offset);
     query.setMaxResults(limit);
     return query.getResultList();
-  }
-
-  @Override
-  public int countSpaceMembers(Long spaceId, SpaceMembershipStatus status) {
-    if (status == null) {
-      throw new IllegalArgumentException("Status is null");
-    }
-    if (spaceId == null || spaceId == 0) {
-      throw new IllegalArgumentException("spaceId is null or equals to 0");
-    }
-    TypedQuery<Long> query = getEntityManager().createNamedQuery("SpaceMember.countSpaceMembersByStatus", Long.class);
-    query.setParameter("status", status);
-    query.setParameter("spaceId", spaceId);
-    return query.getSingleResult().intValue();
   }
 
   @Override
