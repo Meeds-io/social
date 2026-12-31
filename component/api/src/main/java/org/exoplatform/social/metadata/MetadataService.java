@@ -295,6 +295,31 @@ public interface MetadataService {
   void deleteMetadataItemsByObject(MetadataObject object);
 
   /**
+   * Deletes the items of a {@link MetadataType}, under every {@link Metadata} of
+   * it, that a user created in a space. Each deleted item is announced
+   * 
+   * @param metadataTypeName {@link MetadataType} name
+   * @param spaceId {@link Space} id
+   * @param userIdentityId {@link Identity} id
+   * @deprecated for the items of one {@link Metadata}, use
+   *             {@link #deleteByMetadataKeyAndSpaceIdAndCreatorId(MetadataKey, long, long)}
+   */
+  @Deprecated(forRemoval = true, since = "8.0.0")
+  void deleteByMetadataTypeAndSpaceIdAndCreatorId(String metadataTypeName, long spaceId, long userIdentityId);
+
+  /**
+   * Deletes the items of a {@link MetadataType}, under every {@link Metadata} of
+   * it, that a user created. Each deleted item is announced
+   * 
+   * @param metadataTypeName {@link MetadataType} name
+   * @param userIdentityId {@link Identity} id
+   * @deprecated for the items of one {@link Metadata}, use
+   *             {@link #deleteByMetadataKeyAndCreatorId(MetadataKey, long)}
+   */
+  @Deprecated(forRemoval = true, since = "8.0.0")
+  void deleteByMetadataTypeAndCreatorId(String metadataTypeName, long userIdentityId);
+
+  /**
    * Deletes with bulk statements the items that a user created in the
    * {@link Metadata} of a key. Each deleted item is announced, without its
    * properties

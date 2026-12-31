@@ -269,6 +269,13 @@ import jakarta.persistence.Table;
         + " WHERE mi.spaceId = :spaceId"
         + " AND mi.metadata.audienceId = :audienceId"
 )
+@NamedQuery(
+    name = "SocMetadataItemEntity.getMetadataItemsByTypeAndSpaceIdAndCreatorId",
+    query = "SELECT mi FROM SocMetadataItemEntity mi "
+        + " WHERE mi.metadata.type = :metadataType"
+        + " AND mi.creatorId = :creatorId"
+        + " AND mi.spaceId = :spaceId"
+)
 // The columns of the items alone: their properties aren't read
 @NamedQuery(
     name = "SocMetadataItemEntity.getMetadataItemRowsByMetadataIdAndCreatorId",

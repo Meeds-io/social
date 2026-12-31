@@ -2465,6 +2465,42 @@ public class MetadataServiceTest extends AbstractCoreTest {
     restartTransaction();
   }
 
+  @SuppressWarnings("removal")
+  public void testDeleteByMetadataTypeAndCreatorIdDeletesUnderEveryMetadataOfTheType() throws Exception {
+    long john = userIds(johnIdentity).get(0);
+    long mary = userIds(maryIdentity).get(0);
+    createItems(userKey(john), john, 1, 1);
+    createItems(userKey(mary), john, 1, 2);
+    createItems(userKey(mary), mary, 1, 3);
+    List<String> announcements = listenToDeletedItems();
+
+    metadataService.deleteByMetadataTypeAndCreatorId(userMetadataType.getName(), john);
+    restartTransaction();
+
+    assertEquals(0, countItems(userMetadataType, john, 1, 2));
+    assertEquals(1, countItems(userMetadataType, mary, 3));
+    assertEquals(2, announcements.size());
+  }
+
+  @SuppressWarnings("removal")
+  public void testDeleteByMetadataTypeAndSpaceIdAndCreatorIdKeepsTheOtherSpaces() throws Exception {
+    long john = userIds(johnIdentity).get(0);
+    long mary = userIds(maryIdentity).get(0);
+    createItems(userKey(john), john, 1, 1);
+    createItems(userKey(mary), john, 1, 2);
+    createItems(userKey(mary), mary, 1, 3);
+    createItems(userKey(john), john, 1, 4);
+    List<String> announcements = listenToDeletedItems();
+
+    metadataService.deleteByMetadataTypeAndSpaceIdAndCreatorId(userMetadataType.getName(), 2, john);
+    restartTransaction();
+
+    assertEquals(0, countItems(userMetadataType, john, 2));
+    assertEquals(2, countItems(userMetadataType, john, 1, 4));
+    assertEquals(1, countItems(userMetadataType, mary, 3));
+    assertEquals(1, announcements.size());
+  }
+
   /** Items on objects of one space, out of the stream of activities */
   private List<MetadataItem> createItems(MetadataKey key, long userId, int count, long spaceId) throws Exception {
     List<MetadataItem> items = new ArrayList<>();

@@ -524,6 +524,19 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
     return (Long) query.getSingleResult();
   }
 
+  public List<MetadataItemEntity> getMetadataItemsByTypeAndSpaceIdAndCreatorId(long metadataType,
+                                                                               long spaceId,
+                                                                               long creatorId) {
+    TypedQuery<MetadataItemEntity> query =
+                                         getEntityManager().createNamedQuery("SocMetadataItemEntity.getMetadataItemsByTypeAndSpaceIdAndCreatorId",
+                                                                             MetadataItemEntity.class);
+    query.setParameter(METADATA_TYPE, metadataType);
+    query.setParameter(CREATOR_ID, creatorId);
+    query.setParameter(SPACE_ID, spaceId);
+    List<MetadataItemEntity> result = query.getResultList();
+    return result == null ? Collections.emptyList() : result;
+  }
+
   public List<MetadataItemEntity> getMetadataItemsByMetadataTypeAndCreator(long metadataType,
                                                                            long creatorId,
                                                                            long offset,

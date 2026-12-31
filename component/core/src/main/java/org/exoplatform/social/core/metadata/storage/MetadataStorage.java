@@ -436,6 +436,27 @@ public class MetadataStorage {
     }
   }
 
+  public List<MetadataItem> deleteByMetadataTypeAndSpaceIdAndCreatorId(long metadataType, long spaceId, long userIdentityId) {
+    List<MetadataItemEntity> metadataItemEntities = metadataItemDAO.getMetadataItemsByTypeAndSpaceIdAndCreatorId(metadataType,
+                                                                                                                 spaceId,
+                                                                                                                 userIdentityId);
+    for (MetadataItemEntity metadataItemEntity : metadataItemEntities) {
+      deleteMetadataItemById(metadataItemEntity.getId());
+    }
+    return metadataItemEntities.stream().map(this::fromEntity).toList();
+  }
+
+  public List<MetadataItem> deleteByMetadataTypeAndCreatorId(long metadataType, long userIdentityId) {
+    List<MetadataItemEntity> metadataItemEntities = metadataItemDAO.getMetadataItemsByMetadataTypeAndCreator(metadataType,
+                                                                                                             userIdentityId,
+                                                                                                             0,
+                                                                                                             -1);
+    for (MetadataItemEntity metadataItemEntity : metadataItemEntities) {
+      deleteMetadataItemById(metadataItemEntity.getId());
+    }
+    return metadataItemEntities.stream().map(this::fromEntity).toList();
+  }
+
   /**
    * Deletes by bulk statements, in one transaction, the items of a metadata
    * created by a user, those of one space when spaceId is positive. Only the
