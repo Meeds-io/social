@@ -149,6 +149,14 @@ export default {
           }
           this.hasMore = false;
         }
+      } catch (e) {
+        this.$root.$emit('alert-message', this.$t('spacesList.pending.error.requestsNotRead'), 'error');
+        // an empty panel would say that nobody asks
+        if (!this.memberships?.length) {
+          this.close();
+        } else if (!reset && this.page) {
+          this.page--;
+        }
       } finally {
         this.loading = false;
       }
