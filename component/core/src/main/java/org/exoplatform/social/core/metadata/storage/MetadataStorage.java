@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -419,6 +420,46 @@ public class MetadataStorage {
       return Collections.emptyList();
     }
     return metadataItemEntities.stream().map(this::fromEntity).toList();
+  }
+
+  public List<MetadataItem> getMetadataItemsByObjectExcludingType(MetadataObject object, String excludedMetadataTypeName) {
+    MetadataType excludedType = getMetadataType(excludedMetadataTypeName);
+    if (excludedType == null) {
+      return getMetadataItemsByObject(object);
+    }
+    List<MetadataItemEntity> metadataItemEntities = metadataItemDAO.getMetadataItemsByObjectExcludingType(object.getType(),
+                                                                                                          object.getId(),
+                                                                                                          excludedType.getId());
+    if (CollectionUtils.isEmpty(metadataItemEntities)) {
+      return Collections.emptyList();
+    }
+    return metadataItemEntities.stream().map(this::fromEntity).toList();
+  }
+
+  public List<MetadataItem> getMetadataItemsByMetadataAndObjects(long metadataId, List<MetadataObject> objects) {
+    if (CollectionUtils.isEmpty(objects)) {
+      return Collections.emptyList();
+    }
+    List<MetadataItemEntity> metadataItemEntities =
+                                                  metadataItemDAO.getMetadataItemsByMetadataAndObjects(metadataId,
+                                                                                                       objects.stream()
+                                                                                                              .map(MetadataObject::getType)
+                                                                                                              .distinct()
+                                                                                                              .toList(),
+                                                                                                       objects.stream()
+                                                                                                              .map(MetadataObject::getId)
+                                                                                                              .distinct()
+                                                                                                              .toList());
+    if (CollectionUtils.isEmpty(metadataItemEntities)) {
+      return Collections.emptyList();
+    }
+    // The query matches types and ids apart: keep the requested pairs only
+    Set<MetadataObject> requestedObjects = new HashSet<>(objects);
+    return metadataItemEntities.stream()
+                               .filter(entity -> requestedObjects.contains(new MetadataObject(entity.getObjectType(),
+                                                                                              entity.getObjectId())))
+                               .map(this::fromEntity)
+                               .toList();
   }
 
   public List<MetadataItem> getMetadataItemsByMetadataTypeAndObject(String metadataTypeName, MetadataObject object) {

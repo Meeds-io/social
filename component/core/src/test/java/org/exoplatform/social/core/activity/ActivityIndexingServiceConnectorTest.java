@@ -201,7 +201,8 @@ public class ActivityIndexingServiceConnectorTest {
 
     MetadataItem reportItem = metadataItem(ActivityReportService.METADATA_TYPE_NAME, 89471L);
     MetadataItem favoriteItem = metadataItem("favorites", 1L);
-    when(metadataService.getMetadataItemsByObject(any(MetadataObject.class))).thenReturn(List.of(reportItem, favoriteItem));
+    when(metadataService.getMetadataItemsByObjectExcludingType(any(MetadataObject.class),
+                                                               eq("unread"))).thenReturn(List.of(reportItem, favoriteItem));
 
     Document document = activityIndexingServiceConnector.create("1");
 
