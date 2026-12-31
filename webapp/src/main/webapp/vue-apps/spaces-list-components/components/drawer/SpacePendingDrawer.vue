@@ -175,30 +175,44 @@ export default {
     close() {
       this.$refs.drawer.close();
     },
+    removeAnswered(membership, read) {
+      if (read === this.lastRead) {
+        this.memberships.splice(this.memberships.indexOf(membership), 1);
+      } else {
+        // opened again meanwhile: that list may hold the person answered
+        this.getSpaceMemberships(true);
+      }
+    },
     async acceptUserRequest(membership) {
+      const read = this.lastRead;
       this.loading = true;
       try {
         await this.$spaceService.acceptUserRequest(membership.space.id, membership.user.username);
-        this.memberships.splice(this.memberships.indexOf(membership), 1);
+        this.removeAnswered(membership, read);
         this.$root.$emit('alert-message', this.$t('spacesList.pending.userAddedAsSpaceMember'), 'success');
         document.dispatchEvent(new CustomEvent('space-list-pending-updated'));
       } catch (e) {
         this.$root.$emit('alert-message', this.$t('spacesList.pending.error.unknownErrorWhenSavingRoles'), 'error');
       } finally {
-        this.loading = false;
+        if (read === this.lastRead) {
+          this.loading = false;
+        }
       }
     },
     async denyUserRequest(membership) {
+      const read = this.lastRead;
       this.loading = true;
       try {
         await this.$spaceService.refuseUserRequest(membership.space.id, membership.user.username);
-        this.memberships.splice(this.memberships.indexOf(membership), 1);
+        this.removeAnswered(membership, read);
         this.$root.$emit('alert-message', this.$t('spacesList.pending.userRequestDenied'), 'success');
         document.dispatchEvent(new CustomEvent('space-list-pending-updated'));
       } catch (e) {
         this.$root.$emit('alert-message', this.$t('spacesList.pending.error.unknownErrorWhenSavingRoles'), 'error');
       } finally {
-        this.loading = false;
+        if (read === this.lastRead) {
+          this.loading = false;
+        }
       }
     },
   }
