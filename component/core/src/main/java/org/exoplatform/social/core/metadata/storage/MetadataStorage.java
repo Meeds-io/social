@@ -536,13 +536,13 @@ public class MetadataStorage {
   }
 
   /**
-   * The same read for several objects of one type, so a caller listing rows asks
-   * once instead of once per row.
+   * The read of {@link #getMetadataItemsByObject} for several objects of one
+   * type, so a caller listing rows asks once instead of once per row.
    *
    * @param objectType the objects' type
-   * @param objectIds the object ids to read
-   * @return the items of each object by its id, an object without item being
-   *         absent
+   * @param objectIds the object ids to read, as stored
+   * @return the items of each object by its stored id, an object without item
+   *         being absent
    */
   public Map<String, List<MetadataItem>> getMetadataItemsByObjects(String objectType, List<String> objectIds) {
     return metadataItemDAO.getMetadataItemsByObjects(objectType, objectIds)

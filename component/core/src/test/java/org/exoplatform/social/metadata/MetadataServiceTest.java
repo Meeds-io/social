@@ -33,6 +33,7 @@ import static org.mockito.Mockito.withSettings;
 
 import java.lang.reflect.Field;
 import java.sql.Connection;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -2102,16 +2103,6 @@ public class MetadataServiceTest extends AbstractCoreTest {
                       .count();
   }
 
-  private long countPreparedStatements() {
-    Statistics statistics = getContainer().getComponentInstanceOfType(EntityManagerService.class)
-                                          .getEntityManager()
-                                          .unwrap(Session.class)
-                                          .getSessionFactory()
-                                          .getStatistics();
-    statistics.setStatisticsEnabled(true);
-    return statistics.getPrepareStatementCount();
-  }
-
   private List<MetadataItem> getMetadataItemsByObject(String objectType, String objectId) {
     return metadataService.getMetadataItemsByObject(new MetadataObject(objectType, objectId));
   }
@@ -2183,6 +2174,16 @@ public class MetadataServiceTest extends AbstractCoreTest {
                  items.stream().map(item -> item.getMetadata().getName()).toList());
     assertEquals(metadataProperties, items.get(0).getMetadata().getProperties());
     assertEquals(3, items.get(1).getProperties().size());
+  }
+
+  private long countPreparedStatements() {
+    Statistics statistics = getContainer().getComponentInstanceOfType(EntityManagerService.class)
+                                          .getEntityManager()
+                                          .unwrap(Session.class)
+                                          .getSessionFactory()
+                                          .getStatistics();
+    statistics.setStatisticsEnabled(true);
+    return statistics.getPrepareStatementCount();
   }
 
   @SneakyThrows

@@ -458,10 +458,10 @@ public interface MetadataService {
    * order.
    *
    * @param objectType the objects' type, like FILE, ACTIVITY or NOTE
-   * @param objectIds the ids of the objects to read; an id given twice is read
-   *          once
-   * @return the {@link MetadataItem}s of each object by its id; an object
-   *         without any item is absent from the map
+   * @param objectIds the ids of the objects to read, in the form they are
+   *          stored in, letter case included; an id given twice is read once
+   * @return the {@link MetadataItem}s of each object by its id as stored; an
+   *         object without any item is absent from the map
    */
   default Map<String, List<MetadataItem>> getMetadataItemsByObjects(String objectType, List<String> objectIds) {
     Map<String, List<MetadataItem>> metadataItemsByObject = new HashMap<>();
