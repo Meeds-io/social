@@ -85,12 +85,16 @@ export default {
     requestsRead: 0,
     size: 0,
     lastRead: 0,
+    rowsMovedAt: 0,
     pendingUsersCount: 0,
   }),
   watch: {
     filterType() {
       this.reset();
       this.refreshMemberships();
+    },
+    memberships() {
+      this.rowsMovedAt = Date.now();
     },
   },
   created() {
@@ -165,6 +169,11 @@ export default {
     close() {
       this.$refs.drawer.close();
     },
+    isAnswerable(membership) {
+      // the second click of a double click must answer neither the same person
+      // again, nor the next one, who has just moved under the pointer
+      return !membership.answered && Date.now() - this.rowsMovedAt > 500;
+    },
     removeAnswered(membership, read) {
       if (read === this.lastRead) {
         this.memberships.splice(this.memberships.indexOf(membership), 1);
@@ -180,10 +189,9 @@ export default {
       }
     },
     async acceptUserRequest(membership) {
-      if (membership.answered) {
+      if (!this.isAnswerable(membership)) {
         return;
       }
-      // a second click must not answer again
       membership.answered = true;
       const read = this.lastRead;
       this.loading = true;
@@ -202,10 +210,9 @@ export default {
       }
     },
     async denyUserRequest(membership) {
-      if (membership.answered) {
+      if (!this.isAnswerable(membership)) {
         return;
       }
-      // a second click must not answer again
       membership.answered = true;
       const read = this.lastRead;
       this.loading = true;
