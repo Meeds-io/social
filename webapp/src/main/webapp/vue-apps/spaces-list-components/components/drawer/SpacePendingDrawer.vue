@@ -176,6 +176,11 @@ export default {
       }
     },
     async acceptUserRequest(membership) {
+      if (membership.answered) {
+        return;
+      }
+      // a second click must not answer again
+      membership.answered = true;
       const read = this.lastRead;
       this.loading = true;
       try {
@@ -184,6 +189,7 @@ export default {
         this.$root.$emit('alert-message', this.$t('spacesList.pending.userAddedAsSpaceMember'), 'success');
         document.dispatchEvent(new CustomEvent('space-list-pending-updated'));
       } catch (e) {
+        membership.answered = false;
         this.$root.$emit('alert-message', this.$t('spacesList.pending.error.unknownErrorWhenSavingRoles'), 'error');
       } finally {
         if (read === this.lastRead) {
@@ -192,6 +198,11 @@ export default {
       }
     },
     async denyUserRequest(membership) {
+      if (membership.answered) {
+        return;
+      }
+      // a second click must not answer again
+      membership.answered = true;
       const read = this.lastRead;
       this.loading = true;
       try {
@@ -200,6 +211,7 @@ export default {
         this.$root.$emit('alert-message', this.$t('spacesList.pending.userRequestDenied'), 'success');
         document.dispatchEvent(new CustomEvent('space-list-pending-updated'));
       } catch (e) {
+        membership.answered = false;
         this.$root.$emit('alert-message', this.$t('spacesList.pending.error.unknownErrorWhenSavingRoles'), 'error');
       } finally {
         if (read === this.lastRead) {
