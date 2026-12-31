@@ -305,35 +305,6 @@ public class MetadataServiceImpl implements MetadataService, Startable {
   }
 
   @Override
-  public void deleteByMetadataTypeAndSpaceIdAndCreatorId(String metadataTypeName, long spaceId, long userIdentityId) {
-    MetadataType metadataType = validateAndGetMetadataType(metadataTypeName);
-    validateSpaceId(spaceId);
-    validateUserIdentityId(userIdentityId);
-    List<MetadataItem> deletedMetadataItems =
-                                            this.metadataStorage.deleteByMetadataTypeAndSpaceIdAndCreatorId(metadataType.getId(),
-                                                                                                            spaceId,
-                                                                                                            userIdentityId);
-    if (CollectionUtils.isNotEmpty(deletedMetadataItems)) {
-      for (MetadataItem metadataItem : deletedMetadataItems) {
-        broadcastDeleted(metadataItem, userIdentityId);
-      }
-    }
-  }
-
-  @Override
-  public void deleteByMetadataTypeAndCreatorId(String metadataTypeName, long userIdentityId) {
-    MetadataType metadataType = validateAndGetMetadataType(metadataTypeName);
-    validateUserIdentityId(userIdentityId);
-    List<MetadataItem> deletedMetadataItems = this.metadataStorage.deleteByMetadataTypeAndCreatorId(metadataType.getId(),
-                                                                                                    userIdentityId);
-    if (CollectionUtils.isNotEmpty(deletedMetadataItems)) {
-      for (MetadataItem metadataItem : deletedMetadataItems) {
-        broadcastDeleted(metadataItem, userIdentityId);
-      }
-    }
-  }
-
-  @Override
   public void deleteByMetadataKeyAndCreatorId(MetadataKey metadataKey, long userIdentityId) {
     deleteByMetadataKey(metadataKey, 0, userIdentityId);
   }
