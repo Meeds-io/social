@@ -469,10 +469,7 @@ public class SpaceUtils {
         UserHandler userHandler = organizationService.getUserHandler();
         User user = userHandler.findUserByName(remoteId);
         memberShipHandler.removeMembership(memberShip.getId(), true);
-
-        MembershipType mbShipTypeMember = organizationService.getMembershipTypeHandler().findMembershipType(MEMBER);
-        GroupHandler groupHandler = organizationService.getGroupHandler();
-        memberShipHandler.linkMembership(user, groupHandler.findGroupById(groupId), mbShipTypeMember, true);
+        linkAsMember(user, groupId);
       }
       clearIdentityCaching(OrganizationIdentityProvider.NAME, remoteId);
       if (groupId.startsWith(SpaceUtils.SPACE_GROUP)) {
@@ -486,6 +483,21 @@ public class SpaceUtils {
       }
     } catch (Exception e) {
       LOG.warn("Failed to remove user: " + remoteId + " to group: " + groupId + " with membership: " + membership, e);
+    }
+  }
+
+  /**
+   * Links the user, who lost another role, to the group as member, unless the
+   * space of the group is being deleted: a deleted space gets no member back.
+   */
+  private static void linkAsMember(User user, String groupId) throws Exception {
+    Space space = getSpaceService().getSpaceByGroupId(groupId);
+    if (space == null || !isBeingDeleted(space.getId())) {
+      OrganizationService organizationService = getOrganizationService();
+      MembershipType mbShipTypeMember = organizationService.getMembershipTypeHandler().findMembershipType(MEMBER);
+      GroupHandler groupHandler = organizationService.getGroupHandler();
+      organizationService.getMembershipHandler()
+                         .linkMembership(user, groupHandler.findGroupById(groupId), mbShipTypeMember, true);
     }
   }
 

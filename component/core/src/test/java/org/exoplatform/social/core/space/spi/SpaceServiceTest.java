@@ -85,7 +85,6 @@ import org.exoplatform.social.core.space.SpaceFilter;
 import org.exoplatform.social.core.space.SpaceListenerPlugin;
 import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.social.core.space.model.Space;
-import org.exoplatform.social.core.space.spi.SpaceLifeCycleEvent;
 import org.exoplatform.social.core.space.spi.SpaceLifeCycleEvent.Type;
 import org.exoplatform.social.core.storage.api.IdentityStorage;
 import org.exoplatform.social.core.test.AbstractCoreTest;
@@ -1561,13 +1560,18 @@ public class SpaceServiceTest extends AbstractCoreTest {
     spaceService.setManager(space, RAUL_NAME, true);
     spaceService.addRedactor(space, GHOST_NAME);
     spaceService.addPublisher(space, DRAGON_NAME);
+    // with no current user, a redactor role is granted without making its user a
+    // member of the space
+    ConversationState.setCurrent(null);
+    spaceService.addRedactor(space, MARY_NAME);
+    assertFalse(spaceService.isMember(spaceService.getSpaceById(space.getId()), MARY_NAME));
     restartTransaction();
 
     // the group is kept, so that only the removal of each membership empties it
     spaceService.deleteSpace(spaceService.getSpaceById(space.getId()), false);
     restartTransaction();
 
-    for (String username : new String[] { DEMO_NAME, RAUL_NAME, GHOST_NAME, DRAGON_NAME }) {
+    for (String username : new String[] { DEMO_NAME, RAUL_NAME, GHOST_NAME, DRAGON_NAME, MARY_NAME }) {
       assertTrue(username + " keeps a membership of the deleted space",
                  organizationService.getMembershipHandler()
                                     .findMembershipsByUserAndGroup(username, space.getGroupId())
@@ -1623,6 +1627,18 @@ public class SpaceServiceTest extends AbstractCoreTest {
     assertFalse(ArrayUtils.contains(spaceService.getSpaceById(space.getId()).getMembers(), RAUL_NAME));
   }
 
+  public void testRedactorRemovedOutsideADeletionStaysInTheGroupAsMember() throws Exception {
+    Space space = createSpaceWithMembers("redactorRemovedOutsideDeletion");
+    ConversationState.setCurrent(null);
+    spaceService.addRedactor(space, MARY_NAME);
+
+    spaceService.removeRedactor(space, MARY_NAME);
+    restartTransaction();
+
+    assertNotNull(organizationService.getMembershipHandler()
+                                     .findMembershipByUserGroupAndType(MARY_NAME, space.getGroupId(), SpaceUtils.MEMBER));
+  }
+
   public void testDeleteSpaceUpdatesAnotherSpaceWhoseMembershipAListenerRemoves() throws Exception {
     Space space = createSpaceWithMembers("deletedWithAListener", RAUL_NAME);
     Space otherSpace = createSpaceWithMembers("updatedDuringADeletion", GHOST_NAME);
@@ -1664,7 +1680,8 @@ public class SpaceServiceTest extends AbstractCoreTest {
     try {
       organizationService.getMembershipHandler().addMembershipEventListener(stop);
       try {
-        assertThrows(Error.class, () -> spaceService.deleteSpace(spaceService.getSpaceById(space.getId())));
+        Space storedSpace = spaceService.getSpaceById(space.getId());
+        assertThrows(Error.class, () -> spaceService.deleteSpace(storedSpace));
       } finally {
         organizationService.getMembershipHandler().removeMembershipEventListener(stop);
       }
