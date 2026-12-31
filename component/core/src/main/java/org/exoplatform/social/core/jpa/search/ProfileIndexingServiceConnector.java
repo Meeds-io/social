@@ -335,14 +335,16 @@ public class ProfileIndexingServiceConnector extends ElasticIndexingServiceConne
     if (profile.getProperty(Profile.ENROLLMENT_DATE) != null) {
       fields.put("enrollmentDate", profile.getProperty(Profile.ENROLLMENT_DATE).toString());
     }
-    for (ProfilePropertySetting profilePropertySetting : profilePropertyService.getPropertySettings()) {
+    List<ProfilePropertySetting> propertySettings = profilePropertyService.getPropertySettings();
+    for (ProfilePropertySetting profilePropertySetting : propertySettings) {
       String propertyName = profilePropertySetting.getPropertyName();
       // position is the one fixed field a filter can select: it follows the
       // visibility and hidden rule of the settings
       boolean position = POSITION_PROPERTY.equals(propertyName);
       if (!profilePropertySetting.isVisible()
           || (!position && fields.containsKey(propertyName))
-          || hiddenPropertyIds.contains(profilePropertySetting.getId())) {
+          || hiddenPropertyIds.contains(profilePropertySetting.getId())
+          || isParentNotShown(profilePropertySetting, propertySettings, hiddenPropertyIds)) {
         // a non-visible setting and an owner-hidden value are absent from the
         // document, so that no query matches them, whoever the viewer
         continue;
@@ -358,6 +360,10 @@ public class ProfileIndexingServiceConnector extends ElasticIndexingServiceConne
         if (CollectionUtils.isNotEmpty(multiValues)) {
           String value = multiValues.stream()
                                     .filter(property -> property.get("value") != null)
+                                    .filter(property -> !isNotShownSubFieldValue(propertyName,
+                                                                                 property.get("key"),
+                                                                                 propertySettings,
+                                                                                 hiddenPropertyIds))
                                     .map(property -> toIndexedValue(profilePropertySetting, property.get("value"), true))
                                     .collect(Collectors.joining(",", "", ""));
           if (StringUtils.isNotEmpty(value)) {
@@ -381,6 +387,47 @@ public class ProfileIndexingServiceConnector extends ElasticIndexingServiceConne
             System.currentTimeMillis() - ts);
 
     return document;
+  }
+
+  /**
+   * A sub-field follows its parent property, which takes it out of the document
+   * when it is not visible or its owner hid it.
+   */
+  private static boolean isParentNotShown(ProfilePropertySetting setting,
+                                          List<ProfilePropertySetting> propertySettings,
+                                          List<Long> hiddenPropertyIds) {
+    Long parentId = setting.getParentId();
+    if (parentId == null || parentId == 0) {
+      return false;
+    }
+    return hiddenPropertyIds.contains(parentId)
+        || propertySettings.stream().anyMatch(parent -> parentId.equals(parent.getId()) && !parent.isVisible());
+  }
+
+  /**
+   * A value of a multi-field property belongs to the sub-field its key names,
+   * the setting {@code <property>.<key>} or else {@code <key>}, which may be not
+   * visible, or hidden by its owner, on its own.
+   */
+  private boolean isNotShownSubFieldValue(String propertyName,
+                                          String key,
+                                          List<ProfilePropertySetting> propertySettings,
+                                          List<Long> hiddenPropertyIds) {
+    if (StringUtils.isBlank(key)) {
+      return false;
+    }
+    ProfilePropertySetting subField = findSetting(propertySettings, propertyName + "." + key);
+    if (subField == null) {
+      subField = findSetting(propertySettings, key);
+    }
+    return subField != null && (!subField.isVisible() || hiddenPropertyIds.contains(subField.getId()));
+  }
+
+  private static ProfilePropertySetting findSetting(List<ProfilePropertySetting> propertySettings, String name) {
+    return propertySettings.stream()
+                           .filter(setting -> StringUtils.equals(setting.getPropertyName(), name))
+                           .findFirst()
+                           .orElse(null);
   }
 
   private String toIndexedValue(ProfilePropertySetting setting, String storedValue, boolean multiValued) {

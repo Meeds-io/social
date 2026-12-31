@@ -47,6 +47,7 @@ public class CacheSelectorTest {
   @Test
   public void testSelectionsAreReceivedAsMade() throws Exception {
     List<CacheSelector<?, ?>> selectors = List.of(new ActivityAttachmentCacheSelector("1"),
+                                                  new ActivityEmbeddedIdentityCacheSelector("1"),
                                                   new ActivityMetadataCacheSelector("type", "1"),
                                                   new ActivityOwnerCacheSelector("1"),
                                                   new ActivityStreamOwnerCacheSelector("1"),
@@ -67,6 +68,7 @@ public class CacheSelectorTest {
     assertNotEquals(new SuggestionCacheSelector("1", "2"), new SuggestionCacheSelector("2", "1"));
     assertNotEquals(new ActivityMetadataCacheSelector("type", "1"), new ActivityMetadataCacheSelector("type", "2"));
     assertNotEquals(new ActivityOwnerCacheSelector("1"), new ActivityStreamOwnerCacheSelector("1"));
+    assertNotEquals(new ActivityEmbeddedIdentityCacheSelector("1"), new ActivityEmbeddedIdentityCacheSelector("2"));
     assertNotEquals(new LastAccessedSpacesCacheSelector("john"), new LastAccessedSpacesCacheSelector("mary"));
   }
 

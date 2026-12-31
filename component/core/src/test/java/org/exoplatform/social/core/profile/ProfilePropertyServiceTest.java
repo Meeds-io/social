@@ -269,6 +269,57 @@ public class ProfilePropertyServiceTest extends AbstractCoreTest {
     assertFalse(Ids.isEmpty());
   }
 
+  /**
+   * A property is shown to a viewer who is neither its owner nor an
+   * administrator while its setting exists, is visible and is not hidden by the
+   * owner, and, for the e-mail property, while it is active as well
+   */
+  public void testIsPropertyShown() throws ObjectAlreadyExistsException {
+    assertFalse(profilePropertyService.isPropertyShown(1L, "notDeclaredProp"));
+
+    ProfilePropertySetting propertySetting = createProfileSettingInstance("shownProp");
+    propertySetting.setHiddenbale(true);
+    propertySetting.setActive(false);
+    propertySetting = profilePropertyService.createPropertySetting(propertySetting);
+    // only the e-mail property follows the active flag
+    assertTrue(profilePropertyService.isPropertyShown(1L, "shownProp"));
+
+    profilePropertyService.hidePropertySetting(1L, propertySetting.getId());
+    assertFalse(profilePropertyService.isPropertyShown(1L, "shownProp"));
+    assertTrue(profilePropertyService.isPropertyShown(2L, "shownProp"));
+    profilePropertyService.showPropertySetting(1L, propertySetting.getId());
+    assertTrue(profilePropertyService.isPropertyShown(1L, "shownProp"));
+
+    propertySetting.setVisible(false);
+    profilePropertyService.updatePropertySetting(propertySetting);
+    assertFalse(profilePropertyService.isPropertyShown(1L, "shownProp"));
+
+    ProfilePropertySetting emailSetting = createProfileSettingInstance(Profile.EMAIL);
+    emailSetting.setActive(false);
+    emailSetting = profilePropertyService.createPropertySetting(emailSetting);
+    assertFalse(profilePropertyService.isPropertyShown(1L, Profile.EMAIL));
+    emailSetting.setActive(true);
+    profilePropertyService.updatePropertySetting(emailSetting);
+    assertTrue(profilePropertyService.isPropertyShown(1L, Profile.EMAIL));
+
+    // a sub-field follows its parent
+    ProfilePropertySetting parentSetting = createProfileSettingInstance("parentProp");
+    parentSetting = profilePropertyService.createPropertySetting(parentSetting);
+    ProfilePropertySetting childSetting = createProfileSettingInstance("parentProp.child");
+    childSetting.setParentId(parentSetting.getId());
+    profilePropertyService.createPropertySetting(childSetting);
+    assertTrue(profilePropertyService.isPropertyShown(1L, "parentProp.child"));
+
+    profilePropertyService.hidePropertySetting(1L, parentSetting.getId());
+    assertFalse(profilePropertyService.isPropertyShown(1L, "parentProp.child"));
+    profilePropertyService.showPropertySetting(1L, parentSetting.getId());
+    assertTrue(profilePropertyService.isPropertyShown(1L, "parentProp.child"));
+
+    parentSetting.setVisible(false);
+    profilePropertyService.updatePropertySetting(parentSetting);
+    assertFalse(profilePropertyService.isPropertyShown(1L, "parentProp.child"));
+  }
+
   public void testGetProfilePropertySettings() throws Exception {
 
     assertEquals(0, profilePropertyService.getPropertySettings().size());

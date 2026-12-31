@@ -22,8 +22,6 @@ import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 import javax.annotation.security.RolesAllowed;
@@ -175,6 +173,7 @@ public class SpaceRest implements ResourceContainer {
     CACHE_REVALIDATE_CONTROL.setNoCache(true);
     NO_STORE_CACHE_CONTROL.setNoStore(true);
     NO_STORE_CACHE_CONTROL.setPrivate(true);
+    CACHE_REVALIDATE_CONTROL.setPrivate(true);
   }
 
   @GET
@@ -353,8 +352,8 @@ public class SpaceRest implements ResourceContainer {
       builder = EntityBuilder.getResponseBuilder(collectionSpace, uriInfo, RestUtils.getJsonMediaType(), Response.Status.OK);
       builder.tag(eTag);
       builder.lastModified(new Date());
-      builder.cacheControl(CACHE_REVALIDATE_CONTROL);
     }
+    builder.cacheControl(CACHE_REVALIDATE_CONTROL);
     return builder.build();
   }
 
@@ -387,7 +386,7 @@ public class SpaceRest implements ResourceContainer {
                                                                            ids.size(),
                                                                            expand,
                                                                            uriInfo);
-    return Response.ok(collectionSpace).build();
+    return Response.ok(collectionSpace).cacheControl(CACHE_REVALIDATE_CONTROL).build();
   }
 
 
@@ -1010,8 +1009,8 @@ public class SpaceRest implements ResourceContainer {
       builder = Response.ok(collectionUser, MediaType.APPLICATION_JSON);
       builder.tag(eTag);
       builder.lastModified(new Date());
-      builder.expires(Date.from(Instant.now().plus(7, ChronoUnit.DAYS)));
     }
+    builder.cacheControl(CACHE_REVALIDATE_CONTROL);
     return builder.build();
   }
 
@@ -1269,8 +1268,8 @@ public class SpaceRest implements ResourceContainer {
       builder = Response.ok(spaceEntity.getDataEntity(), MediaType.APPLICATION_JSON);
       builder.tag(eTag);
       builder.lastModified(new Date());
-      builder.cacheControl(CACHE_REVALIDATE_CONTROL);
     }
+    builder.cacheControl(CACHE_REVALIDATE_CONTROL);
     return builder.build();
   }
 

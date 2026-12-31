@@ -43,6 +43,7 @@ import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvide
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.core.manager.RelationshipManager;
 import org.exoplatform.social.core.service.LinkProvider;
+import org.exoplatform.social.rest.api.EntityBuilder;
 import org.exoplatform.social.service.rest.Util;
 
 @Path("/homepage/intranet/people/")
@@ -130,7 +131,7 @@ public class PeopleRestServices implements ResourceContainer {
         if (avatar == null) {
           avatar = LinkProvider.PROFILE_DEFAULT_AVATAR_URL;
         }
-        String position = socialProfile.getPosition();
+        String position = EntityBuilder.getPositionForCurrentUser(id);
         if (position == null) {
           position = "";
         }

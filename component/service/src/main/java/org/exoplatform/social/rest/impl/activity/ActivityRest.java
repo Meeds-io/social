@@ -19,6 +19,7 @@
 package org.exoplatform.social.rest.impl.activity;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -64,6 +65,7 @@ import org.exoplatform.social.core.activity.model.ActivitySearchResult;
 import org.exoplatform.social.core.activity.model.ActivityStream.Type;
 import org.exoplatform.social.core.activity.model.ExoSocialActivity;
 import org.exoplatform.social.core.activity.model.ExoSocialActivityImpl;
+import org.exoplatform.social.core.activity.model.SubCommentsPreview;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.exoplatform.social.core.identity.provider.OrganizationIdentityProvider;
 import org.exoplatform.social.core.identity.provider.SpaceIdentityProvider;
@@ -76,6 +78,7 @@ import org.exoplatform.social.core.space.spi.SpaceService;
 import org.exoplatform.social.metadata.model.MetadataItem;
 import org.exoplatform.social.metadata.model.MetadataObject;
 import org.exoplatform.social.rest.api.EntityBuilder;
+import org.exoplatform.social.rest.api.RestProperties;
 import org.exoplatform.social.rest.api.RestUtils;
 import org.exoplatform.social.rest.entity.ActivityCommentCollectionEntity;
 import org.exoplatform.social.rest.entity.ActivityEntity;
@@ -372,7 +375,9 @@ public class ActivityRest implements ResourceContainer {
                                                    authenticatedUser,
                                                    expand,
                                                    LocalizationFilter.getCurrentLocale(),
-                                                   EntityBuilder.getAnonymizationEtagValue()));
+                                                   EntityBuilder.getProfileSettingsEtagValue(),
+                                                   EntityBuilder.getAnonymizationEtagValue(),
+                                                   computeEmbeddedCacheTimes(activity, expand)));
     EntityTag eTag = new EntityTag(eTagValue, true);
     Response.ResponseBuilder builder = request.evaluatePreconditions(eTag);
     if (builder == null) {
@@ -385,12 +390,12 @@ public class ActivityRest implements ResourceContainer {
       builder.tag(eTag);
       Date cacheTimeDate = new Date(computeLastUpdated(activity));
       builder.lastModified(cacheTimeDate);
-      // Set cache control header to no-cache
-      CacheControl cacheControl = new CacheControl();
-      cacheControl.setNoCache(true);
-      cacheControl.setPrivate(true);
-      builder.cacheControl(cacheControl);
     }
+    // Set cache control header to no-cache
+    CacheControl cacheControl = new CacheControl();
+    cacheControl.setNoCache(true);
+    cacheControl.setPrivate(true);
+    builder.cacheControl(cacheControl);
     return builder.build();
   }
 
@@ -1230,6 +1235,54 @@ public class ActivityRest implements ResourceContainer {
       cacheTime = posterIdentity.getCacheTime() + cacheTime * 32;
     }
     return cacheTime;
+  }
+
+  /**
+   * The cache times of what the answer embeds besides the activity itself: the
+   * previewed comments, and the original of a shared post with its own. A
+   * change of one of their users renews these entries, and the tag follows.
+   */
+  private List<Long> computeEmbeddedCacheTimes(ExoSocialActivity activity, String expand) {
+    if (expand == null || activity.isComment() || activity.getParentId() != null) {
+      return Collections.emptyList();
+    }
+    List<String> expandFields = Arrays.asList(expand.split(","));
+    List<Long> cacheTimes = new ArrayList<>();
+    if (!expandFields.contains(EntityBuilder.COMMENTS_TYPE) && expandFields.contains(EntityBuilder.COMMENTS_PREVIEW_TYPE)) {
+      getPreviewedComments(activity, expand).forEach(comment -> cacheTimes.add(comment.getCacheTime()));
+    }
+    String originalActivityId = expandFields.contains(RestProperties.SHARED) && activity.getTemplateParams() != null ?
+        activity.getTemplateParams().get(ActivityManager.SHARED_ACTIVITY_ID_PARAM) :
+        null;
+    ExoSocialActivity originalActivity = StringUtils.isBlank(originalActivityId) ? null :
+        activityManager.getActivity(originalActivityId);
+    if (originalActivity != null) {
+      cacheTimes.add(computeCacheTime(originalActivity));
+      cacheTimes.addAll(computeEmbeddedCacheTimes(originalActivity, expand.replace(RestProperties.SHARED, "")));
+    }
+    return cacheTimes;
+  }
+
+  /**
+   * The comments and the replies that the comments preview of an answer holds:
+   * the newest replies of a comment only, whatever their number
+   */
+  private List<ExoSocialActivity> getPreviewedComments(ExoSocialActivity activity, String expand) {
+    List<ExoSocialActivity> comments = activityManager.getCommentsWithListAccess(activity, false, true)
+                                                      .loadAsList(0, EntityBuilder.COMMENTS_PREVIEW_LIMIT);
+    if (!EntityBuilder.expandSubComments(expand)) {
+      return comments;
+    }
+    List<String> commentIds = comments.stream().map(ExoSocialActivity::getId).toList();
+    Map<String, SubCommentsPreview> previews =
+                                             activityManager.getSubCommentsPreviews(commentIds,
+                                                                                    EntityBuilder.COMMENTS_PREVIEW_REPLIES_LIMIT);
+    List<ExoSocialActivity> previewedComments = new ArrayList<>(comments);
+    commentIds.stream()
+              .map(previews::get)
+              .filter(Objects::nonNull)
+              .forEach(preview -> previewedComments.addAll(preview.lastSubComments()));
+    return previewedComments;
   }
 
   private long computeLastUpdated(ExoSocialActivity activity) {

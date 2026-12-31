@@ -18,7 +18,9 @@
  */
 package io.meeds.social.upgrade;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.exoplatform.commons.search.index.IndexingService;
 import org.exoplatform.commons.upgrade.UpgradePluginExecutionContext;
@@ -36,9 +38,8 @@ import org.exoplatform.social.core.profileproperty.ProfilePropertyService;
 import org.exoplatform.social.core.profileproperty.model.ProfilePropertySetting;
 
 /**
- * Reindexes the profile of every enabled user who hid their position, so that
- * the profile index no longer holds the position the indexer wrote before it
- * applied the user's choice to that field.
+ * Reindexes the profile of every enabled user who hid one of the named
+ * properties, so that the index follows their choice.
  */
 public class HiddenPositionReindexUpgradePlugin extends UpgradeProductPlugin {
 
@@ -76,19 +77,25 @@ public class HiddenPositionReindexUpgradePlugin extends UpgradeProductPlugin {
 
   @Override
   public void processUpgrade(String oldVersion, String newVersion) {
-    ProfilePropertySetting positionSetting = profilePropertyService.getProfileSettingByName(Profile.POSITION);
-    if (positionSetting == null) {
-      LOG.info("No '{}' profile property, no profile to reindex", Profile.POSITION);
+    Set<Long> settingIds = getReindexedSettingIds();
+    Set<String> propertyNames = getReindexedPropertyNames();
+    if (settingIds.isEmpty() && propertyNames.isEmpty()) {
+      LOG.info("{}: no such profile property, no profile to reindex", getName());
       return;
     }
     long startTime = System.currentTimeMillis();
-    LOG.info("Start Upgrade:: Reindex the profiles of the users who hid their position");
+    LOG.info("Start Upgrade:: {}, reindex the profiles of the users who hid one of the properties {} or hold one of {}",
+             getName(),
+             settingIds,
+             propertyNames);
     int reindexedCount = 0;
     try {
+      Set<Long> holderIds = readHolderIds(propertyNames);
       List<Long> identityIds = identityDAO.getIdsByProviderAfterId(OrganizationIdentityProvider.NAME, 0, IDENTITY_BATCH_SIZE);
       while (!identityIds.isEmpty()) {
         for (Long identityId : identityIds) {
-          if (profilePropertyService.getHiddenProfilePropertyIds(identityId).contains(positionSetting.getId())
+          if ((holderIds.contains(identityId)
+              || profilePropertyService.getHiddenProfilePropertyIds(identityId).stream().anyMatch(settingIds::contains))
               && isIndexed(identityId)) {
             indexingService.reindex(ProfileIndexingServiceConnector.TYPE, String.valueOf(identityId));
             reindexedCount++;
@@ -99,12 +106,48 @@ public class HiddenPositionReindexUpgradePlugin extends UpgradeProductPlugin {
                                                           IDENTITY_BATCH_SIZE);
       }
     } catch (Exception e) {
-      throw new IllegalStateException("Error reindexing the profiles of the users who hid their position, the upgrade will be re-attempted on next startup",
+      throw new IllegalStateException("Error reindexing the profiles of the users who hid a property, the upgrade will be re-attempted on next startup",
                                       e);
     }
-    LOG.info("End Upgrade:: {} profiles of users who hid their position queued for reindexing. It took {} ms",
+    LOG.info("End Upgrade:: {}, {} profiles queued for reindexing. It took {} ms",
+             getName(),
              reindexedCount,
              System.currentTimeMillis() - startTime);
+  }
+
+  /**
+   * @return the ids of the property settings whose hiding by a user makes that
+   *         user's profile one to reindex, empty when there is none
+   */
+  protected Set<Long> getReindexedSettingIds() {
+    ProfilePropertySetting positionSetting = profilePropertyService.getProfileSettingByName(Profile.POSITION);
+    return positionSetting == null ? Set.of() : Set.of(positionSetting.getId());
+  }
+
+  /**
+   * @return the names of the profile properties whose holders' profiles are to
+   *         reindex, whatever they hid, empty when there is none
+   */
+  protected Set<String> getReindexedPropertyNames() {
+    return Set.of();
+  }
+
+  private Set<Long> readHolderIds(Set<String> propertyNames) {
+    Set<Long> holderIds = new HashSet<>();
+    for (String propertyName : propertyNames) {
+      List<Long> identityIds = identityDAO.getIdsHoldingPropertyAfterId(OrganizationIdentityProvider.NAME,
+                                                                        propertyName,
+                                                                        0,
+                                                                        IDENTITY_BATCH_SIZE);
+      while (!identityIds.isEmpty()) {
+        holderIds.addAll(identityIds);
+        identityIds = identityDAO.getIdsHoldingPropertyAfterId(OrganizationIdentityProvider.NAME,
+                                                               propertyName,
+                                                               identityIds.getLast(),
+                                                               IDENTITY_BATCH_SIZE);
+      }
+    }
+    return holderIds;
   }
 
   /**

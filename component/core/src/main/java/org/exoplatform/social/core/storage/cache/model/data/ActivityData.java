@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.exoplatform.social.core.activity.model.ActivityFile;
 import org.exoplatform.social.core.activity.model.ActivityShareAction;
@@ -261,6 +262,25 @@ public class ActivityData implements CacheData<ExoSocialActivity> {
 
   public Long getPinAuthorId() {
     return pinAuthorId;
+  }
+
+  public String[] getMentioners() {
+    return mentioners;
+  }
+
+  public String[] getCommenters() {
+    return commenters;
+  }
+
+  public String[] getLikes() {
+    return likes;
+  }
+
+  /**
+   * @return the title, the body and the template parameters, as they are cached
+   */
+  public Stream<String> texts() {
+    return Stream.concat(Stream.of(title, body), templateParams.values().stream());
   }
 
   public String getMetadataObjectType() {
