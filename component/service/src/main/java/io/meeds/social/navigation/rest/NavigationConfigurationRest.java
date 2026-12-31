@@ -20,7 +20,10 @@ package io.meeds.social.navigation.rest;
 
 import java.util.Map;
 
+import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
@@ -42,10 +45,13 @@ import io.meeds.social.navigation.service.UserHomePageService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 @RequestMapping("/navigation/settings")
@@ -59,6 +65,9 @@ public class NavigationConfigurationRest {
 
   @Autowired
   private UserHomePageService            userHomePageService;
+
+  @Autowired
+  private JsonMapper                     jsonMapper;
 
   @GetMapping
   @Secured("users")
@@ -83,10 +92,30 @@ public class NavigationConfigurationRest {
   @GetMapping("/sidebar")
   @Operation(summary = "Retrieve Sidebar settings", method = "GET", description = "This retrieves the configuration of Sidebar switch user roles")
   @ApiResponses(value = {
-    @ApiResponse(responseCode = "200", description = "Request fulfilled"),
+    @ApiResponse(responseCode = "200", description = "Request fulfilled",
+                 content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = SidebarConfiguration.class))),
+    @ApiResponse(responseCode = "304", description = "The answer the client holds is still the current one"),
   })
-  public SidebarConfiguration getSidebarConfiguration(HttpServletRequest request) {
-    return navigationConfigurationService.getSidebarConfiguration(request.getRemoteUser(), request.getLocale());
+  public ResponseEntity<byte[]> getSidebarConfiguration(HttpServletRequest request) {
+    byte[] body = jsonMapper.writeValueAsBytes(navigationConfigurationService.getSidebarConfiguration(request.getRemoteUser(),
+                                                                                                      request.getLocale()));
+    // The reader's rights and language change the body, hence its tag: the
+    // client revalidates at each request. Weak: a proxy compresses the answer
+    String hash = DigestUtils.sha256Hex(body);
+    String eTag = "W/\"" + hash + "\"";
+    CacheControl cacheControl = CacheControl.noCache().cachePrivate();
+    // Found in a list, and also with the suffix a proxy's compression appends
+    // to it ("<hash>-gzip", "<hash>-br"), which Spring's own check refuses
+    String ifNoneMatch = request.getHeader(HttpHeaders.IF_NONE_MATCH);
+    if (ifNoneMatch != null && ifNoneMatch.contains("\"" + hash)) {
+      return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(eTag).cacheControl(cacheControl).build();
+    }
+    return ResponseEntity.ok()
+                         .eTag(eTag)
+                         .cacheControl(cacheControl)
+                         .contentType(MediaType.APPLICATION_JSON)
+                         .body(body);
   }
 
   @PutMapping(path = "/sidebar/mode", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
