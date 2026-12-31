@@ -554,12 +554,14 @@ public class SpaceStorage {
   /**
    * Reads the stored extended properties of a space about to be saved, never
    * those of its entity, which the persistence context may hold since before a
-   * settings change. The entity isn't refreshed: its members would be reloaded,
+   * settings change. The space's row stays locked until the save is committed:
+   * a settings change waits for it, rather than being overwritten by it. The
+   * entity isn't refreshed: its members would be reloaded,
    * and those added or removed meanwhile undone by the save, and its group
    * bindings loaded, which would make the deletion of one of them fail.
    */
   private Map<String, String> getStoredProperties(SpaceEntity entity) {
-    return spaceDAO.findExtendedProperties(entity.getId()).orElse(null);
+    return spaceDAO.findExtendedPropertiesForUpdate(entity.getId()).orElse(null);
   }
 
   /**

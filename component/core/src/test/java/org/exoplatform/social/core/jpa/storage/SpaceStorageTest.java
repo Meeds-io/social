@@ -21,22 +21,35 @@ package org.exoplatform.social.core.jpa.storage;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
 import java.time.Instant;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.UnaryOperator;
 
 import io.meeds.social.space.constant.SpaceMembershipStatus;
 import org.apache.commons.lang3.ArrayUtils;
 import org.springframework.data.domain.Pageable;
 
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+import org.mockito.InOrder;
+
+import org.exoplatform.commons.persistence.impl.EntityManagerService;
+import org.exoplatform.commons.persistence.impl.GenericDAOJPAImpl;
 import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.container.PortalContainer;
@@ -76,6 +89,8 @@ import io.meeds.social.space.template.entity.SpaceTemplateEntity;
 import io.meeds.social.space.template.model.SpaceTemplate;
 import io.meeds.social.space.template.storage.SpaceTemplateStorage;
 import io.meeds.social.space.template.utils.EntityMapper;
+
+import jakarta.persistence.EntityManagerFactory;
 
 public class SpaceStorageTest extends AbstractCoreTest {
 
@@ -2244,6 +2259,74 @@ public class SpaceStorageTest extends AbstractCoreTest {
     spaceStorage.renameSpace(heldSpace);
     restartTransaction();
     assertFalse(spaceSecurityService.getSettings(spaceId).isLimitAccessManagementOn());
+  }
+
+  /**
+   * A save and a renaming read the settings they keep under the lock of the
+   * space's row, before they write the space, so that no settings change slips
+   * in between. The container's HSQLDB makes no transaction wait for a row's
+   * lock: this pins the read, and the next test its statement. Mutation: read
+   * them without the lock, in either, and this test fails.
+   */
+  public void testSaveAndRenameReadTheSettingsUnderTheLockOfTheSpace() {
+    long spaceId = createStoredSpace();
+    Space heldSpace = spaceStorage.getSpaceById(spaceId);
+    SpaceDAO spaceDAO = spy(new SpaceDAO());
+    SpaceStorage storage = new SpaceStorage(spaceDAO,
+                                            getService(SpaceMemberDAO.class),
+                                            getService(IdentityStorage.class),
+                                            null,
+                                            null,
+                                            null,
+                                            null,
+                                            null);
+
+    storage.saveSpace(heldSpace, false);
+    assertReadUnderLockBeforeTheWrite(spaceDAO, spaceId);
+
+    clearInvocations(spaceDAO);
+    storage.renameSpace(heldSpace);
+    assertReadUnderLockBeforeTheWrite(spaceDAO, spaceId);
+  }
+
+  private void assertReadUnderLockBeforeTheWrite(SpaceDAO spaceDAO, long spaceId) {
+    InOrder inOrder = inOrder(spaceDAO);
+    inOrder.verify(spaceDAO).findExtendedPropertiesForUpdate(spaceId);
+    inOrder.verify(spaceDAO).update(any(SpaceEntity.class));
+    verify(spaceDAO, never()).findExtendedProperties(anyLong());
+  }
+
+  /**
+   * The locking read of a space's extended properties locks the space's row, in
+   * one statement, and the other read locks nothing.
+   * Mutation: leave the query's lock mode out and this test fails.
+   */
+  public void testFindExtendedPropertiesForUpdateLocksTheRow() throws Exception {
+    long spaceId = createStoredSpace();
+
+    List<String> statements = new ArrayList<>();
+    EntityManagerFactory factory = getService(EntityManagerService.class).getEntityManager().getEntityManagerFactory();
+    try (Session session = factory.unwrap(SessionFactory.class).withOptions().statementInspector((UnaryOperator<String>) sql -> {
+      statements.add(sql.toLowerCase());
+      return sql;
+    }).openSession()) {
+      session.beginTransaction();
+      SpaceDAO inspectedDAO = spy(new SpaceDAO());
+      Method getEntityManager = GenericDAOJPAImpl.class.getDeclaredMethod("getEntityManager");
+      getEntityManager.setAccessible(true); // NOSONAR
+      getEntityManager.invoke(doReturn(session).when(inspectedDAO));
+      assertTrue(inspectedDAO.findExtendedPropertiesForUpdate(spaceId).isPresent());
+      assertEquals(1, statements.size());
+      assertTrue(statements.get(0), statements.get(0).contains("for update"));
+      assertTrue(statements.get(0), statements.get(0).contains("space_id=?"));
+
+      statements.clear();
+      assertTrue(inspectedDAO.findExtendedProperties(spaceId).isPresent());
+      assertFalse(statements.get(0), statements.get(0).contains("for update"));
+
+      assertTrue(inspectedDAO.findExtendedPropertiesForUpdate(-1L).isEmpty());
+      session.getTransaction().rollback();
+    }
   }
 
   private long createStoredSpace() {
