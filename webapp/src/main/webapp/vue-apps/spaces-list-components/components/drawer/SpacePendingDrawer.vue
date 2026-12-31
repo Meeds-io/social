@@ -108,7 +108,7 @@ export default {
       this.$refs.drawer.open();
     },
     reset() {
-      this.pageSize = parseInt((window.innerHeight - 180) / 56);
+      this.pageSize = Math.max(1, parseInt((window.innerHeight - 180) / 56));
       this.requestsRead = 0;
       this.size = 0;
       this.memberships = [];
@@ -170,6 +170,10 @@ export default {
         this.memberships.splice(this.memberships.indexOf(membership), 1);
         // the next ones move up by one
         this.requestsRead--;
+        if (!this.memberships.length && this.hasMore) {
+          // an empty panel would say that nobody asks
+          this.getSpaceMemberships();
+        }
       } else {
         // opened again meanwhile: that list may hold the person answered
         this.getSpaceMemberships(true);
