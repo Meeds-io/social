@@ -41,16 +41,20 @@
           <image-frame-view
             :format="format"
             :orientation="orientation"
-            :frame="frame"
+            :frame="previewFrame"
             class="image-frame-drawer-preview">
             <img
               v-if="src"
               :src="src"
               alt=""
               class="d-block full-width">
+            <v-responsive
+              v-else
+              :aspect-ratio="16 / 9"
+              class="grey lighten-2" />
           </image-frame-view>
         </v-card>
-        <template v-if="isDevice">
+        <template v-if="isDevice || useFrameColor">
           <div class="mt-4">{{ $t('imageFrameDrawer.deviceFrameColor') }}</div>
           <v-radio-group
             v-model="frame.frameColor"
@@ -72,7 +76,10 @@
             :label="$t('imageFrameDrawer.backgroundColor')"
             resettable />
         </div>
-        <div id="imageFrameAccentColor" class="mt-4">
+        <div
+          v-if="!accentColor"
+          id="imageFrameAccentColor"
+          class="mt-4">
           <color-picker
             v-model="frame.accentColor"
             :label="$t('imageFrameDrawer.accentColor')"
@@ -153,6 +160,19 @@
 const FRAME_KEYS = ['frameColor', 'backgroundColor', 'accentColor', 'accentPosition', 'radius', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft'];
 
 export default {
+  props: {
+    // The accent color, for a host that sets it itself, such as the Tabs with the color of each tab: it is previewed,
+    // and neither asked nor returned
+    accentColor: {
+      type: String,
+      default: null,
+    },
+    // Asks the device frame color whatever the format, for a host whose frame applies to several images
+    useFrameColor: {
+      type: Boolean,
+      default: false,
+    },
+  },
   data: () => ({
     drawer: false,
     valid: true,
@@ -172,6 +192,9 @@ export default {
   computed: {
     isDevice() {
       return this.$imageFormatUtils.isDeviceFormat(this.format);
+    },
+    previewFrame() {
+      return this.accentColor ? {...this.frame, accentColor: this.accentColor} : this.frame;
     },
     maxSize() {
       return this.$imageFormatUtils.MAX_FRAME_SIZE;
@@ -210,7 +233,7 @@ export default {
       this.$refs.drawer.close();
     },
     apply() {
-      this.$emit('apply', this.$imageFormatUtils.normalizeFrame(this.frame));
+      this.$emit('apply', this.$imageFormatUtils.normalizeFrame(this.accentColor ? {...this.frame, accentColor: null} : this.frame));
       this.close();
     },
     // A v-radio keeps the native checked state it was rendered with: a screen reader then announces a stale choice
