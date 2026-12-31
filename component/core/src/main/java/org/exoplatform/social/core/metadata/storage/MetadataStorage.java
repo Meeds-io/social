@@ -29,7 +29,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections.CollectionUtils;
-import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.cache.future.FutureCache;
@@ -60,9 +59,6 @@ public class MetadataStorage {
   private static final Long                      NO_METADATA_ID = 0L;
 
   private static final Log                       LOG           = ExoLogger.getLogger(MetadataStorage.class);
-
-  /** The most ids one delete statement takes */
-  private static final int                       DELETE_BATCH_SIZE = 1000;
 
   private MetadataDAO                            metadataDAO;
 
@@ -190,7 +186,7 @@ public class MetadataStorage {
   }
 
   /**
-   * Deletes the items in one statement, inside the caller's transaction
+   * Deletes the items inside the caller's transaction
    *
    * @return the number of deleted items
    */
@@ -481,7 +477,7 @@ public class MetadataStorage {
                                                       .map(row -> fromRow(row, metadata, creatorId))
                                                       .toList();
     List<Long> ids = metadataItems.stream().map(MetadataItem::getId).toList();
-    ListUtils.partition(ids, DELETE_BATCH_SIZE).forEach(metadataItemDAO::deleteMetadataItemsByIds);
+    metadataItemDAO.deleteMetadataItemsByIds(ids);
     return metadataItems;
   }
 

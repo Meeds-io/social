@@ -31,6 +31,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.collections.MapUtils;
+import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.commons.api.persistence.ExoTransactional;
@@ -188,14 +189,19 @@ public class MetadataItemDAO extends GenericDAOJPAImpl<MetadataItemEntity, Long>
   }
 
   /**
-   * Deletes the items, inside the caller's transaction
+   * Deletes the items, inside the caller's transaction, by one statement per
+   * {@value #MAX_ITEMS_PER_IN_CLAUSE} ids
    *
    * @return the number of deleted items
    */
   public int deleteMetadataItemsByIds(List<Long> ids) {
-    Query query = getEntityManager().createNamedQuery("SocMetadataItemEntity.deleteMetadataItemsByIds");
-    query.setParameter("ids", ids);
-    return query.executeUpdate();
+    int deletedCount = 0;
+    for (List<Long> slice : ListUtils.partition(ids, MAX_ITEMS_PER_IN_CLAUSE)) {
+      Query query = getEntityManager().createNamedQuery("SocMetadataItemEntity.deleteMetadataItemsByIds");
+      query.setParameter("ids", slice);
+      deletedCount += query.executeUpdate();
+    }
+    return deletedCount;
   }
 
   /**

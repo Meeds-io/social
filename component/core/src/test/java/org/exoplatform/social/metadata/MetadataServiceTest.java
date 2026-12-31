@@ -20,14 +20,16 @@ package org.exoplatform.social.metadata;
 
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.withSettings;
 
 import java.lang.reflect.Field;
 import java.sql.Connection;
@@ -43,6 +45,8 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
+
+import jakarta.persistence.EntityManager;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -2424,12 +2428,20 @@ public class MetadataServiceTest extends AbstractCoreTest {
     Field daoField = MetadataStorage.class.getDeclaredField("metadataItemDAO");
     daoField.setAccessible(true);
     MetadataItemDAO itemDAO = (MetadataItemDAO) daoField.get(storage);
-    MetadataItemDAO failingOnSecondSlice = spy(itemDAO);
-    doCallRealMethod().doThrow(new IllegalStateException("The second statement fails"))
-                      .when(failingOnSecondSlice)
-                      .deleteMetadataItemsByIds(anyList());
+    String deletion = "SocMetadataItemEntity.deleteMetadataItemsByIds";
+    EntityManager failingOnSecondStatement = mock(EntityManager.class, delegatesTo(EntityManagerHolder.get()));
+    doAnswer(invocation -> EntityManagerHolder.get().createNamedQuery(deletion))
+        .doThrow(new IllegalStateException("The second statement fails"))
+        .when(failingOnSecondStatement)
+        .createNamedQuery(deletion);
+    MetadataItemDAO failingDAO = mock(MetadataItemDAO.class,
+                                      withSettings().spiedInstance(itemDAO)
+                                                    .defaultAnswer(invocation -> "getEntityManager".equals(invocation.getMethod()
+                                                                                                                     .getName()) ?
+                                                                                                                                 failingOnSecondStatement :
+                                                                                                                                 invocation.callRealMethod()));
 
-    daoField.set(storage, failingOnSecondSlice);
+    daoField.set(storage, failingDAO);
     try {
       assertThrows(IllegalStateException.class, () -> metadataService.deleteByMetadataKeyAndCreatorId(key, userId));
     } finally {
@@ -2437,7 +2449,7 @@ public class MetadataServiceTest extends AbstractCoreTest {
     }
     restartTransaction();
 
-    verify(failingOnSecondSlice, times(2)).deleteMetadataItemsByIds(anyList());
+    verify(failingOnSecondStatement, times(2)).createNamedQuery(deletion);
     assertEquals(count, countItems(userMetadataType, userId, 1));
     assertTrue(announcements.isEmpty());
 
