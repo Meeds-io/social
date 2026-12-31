@@ -23,8 +23,11 @@ import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.lang.reflect.Field;
 import java.sql.Connection;
@@ -2408,6 +2411,58 @@ public class MetadataServiceTest extends AbstractCoreTest {
 
     assertEquals(1, countItems(userMetadataType, userId, 1));
     assertEquals(1, metadataService.getMetadataItemsByMetadataAndObject(key, meanwhileObject).size());
+  }
+
+  public void testDeleteByMetadataKeyDeletesSeveralSlicesAllOrNone() throws Exception {
+    long userId = userIds(johnIdentity).get(0);
+    MetadataKey key = userKey(userId);
+    // One item more than the ids of one statement
+    int count = 1001;
+    createItemsInOneTransaction(key, userId, count);
+    List<String> announcements = listenToDeletedItems();
+    MetadataStorage storage = getService(MetadataStorage.class);
+    Field daoField = MetadataStorage.class.getDeclaredField("metadataItemDAO");
+    daoField.setAccessible(true);
+    MetadataItemDAO itemDAO = (MetadataItemDAO) daoField.get(storage);
+    MetadataItemDAO failingOnSecondSlice = spy(itemDAO);
+    doCallRealMethod().doThrow(new IllegalStateException("The second statement fails"))
+                      .when(failingOnSecondSlice)
+                      .deleteMetadataItemsByIds(anyList());
+
+    daoField.set(storage, failingOnSecondSlice);
+    try {
+      assertThrows(IllegalStateException.class, () -> metadataService.deleteByMetadataKeyAndCreatorId(key, userId));
+    } finally {
+      daoField.set(storage, itemDAO);
+    }
+    restartTransaction();
+
+    verify(failingOnSecondSlice, times(2)).deleteMetadataItemsByIds(anyList());
+    assertEquals(count, countItems(userMetadataType, userId, 1));
+    assertTrue(announcements.isEmpty());
+
+    metadataService.deleteByMetadataKeyAndCreatorId(key, userId);
+    restartTransaction();
+
+    assertEquals(0, countItems(userMetadataType, userId, 1));
+    assertEquals(count, announcements.size());
+  }
+
+  /** Items of a key in one space, all but the first written in one transaction */
+  private void createItemsInOneTransaction(MetadataKey key, long userId, int count) throws Exception {
+    Metadata metadata = createItems(key, userId, 1, 1).get(0).getMetadata();
+    MetadataStorage storage = getService(MetadataStorage.class);
+    EntityManagerHolder.get().getTransaction().begin();
+    for (int i = 1; i < count; i++) {
+      storage.createMetadataItem(new MetadataItem(0,
+                                                  metadata,
+                                                  new MetadataObject("markedType", "sliced_" + i, null, 1),
+                                                  userId,
+                                                  System.currentTimeMillis(),
+                                                  null));
+    }
+    EntityManagerHolder.get().getTransaction().commit();
+    restartTransaction();
   }
 
   /** Items on objects of one space, out of the stream of activities */
