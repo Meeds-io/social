@@ -38,17 +38,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.security.SecureRandom;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -64,11 +59,17 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
+import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import org.exoplatform.commons.api.settings.SettingService;
+import org.exoplatform.commons.api.settings.SettingValue;
+import org.exoplatform.commons.api.settings.data.Context;
+import org.exoplatform.commons.api.settings.data.Scope;
 import org.exoplatform.portal.Constants;
 import org.exoplatform.portal.branding.BrandingService;
 import org.exoplatform.services.cache.CacheService;
@@ -83,6 +84,7 @@ import org.exoplatform.services.resources.ResourceBundleService;
 import org.exoplatform.web.security.security.SecureRandomService;
 
 import io.meeds.social.core.mail.BrandedEmailSender;
+import io.meeds.web.security.service.AttemptCountService;
 
 @RunWith(MockitoJUnitRunner.Silent.class)
 public class EmailChangeEmailOtpPluginTest {
@@ -92,6 +94,9 @@ public class EmailChangeEmailOtpPluginTest {
   private static final String       NEW_EMAIL = "john.new@example.org";
 
   private static final String       CACHE_KEY = "emailChange:john";
+
+  /** The count of john's attempts: its scope id and his login */
+  private static final String       ATTEMPTS_KEY = "attemptCount.otp.emailChange/john";
 
   private static final EmailChangeOtpPlugin.AddressCheck<String> ACCEPT = email -> null;
 
@@ -123,7 +128,11 @@ public class EmailChangeEmailOtpPluginTest {
   private ExoCache<String, String>  otpSendLockCache;
 
   @Mock
-  private ExoCache<String, String>  tentativesCache;
+  private SettingService            settingService;
+
+  private final Map<String, String> attempts = new ConcurrentHashMap<>();
+
+  private AttemptCountService       attemptCountService;
 
   @Mock
   private UserHandler               userHandler;
@@ -150,14 +159,14 @@ public class EmailChangeEmailOtpPluginTest {
     plugin.setOtpTtl(5);
     plugin.setOtpLength(6);
     plugin.setSendInterval(60);
-    plugin.setMaxAttempts(5);
-    plugin.setAttemptsTtl(5);
+    stubSettingService();
+    attemptCountService = attemptCountServiceOn(settingService);
+    ReflectionTestUtils.setField(plugin, "attemptCountService", attemptCountService);
     plugin.setEmailChangeEmailBodyPath("assets/email-change-otp-email-content.html");
     plugin.setEmailChangeNoticeBodyPath("assets/email-change-notice-email-content.html");
     plugin.setBrandedEmailSender(brandedEmailSender);
     when(cacheService.getCacheInstance("otp.email")).thenReturn((ExoCache) otpCache); // NOSONAR
     when(cacheService.getCacheInstance("otp.email.sendLock")).thenReturn((ExoCache) otpSendLockCache); // NOSONAR
-    when(cacheService.getCacheInstance("otp.emailChange.tentatives")).thenReturn((ExoCache) tentativesCache); // NOSONAR
     when(secureRandomService.getSecureRandom()).thenReturn(secureRandom);
     when(secureRandom.nextLong(anyLong(), anyLong())).thenReturn(123456L);
 
@@ -364,15 +373,14 @@ public class EmailChangeEmailOtpPluginTest {
   }
 
   /**
-   * The wrong guesses are bounded as the OTP service bounds the other methods:
-   * a valid code clears the count, the code is dropped at the limit, and every
-   * code is refused, a new one included, until the count expires
+   * The attempts at the code are bounded per user: a valid code clears the
+   * count, the code is dropped at the limit, and every code is refused, a new
+   * one included, until the count expires
    */
   @Test
-  public void testWrongGuessesDropTheCodeAtTheLimit() throws Exception {
+  public void testTheCodeIsDroppedAtTheLimit() throws Exception {
     Map<String, String> codes = stubOtpCache(new HashMap<>());
-    Map<String, String> counts = stubTentativesCache(new HashMap<>());
-    plugin.setMaxAttempts(3);
+    attemptCountService.setMaxAttempts(3);
     String sentCode = EmailChangeOtpPlugin.bindCode(OTP_CODE, NEW_EMAIL);
     String wrongCode = EmailChangeOtpPlugin.bindCode("654321", NEW_EMAIL);
 
@@ -380,126 +388,83 @@ public class EmailChangeEmailOtpPluginTest {
     assertFalse(plugin.validateOtp("john", wrongCode));
     assertFalse(plugin.validateOtp("john", wrongCode));
     assertTrue("Below the limit, the code still validates", plugin.validateOtp("john", sentCode));
-    assertFalse("A valid code clears the count", counts.containsKey("john"));
+    assertFalse("A valid code clears the count", attempts.containsKey(ATTEMPTS_KEY));
 
     assertFalse(plugin.validateOtp("john", wrongCode));
     assertFalse(plugin.validateOtp("john", wrongCode));
     assertTrue(codes.containsKey(CACHE_KEY));
     assertFalse(plugin.validateOtp("john", wrongCode));
     assertFalse("At the limit, the code is dropped", codes.containsKey(CACHE_KEY));
-    assertEquals(3, countOf(counts.get("john")));
+    assertEquals(3, countOf(attempts.get(ATTEMPTS_KEY)));
 
     assertNull(plugin.generateOtpCode("john", NEW_EMAIL, ACCEPT));
     assertTrue(codes.containsKey(CACHE_KEY));
     assertFalse("A new code does not start the count again", plugin.validateOtp("john", sentCode));
-    assertEquals("A refused guess is not counted", 3, countOf(counts.get("john")));
+    assertEquals("A refused attempt is not counted", 3, countOf(attempts.get(ATTEMPTS_KEY)));
 
-    counts.put("john", (System.currentTimeMillis() - 1) + ":3"); // the count expired
+    attempts.put(ATTEMPTS_KEY, (System.currentTimeMillis() - 1) + ":3"); // the count expired
     assertTrue("Once the count expires, the code validates", plugin.validateOtp("john", sentCode));
   }
 
   /**
-   * A new send keeps the count of the wrong guesses made at the code it
-   * replaces
+   * A new send keeps the count of the attempts made at the code it replaces
    */
   @Test
   public void testANewSendKeepsTheCount() throws Exception {
     Map<String, String> codes = stubOtpCache(new HashMap<>());
-    Map<String, String> counts = stubTentativesCache(new HashMap<>());
-    plugin.setMaxAttempts(3);
+    attemptCountService.setMaxAttempts(3);
     String wrongCode = EmailChangeOtpPlugin.bindCode("654321", NEW_EMAIL);
 
     assertNull(plugin.generateOtpCode("john", NEW_EMAIL, ACCEPT));
     assertFalse(plugin.validateOtp("john", wrongCode));
     assertFalse(plugin.validateOtp("john", wrongCode));
     assertNull(plugin.generateOtpCode("john", NEW_EMAIL, ACCEPT));
-    assertEquals(2, countOf(counts.get("john")));
+    assertEquals(2, countOf(attempts.get(ATTEMPTS_KEY)));
     assertFalse(plugin.validateOtp("john", wrongCode));
-    assertFalse("The third wrong guess, on the new code, reaches the limit", codes.containsKey(CACHE_KEY));
+    assertFalse("The third attempt, on the new code, reaches the limit", codes.containsKey(CACHE_KEY));
   }
 
   /**
-   * The count lives {@code meeds.apiKey.otp.maxTentatives.ttl} minutes after
-   * the last wrong guess, in a cache of this method's own: the expiry is stored
-   * with the count, so the cache's own lifetime is left as declared
+   * The count is in the settings store: two services over one store count the
+   * same attempts
    */
   @Test
-  public void testTheCountLivesTheTentativesTtl() {
-    EmailChangeEmailOtpPlugin configured = loadPlugin(Map.of("meeds.apiKey.otp.maxTentatives.ttl", "7"));
-    long before = System.currentTimeMillis();
-    assertFalse(configured.validateOtp("john", EmailChangeOtpPlugin.bindCode("654321", NEW_EMAIL)));
-    ArgumentCaptor<String> storedCount = ArgumentCaptor.forClass(String.class);
-    verify(tentativesCache).put(eq("john"), storedCount.capture());
-    assertEquals(1, countOf(storedCount.getValue()));
-    assertLivesUntil(storedCount.getValue(), before, 420);
-    verify(tentativesCache, never()).setLiveTime(anyLong());
-  }
-
-  /**
-   * A count past its expiry counts no attempt, whether the cache still holds
-   * it or not
-   */
-  @Test
-  public void testAnExpiredCountCountsNothing() throws Exception {
-    stubOtpCache(new HashMap<>());
-    Map<String, String> counts = stubTentativesCache(new HashMap<>());
-    plugin.setMaxAttempts(3);
-    assertNull(plugin.generateOtpCode("john", NEW_EMAIL, ACCEPT));
-    counts.put("john", (System.currentTimeMillis() - 1) + ":3");
-    assertTrue(plugin.validateOtp("john", EmailChangeOtpPlugin.bindCode(OTP_CODE, NEW_EMAIL)));
-  }
-
-  /**
-   * A count stored without its expiry, which nothing writes, counts no attempt:
-   * it would otherwise outlive the attempts window
-   */
-  @Test
-  public void testACountWithoutItsExpiryCountsNothing() throws Exception {
-    stubOtpCache(new HashMap<>());
-    Map<String, String> counts = stubTentativesCache(new HashMap<>());
-    plugin.setMaxAttempts(3);
-    assertNull(plugin.generateOtpCode("john", NEW_EMAIL, ACCEPT));
-    counts.put("john", "3");
-    assertTrue(plugin.validateOtp("john", EmailChangeOtpPlugin.bindCode(OTP_CODE, NEW_EMAIL)));
-  }
-
-  /**
-   * Concurrent wrong guesses are counted one by one: sent together, they still
-   * drop the code at the limit
-   */
-  @Test
-  public void testConcurrentWrongGuessesDropTheCode() throws Exception {
-    Map<String, String> codes = stubOtpCache(new ConcurrentHashMap<>());
-    Map<String, String> counts = new ConcurrentHashMap<>();
-    when(tentativesCache.get(anyString())).thenAnswer(invocation -> {
-      String value = counts.get(invocation.getArgument(0));
-      Thread.sleep(20); // widens the window between the read and the write
-      return value;
-    });
-    doAnswer(invocation -> counts.put(invocation.getArgument(0), invocation.getArgument(1))).when(tentativesCache)
-                                                                                           .put(anyString(), anyString());
-    plugin.setMaxAttempts(3);
-    assertNull(plugin.generateOtpCode("john", NEW_EMAIL, ACCEPT));
-
+  public void testTwoServicesOnOneStoreCountTheSameAttempts() throws Exception {
+    Map<String, String> codes = stubOtpCache(new HashMap<>());
+    attemptCountService.setMaxAttempts(3);
+    AttemptCountService otherService = attemptCountServiceOn(settingService);
+    otherService.setMaxAttempts(3);
+    String sentCode = EmailChangeOtpPlugin.bindCode(OTP_CODE, NEW_EMAIL);
     String wrongCode = EmailChangeOtpPlugin.bindCode("654321", NEW_EMAIL);
-    ExecutorService executor = Executors.newFixedThreadPool(3);
-    try {
-      CountDownLatch start = new CountDownLatch(1);
-      List<Future<Boolean>> guesses = new ArrayList<>();
-      for (int i = 0; i < 3; i++) {
-        guesses.add(executor.submit(() -> {
-          start.await();
-          return plugin.validateOtp("john", wrongCode);
-        }));
-      }
-      start.countDown();
-      for (Future<Boolean> guess : guesses) {
-        assertFalse(guess.get());
-      }
-    } finally {
-      executor.shutdownNow();
-    }
-    assertFalse("Three concurrent wrong guesses reach the limit of three", codes.containsKey(CACHE_KEY));
+    assertNull(plugin.generateOtpCode("john", NEW_EMAIL, ACCEPT));
+
+    assertFalse(plugin.validateOtp("john", wrongCode));
+    ReflectionTestUtils.setField(plugin, "attemptCountService", otherService);
+    assertFalse(plugin.validateOtp("john", wrongCode));
+    ReflectionTestUtils.setField(plugin, "attemptCountService", attemptCountService);
+    assertFalse(plugin.validateOtp("john", wrongCode));
+    assertFalse("The attempts counted by both reach the limit", codes.containsKey(CACHE_KEY));
+
+    codes.put(CACHE_KEY, live(sentCode));
+    ReflectionTestUtils.setField(plugin, "attemptCountService", otherService);
+    assertFalse(plugin.validateOtp("john", sentCode));
+  }
+
+  @Test
+  public void testAtTheLimitTheCodeIsNotChecked() {
+    attempts.put(ATTEMPTS_KEY, (System.currentTimeMillis() + 60000) + ":5");
+
+    assertFalse(plugin.validateOtp("john", EmailChangeOtpPlugin.bindCode(OTP_CODE, NEW_EMAIL)));
+
+    verify(otpCache, never()).get(anyString());
+  }
+
+  @Test
+  public void testAStoreThatFailsRefusesTheCode() {
+    when(otpCache.get(CACHE_KEY)).thenReturn(live(OTP_CODE + ":" + NEW_EMAIL));
+    doThrow(new IllegalStateException("database down")).when(settingService).getFromStore(any(), any(), anyString());
+
+    assertFalse(plugin.validateOtp("john", EmailChangeOtpPlugin.bindCode(OTP_CODE, NEW_EMAIL)));
   }
 
   @Test
@@ -546,19 +511,13 @@ public class EmailChangeEmailOtpPluginTest {
     EmailChangeEmailOtpPlugin defaults = loadPlugin(Collections.emptyMap());
     assertEquals(60, defaults.getSendIntervalSeconds());
     assertEquals(5, defaults.getCodeTtlMinutes());
-    assertEquals(5, defaults.getMaxAttempts());
-    assertEquals(5, defaults.getAttemptsTtl());
     assertEquals("assets/email-change-otp-email-content.html", defaults.getEmailBodyPath());
 
     EmailChangeEmailOtpPlugin configured = loadPlugin(Map.of("meeds.apiKey.otp.email.sendInterval", "90",
                                                              "meeds.apiKey.otp.email.ttl", "7",
-                                                             "meeds.apiKey.otp.maxTentatives.count", "3",
-                                                             "meeds.apiKey.otp.maxTentatives.ttl", "9",
                                                              "meeds.emailChange.otp.email.templatePath", "custom.html"));
     assertEquals(90, configured.getSendIntervalSeconds());
     assertEquals(7, configured.getCodeTtlMinutes());
-    assertEquals(3, configured.getMaxAttempts());
-    assertEquals(9, configured.getAttemptsTtl());
     assertEquals("custom.html", configured.getEmailBodyPath());
   }
 
@@ -570,12 +529,38 @@ public class EmailChangeEmailOtpPluginTest {
     return codes;
   }
 
-  private Map<String, String> stubTentativesCache(Map<String, String> counts) {
-    when(tentativesCache.get(anyString())).thenAnswer(invocation -> counts.get(invocation.getArgument(0)));
-    doAnswer(invocation -> counts.put(invocation.getArgument(0), invocation.getArgument(1))).when(tentativesCache)
-                                                                                           .put(anyString(), anyString());
-    when(tentativesCache.remove(anyString())).thenAnswer(invocation -> counts.remove(invocation.getArgument(0)));
-    return counts;
+  /** The settings store, in memory, its conditional writes atomic */
+  private void stubSettingService() {
+    when(settingService.getFromStore(any(), any(), anyString())).thenAnswer(invocation -> {
+      String stored = attempts.get(settingKey(invocation));
+      return stored == null ? null : SettingValue.create(stored);
+    });
+    when(settingService.setIfAbsent(any(), any(), anyString(), any()))
+        .thenAnswer(invocation -> attempts.putIfAbsent(settingKey(invocation), settingValue(invocation, 3)) == null);
+    when(settingService.replace(any(), any(), anyString(), any(), any()))
+        .thenAnswer(invocation -> attempts.replace(settingKey(invocation),
+                                                   settingValue(invocation, 3),
+                                                   settingValue(invocation, 4)));
+    doAnswer(invocation -> attempts.remove(settingKey(invocation))).when(settingService)
+                                                                  .remove(any(Context.class),
+                                                                          any(Scope.class),
+                                                                          anyString());
+  }
+
+  private static String settingKey(InvocationOnMock invocation) {
+    return invocation.<Scope> getArgument(1).getId() + "/" + invocation.<String> getArgument(2);
+  }
+
+  private static String settingValue(InvocationOnMock invocation, int index) {
+    return String.valueOf(invocation.<SettingValue<?>> getArgument(index).getValue());
+  }
+
+  private static AttemptCountService attemptCountServiceOn(SettingService store) {
+    AttemptCountService service = new AttemptCountService();
+    ReflectionTestUtils.setField(service, "settingService", store);
+    service.setMaxAttempts(5);
+    service.setAttemptsTtl(5);
+    return service;
   }
 
   /** A stored value whose expiry is a minute ahead */
@@ -608,6 +593,7 @@ public class EmailChangeEmailOtpPluginTest {
       context.getBeanFactory().registerSingleton("secureRandomService", secureRandomService);
       context.getBeanFactory().registerSingleton("resourceBundleService", resourceBundleService);
       context.getBeanFactory().registerSingleton("brandedEmailSender", mock(BrandedEmailSender.class));
+      context.getBeanFactory().registerSingleton("attemptCountService", mock(AttemptCountService.class));
       context.registerBean(EmailChangeEmailOtpPlugin.class);
       context.refresh();
       return context.getBean(EmailChangeEmailOtpPlugin.class);
