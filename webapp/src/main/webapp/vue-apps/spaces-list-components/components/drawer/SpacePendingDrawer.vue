@@ -82,14 +82,22 @@ export default {
     activeSpaces: null,
     hasMore: false,
     memberships: null,
-    page: 0,
+    requestsRead: 0,
+    requestsWanted: 0,
+    reading: false,
+    outdated: false,
     size: 0,
+    lastRead: 0,
+    rowsMovedAt: 0,
     pendingUsersCount: 0,
   }),
   watch: {
     filterType() {
       this.reset();
       this.refreshMemberships();
+    },
+    memberships() {
+      this.rowsMovedAt = Date.now();
     },
   },
   created() {
@@ -107,8 +115,10 @@ export default {
       this.$refs.drawer.open();
     },
     reset() {
-      this.pageSize = parseInt((window.innerHeight - 180) / 56);
-      this.page = 0;
+      this.pageSize = Math.max(1, parseInt((window.innerHeight - 180) / 56));
+      this.requestsRead = 0;
+      this.requestsWanted = 0;
+      this.outdated = false;
       this.size = 0;
       this.memberships = [];
       this.loading = false;
@@ -120,66 +130,124 @@ export default {
       }
     },
     loadMore() {
-      this.page++;
       this.getSpaceMemberships();
     },
-    async getSpaceMemberships(reset) {
+    async getSpaceMemberships(fromStart) {
+      // opened again before the answer: only the last read counts
+      const read = ++this.lastRead;
+      if (!fromStart) {
+        this.requestsWanted = this.requestsRead + this.pageSize;
+      }
+      // the rows shown may pass over somebody until a read from the start succeeds
+      this.outdated = this.outdated || !!fromStart;
+      const reset = this.outdated;
+      // read again, the list keeps what was asked with « Load More » meanwhile
+      const count = reset ? Math.max(this.requestsRead, this.requestsWanted, this.pageSize) : this.pageSize;
+      this.reading = true;
       this.loading = true;
       try {
         const data = await this.$spaceService.getSpacesByFilter({
-          offset: reset ? 0 : this.page * this.pageSize,
-          limit: reset ? (this.page + 1) * this.pageSize + 1 : this.pageSize + 1,
+          offset: reset ? 0 : this.requestsRead,
+          limit: count + 1,
           filter: this.filterType,
         });
-        const memberships = data?.spaces?.filter?.(space => space?.pending?.length)?.
-          flatMap?.(space => space.pending.map(user => ({
+        if (read !== this.lastRead) {
+          return;
+        }
+        const requests = data?.spaces || [];
+        // a request is one space with one person
+        const memberships = requests.slice(0, count)
+          .flatMap(space => (space?.pending || []).map(user => ({
             user,
             space,
           })));
-        if (memberships?.length) {
-          if (reset) {
-            this.memberships = memberships.slice(0, this.pageSize);
-          } else {
-            this.memberships.push(...memberships.slice(0, this.pageSize));
-          }
-          this.hasMore = memberships.length > this.pageSize;
-        } else {
-          if (reset) {
-            this.memberships = [];
-          }
-          this.hasMore = false;
+        this.memberships = reset ? memberships : [...this.memberships, ...memberships];
+        this.requestsRead = (reset ? 0 : this.requestsRead) + Math.min(requests.length, count);
+        this.hasMore = requests.length > count;
+        this.outdated = false;
+      } catch (e) {
+        if (read !== this.lastRead) {
+          return;
+        }
+        this.$root.$emit('alert-message', this.$t('spacesList.pending.error.requestsNotRead'), 'error');
+        // the button is what reads the list again
+        this.hasMore = this.hasMore || this.outdated;
+        // an empty panel would say that nobody asks
+        if (!this.memberships?.length) {
+          this.close();
         }
       } finally {
-        this.loading = false;
+        if (read === this.lastRead) {
+          this.reading = false;
+          this.loading = false;
+        }
       }
     },
     close() {
       this.$refs.drawer.close();
     },
+    isAnswerable(membership) {
+      // the second click of a double click must answer neither the same person
+      // again, nor the next one, who has just moved under the pointer
+      return !membership.answered && Date.now() - this.rowsMovedAt > 500;
+    },
+    removeAnswered(membership, read, overlapped) {
+      if (read === this.lastRead && !overlapped) {
+        this.memberships.splice(this.memberships.indexOf(membership), 1);
+        // the next ones move up by one
+        this.requestsRead--;
+        if (!this.memberships.length && this.hasMore) {
+          // an empty panel would say that nobody asks
+          void this.getSpaceMemberships();
+        }
+      } else {
+        // the list was read during the answer: it may hold the person answered,
+        // or have passed over somebody
+        void this.getSpaceMemberships(true);
+      }
+    },
     async acceptUserRequest(membership) {
+      if (!this.isAnswerable(membership)) {
+        return;
+      }
+      membership.answered = true;
+      const read = this.lastRead;
+      const overlapped = this.reading;
       this.loading = true;
       try {
         await this.$spaceService.acceptUserRequest(membership.space.id, membership.user.username);
-        this.memberships.splice(this.memberships.indexOf(membership), 1);
+        this.removeAnswered(membership, read, overlapped);
         this.$root.$emit('alert-message', this.$t('spacesList.pending.userAddedAsSpaceMember'), 'success');
-        this.$root.$emit('space-list-pending-updated');
+        document.dispatchEvent(new CustomEvent('space-list-pending-updated'));
       } catch (e) {
+        membership.answered = false;
         this.$root.$emit('alert-message', this.$t('spacesList.pending.error.unknownErrorWhenSavingRoles'), 'error');
       } finally {
-        this.loading = false;
+        if (read === this.lastRead && !this.reading) {
+          this.loading = false;
+        }
       }
     },
     async denyUserRequest(membership) {
+      if (!this.isAnswerable(membership)) {
+        return;
+      }
+      membership.answered = true;
+      const read = this.lastRead;
+      const overlapped = this.reading;
       this.loading = true;
       try {
         await this.$spaceService.refuseUserRequest(membership.space.id, membership.user.username);
-        this.memberships.splice(this.memberships.indexOf(membership), 1);
+        this.removeAnswered(membership, read, overlapped);
         this.$root.$emit('alert-message', this.$t('spacesList.pending.userRequestDenied'), 'success');
-        this.$root.$emit('space-list-pending-updated');
+        document.dispatchEvent(new CustomEvent('space-list-pending-updated'));
       } catch (e) {
+        membership.answered = false;
         this.$root.$emit('alert-message', this.$t('spacesList.pending.error.unknownErrorWhenSavingRoles'), 'error');
       } finally {
-        this.loading = false;
+        if (read === this.lastRead && !this.reading) {
+          this.loading = false;
+        }
       }
     },
   }

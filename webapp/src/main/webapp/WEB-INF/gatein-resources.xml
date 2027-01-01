@@ -3805,6 +3805,31 @@
     </depends>
   </module>
 
+  <!-- The people asking to join the spaces the user manages, opened over any
+       page -->
+  <module>
+    <name>spacePendingDrawer</name>
+    <script>
+      <minify>false</minify>
+      <path>/js/spacePendingDrawer.bundle.js</path>
+    </script>
+    <depends>
+      <module>spacesListComponents</module>
+    </depends>
+    <depends>
+      <module>commonVueComponents</module>
+    </depends>
+    <depends>
+      <module>vue</module>
+    </depends>
+    <depends>
+      <module>vuetify</module>
+    </depends>
+    <depends>
+      <module>eXoVueI18n</module>
+    </depends>
+  </module>
+
   <!-- The additional fields of the account forms, of the registration form
        and of the onboarding page, registered on their extension points
        before the hosts' apps start -->

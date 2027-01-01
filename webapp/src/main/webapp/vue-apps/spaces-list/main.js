@@ -29,6 +29,9 @@ const url = `/social/i18n/locale.portlet.social.SpacesListApplication?lang=${lan
 const KEYWORD_PARAM = 'keyword';
 const CATEGORY_PARAM = 'category';
 
+// Page URL anchor opening the people who ask to join the spaces the user manages
+const REQUESTS_ANCHOR = '#requests';
+
 export function init(
   appId,
   filter,
@@ -184,12 +187,25 @@ export function init(
       },
       mounted() {
         document.dispatchEvent(new CustomEvent('hideTopBarLoading'));
+        if (!this.anonymous) {
+          window.addEventListener('hashchange', this.openRequests);
+          this.openRequests();
+        }
       },
       beforeDestroy() {
         this.$root.$off('spaces-list-filter-update', this.updateFilter);
         this.$root.$off('spaces-list-settings-updated', this.handleSettingsUpdate);
+        window.removeEventListener('hashchange', this.openRequests);
       },
       methods: {
+        // The anchor is removed once read: a reload doesn't open the panel again,
+        // and of several Spaces directories on one page a single one opens it
+        openRequests() {
+          if (window.location.hash === REQUESTS_ANCHOR) {
+            window.history.replaceState(window.history.state, '', window.location.href.replace(REQUESTS_ANCHOR, ''));
+            this.$root.$emit('space-list-pending-open');
+          }
+        },
         updateFilter(filter) {
           this.filter = filter;
         },

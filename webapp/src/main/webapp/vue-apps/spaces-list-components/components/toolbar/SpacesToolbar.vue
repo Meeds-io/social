@@ -134,7 +134,8 @@ export default {
   created() {
     if (!this.$root.anonymous) {
       this.$root.$on('spaces-list-refresh', this.refresh);
-      this.$root.$on('space-list-pending-updated', this.refresh);
+      // the panel may be another application's: EVA opens it over any page
+      document.addEventListener('space-list-pending-updated', this.refresh);
     }
   },
   mounted() {
@@ -148,7 +149,7 @@ export default {
   beforeDestroy() {
     if (!this.$root.anonymous) {
       this.$root.$off('spaces-list-refresh', this.refresh);
-      this.$root.$off('space-list-pending-updated', this.refresh);
+      document.removeEventListener('space-list-pending-updated', this.refresh);
     }
   },
   methods: {
