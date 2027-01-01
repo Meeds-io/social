@@ -85,6 +85,7 @@ export default {
     requestsRead: 0,
     requestsWanted: 0,
     reading: false,
+    outdated: false,
     size: 0,
     lastRead: 0,
     rowsMovedAt: 0,
@@ -117,6 +118,7 @@ export default {
       this.pageSize = Math.max(1, parseInt((window.innerHeight - 180) / 56));
       this.requestsRead = 0;
       this.requestsWanted = 0;
+      this.outdated = false;
       this.size = 0;
       this.memberships = [];
       this.loading = false;
@@ -130,12 +132,15 @@ export default {
     loadMore() {
       this.getSpaceMemberships();
     },
-    async getSpaceMemberships(reset) {
+    async getSpaceMemberships(fromStart) {
       // opened again before the answer: only the last read counts
       const read = ++this.lastRead;
-      if (!reset) {
+      if (!fromStart) {
         this.requestsWanted = this.requestsRead + this.pageSize;
       }
+      // the rows shown may pass over somebody until a read from the start succeeds
+      this.outdated = this.outdated || !!fromStart;
+      const reset = this.outdated;
       // read again, the list keeps what was asked with « Load More » meanwhile
       const count = reset ? Math.max(this.requestsRead, this.requestsWanted, this.pageSize) : this.pageSize;
       this.reading = true;
@@ -159,11 +164,14 @@ export default {
         this.memberships = reset ? memberships : [...this.memberships, ...memberships];
         this.requestsRead = (reset ? 0 : this.requestsRead) + Math.min(requests.length, count);
         this.hasMore = requests.length > count;
+        this.outdated = false;
       } catch (e) {
         if (read !== this.lastRead) {
           return;
         }
         this.$root.$emit('alert-message', this.$t('spacesList.pending.error.requestsNotRead'), 'error');
+        // the button is what reads the list again
+        this.hasMore = this.hasMore || this.outdated;
         // an empty panel would say that nobody asks
         if (!this.memberships?.length) {
           this.close();
