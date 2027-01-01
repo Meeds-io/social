@@ -83,6 +83,8 @@ export default {
     hasMore: false,
     memberships: null,
     requestsRead: 0,
+    requestsWanted: 0,
+    reading: false,
     size: 0,
     lastRead: 0,
     rowsMovedAt: 0,
@@ -114,6 +116,7 @@ export default {
     reset() {
       this.pageSize = Math.max(1, parseInt((window.innerHeight - 180) / 56));
       this.requestsRead = 0;
+      this.requestsWanted = 0;
       this.size = 0;
       this.memberships = [];
       this.loading = false;
@@ -130,7 +133,12 @@ export default {
     async getSpaceMemberships(reset) {
       // opened again before the answer: only the last read counts
       const read = ++this.lastRead;
-      const count = reset ? Math.max(this.requestsRead, this.pageSize) : this.pageSize;
+      if (!reset) {
+        this.requestsWanted = this.requestsRead + this.pageSize;
+      }
+      // read again, the list keeps what was asked with « Load More » meanwhile
+      const count = reset ? Math.max(this.requestsRead, this.requestsWanted, this.pageSize) : this.pageSize;
+      this.reading = true;
       this.loading = true;
       try {
         const data = await this.$spaceService.getSpacesByFilter({
@@ -162,6 +170,7 @@ export default {
         }
       } finally {
         if (read === this.lastRead) {
+          this.reading = false;
           this.loading = false;
         }
       }
@@ -174,18 +183,19 @@ export default {
       // again, nor the next one, who has just moved under the pointer
       return !membership.answered && Date.now() - this.rowsMovedAt > 500;
     },
-    removeAnswered(membership, read) {
-      if (read === this.lastRead) {
+    removeAnswered(membership, read, overlapped) {
+      if (read === this.lastRead && !overlapped) {
         this.memberships.splice(this.memberships.indexOf(membership), 1);
         // the next ones move up by one
         this.requestsRead--;
         if (!this.memberships.length && this.hasMore) {
           // an empty panel would say that nobody asks
-          this.getSpaceMemberships();
+          void this.getSpaceMemberships();
         }
       } else {
-        // opened again meanwhile: that list may hold the person answered
-        this.getSpaceMemberships(true);
+        // the list was read during the answer: it may hold the person answered,
+        // or have passed over somebody
+        void this.getSpaceMemberships(true);
       }
     },
     async acceptUserRequest(membership) {
@@ -194,17 +204,18 @@ export default {
       }
       membership.answered = true;
       const read = this.lastRead;
+      const overlapped = this.reading;
       this.loading = true;
       try {
         await this.$spaceService.acceptUserRequest(membership.space.id, membership.user.username);
-        this.removeAnswered(membership, read);
+        this.removeAnswered(membership, read, overlapped);
         this.$root.$emit('alert-message', this.$t('spacesList.pending.userAddedAsSpaceMember'), 'success');
         document.dispatchEvent(new CustomEvent('space-list-pending-updated'));
       } catch (e) {
         membership.answered = false;
         this.$root.$emit('alert-message', this.$t('spacesList.pending.error.unknownErrorWhenSavingRoles'), 'error');
       } finally {
-        if (read === this.lastRead) {
+        if (read === this.lastRead && !this.reading) {
           this.loading = false;
         }
       }
@@ -215,17 +226,18 @@ export default {
       }
       membership.answered = true;
       const read = this.lastRead;
+      const overlapped = this.reading;
       this.loading = true;
       try {
         await this.$spaceService.refuseUserRequest(membership.space.id, membership.user.username);
-        this.removeAnswered(membership, read);
+        this.removeAnswered(membership, read, overlapped);
         this.$root.$emit('alert-message', this.$t('spacesList.pending.userRequestDenied'), 'success');
         document.dispatchEvent(new CustomEvent('space-list-pending-updated'));
       } catch (e) {
         membership.answered = false;
         this.$root.$emit('alert-message', this.$t('spacesList.pending.error.unknownErrorWhenSavingRoles'), 'error');
       } finally {
-        if (read === this.lastRead) {
+        if (read === this.lastRead && !this.reading) {
           this.loading = false;
         }
       }
